@@ -583,7 +583,8 @@ build_hooks_obj() {
       .[$e.event] += [
         (if $e.matcher then {matcher: $e.matcher} else {} end)
         + {hooks: [({type: "command", command: ($e.command | subst)}
-                    + (if $e.timeout then {timeout: $e.timeout} else {} end))]}
+                    + (if $e.timeout then {timeout: $e.timeout} else {} end)
+                    + (if $e.on_failure and $h == "claude" then {onFailure: $e.on_failure} else {} end))]}
       ])' "$HOOKS_MANIFEST"
 }
 
