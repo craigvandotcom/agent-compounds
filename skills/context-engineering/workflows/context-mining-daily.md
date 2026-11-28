@@ -87,6 +87,9 @@ For genuinely new lessons:
   it — retrieval queries the memory + wiki lobes, so a note left there never injects
   (memory `context-mining-staging-dir-is-write-only`). That dir holds `INDEX.md` only.
 - Include evidence and outcome grounding
+- A skill-improvement for a registry skill goes to that skill's `FRICTIONS.md`
+  (`skill-builder/references/friction-capture.md`), never a bead: a bead is filed only when
+  the human approves the fix.
 
 ### 7. Tier-0 daily hygiene (mechanical, lossless — emit for the next dream session)
 Substrate lint is split by reversibility (the decision doc): **semantic lint stays weekly**
