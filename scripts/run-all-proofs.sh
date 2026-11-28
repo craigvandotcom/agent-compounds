@@ -30,6 +30,10 @@ set -uo pipefail
 
 ROOT="${AC_HARNESS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
+# Harnesses push only to local bare repos. A git command that escapes its sandbox must
+# fail, never publish this checkout: block ssh and credential prompts for the whole run.
+export GIT_SSH_COMMAND=false GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
+
 # ---------------------------------------------------------------------------
 # Known-red quarantine — "<repo-relative harness>|<bead id>|<why>"
 # ---------------------------------------------------------------------------
@@ -56,14 +60,17 @@ FLAKY_RETRIES=2
 
 # Print every harness this runner would execute, repo-relative and sorted.
 # Tracked plus untracked-not-ignored: a gitignored copy of the tree (a scratch snapshot,
-# _archive/) is never a harness.
+# _archive/) is never a harness, and neither is a lint fixture (lint/fixtures/ holds files
+# that lint checks read, not harnesses to run).
 # Outside a git checkout (a fixture tree), fall back to the walk.
 discover() {
   if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     git -C "$ROOT" ls-files --cached --others --exclude-standard -- '*.test.sh' '*.test.py' \
+        ':(exclude)lint/fixtures/**' \
       | while IFS= read -r f; do [ -f "$ROOT/$f" ] && printf '%s\n' "$f"; done
   else
-    find "$ROOT" -type d \( -name node_modules -o -name _archive -o -name .git \) -prune -o \
+    find "$ROOT" \( -type d \( -name node_modules -o -name _archive -o -name .git \) \
+      -o -path "$ROOT/lint/fixtures" \) -prune -o \
       -type f \( -name '*.test.sh' -o -name '*.test.py' \) -print 2>/dev/null | sed "s#^$ROOT/##"
   fi | LC_ALL=C sort -u
 }
