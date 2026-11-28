@@ -68,8 +68,8 @@ a deliberate tool, run when the operator asks for one.
   `origin:ac-review,review-finding,unrefined`, plus a `Probe:` line carrying
   the reviewer's reproducing command. A confirmed defect is never re-reviewed.
 - **Friction route.** Machinery that actually misbehaved or cost time in the run goes to
-  the skill's `FRICTIONS.md`, deduplicated and recurrence-counted, and is ruled in the
-  dream session. Imagined problems die in the report — never a bead.
+  the skill's `FRICTIONS.md`, deduplicated and recurrence-counted, and is ruled through the
+  agent-compounds manager (repo-local). Imagined problems die in the report — never a bead.
 
 ## Not this skill
 

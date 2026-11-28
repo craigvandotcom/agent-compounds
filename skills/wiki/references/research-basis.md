@@ -63,7 +63,7 @@ itself automatically.
 
 The audit confirmed our substrate already implements most of the field's converged best
 practices — markdown-as-substrate, hybrid BM25+vector retrieval (qmd), typed atomic
-memory, relevance-injection hooks, reflect/dream write-and-lint loops — and named the
+memory, relevance-injection hooks, reflect and memory-review write-and-lint loops — and named the
 actual gap as narrower than "build a wiki": (1) no synthesis layer, (2) hygiene
 enforcement was LLM-judged instead of deterministic (fixed separately —
 `<your-deployment>/scripts/health/memory-lint.py`, Phase 1), (3) no human-browsable

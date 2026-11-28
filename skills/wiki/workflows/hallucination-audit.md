@@ -18,10 +18,10 @@ several clean audits, not a default.
 
 **Relationship to other passes:** distinct from `garden.md`'s citation-audit pass (which
 samples pages generally for citation *hygiene* — dead links, missing citations) and from
-`dream`'s `references/lint-checks.md` check 11 (wiki↔facts contradiction — a *systematic*
-sweep of every citation on every page, due whenever the next `dream` session reaches it).
+Io's memory review, `references/memory-lint-checks.md` check 11 (wiki↔facts contradiction — a *systematic*
+sweep of every citation on every page, due whenever the next weekly review reaches it).
 This workflow is narrower and stricter: a small, truly random sample, traced by hand,
-monthly — the adversarial spot-check that complements dream's exhaustive-but-shallower pass.
+monthly — the adversarial spot-check that complements the review's exhaustive-but-shallower pass.
 
 ## Steps
 
@@ -41,7 +41,7 @@ monthly — the adversarial spot-check that complements dream's exhaustive-but-s
 3. **Classify each traced claim:**
    - **Traceable, faithful** — no action.
    - **Traceable, but the wiki page overstates/misstates it** — same disposition as
-     dream's check 11 (wiki↔facts contradiction): a proposal to fix the wiki page's
+     Io's memory-review check 11 (wiki↔facts contradiction): a proposal to fix the wiki page's
      claim, never a silent self-edit.
    - **Untraceable** (the cited source doesn't actually say what the page claims, or the
      citation resolves to a page unrelated to the claim) — this is the hallucination-

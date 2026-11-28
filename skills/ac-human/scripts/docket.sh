@@ -13,7 +13,8 @@
 #         docket.sh --org      --gates for every `.beads/` repo, in parallel
 # Lanes:  an app declares batch lanes in `<project>/.compounds/config/docket-lanes.json`
 #         (format: this skill's references/docket-lanes.md § Declared lanes).
-# Env:    AC_HUMAN_FRICTION_CMD / AC_HUMAN_MEMORY_CMD override the card sources.
+# Env:    AC_HUMAN_FRICTION_CMD overrides the friction card source; the memory card renders only
+#         when AC_HUMAN_MEMORY_CMD names a memory-rollup command.
 #         REPOS_ROOT + APPS_LIST choose the --org repos; unset → engine/machine.sh.
 # Exit:   0 rendered (a failed read renders `?` and is named in the ⚠ Also section);
 #         2 not inside a git repo.
@@ -66,10 +67,8 @@ if [ "$MODE" = full ]; then
   FR_ROOT=$REGISTRY; compgen -G "$PROJECT_ROOT/skills/*/FRICTIONS.md" >/dev/null && FR_ROOT=$PROJECT_ROOT
   export FR_ROOT  # this repo's own friction logs; the registry's when it has none
   job frictions 30 "${AC_HUMAN_FRICTION_CMD:-python3 '$SKILLS/skill-builder/scripts/friction-rollup.py' --root '$FR_ROOT' --view dream}"
-  MEM="$SKILLS/dream/scripts/memory-rollup.py"
-  if [ -n "${AC_HUMAN_MEMORY_CMD:-}" ]; then job memory 60 "$AC_HUMAN_MEMORY_CMD"
-  elif [ -f "$MEM" ]; then job memory 60 "python3 '$MEM' --json"
-  else job memory 5 'echo "memory-rollup.py not found" >&2; exit 127'; fi
+  # the memory card has no registry source: it renders only when a memory-rollup command is named
+  if [ -n "${AC_HUMAN_MEMORY_CMD:-}" ]; then job memory 60 "$AC_HUMAN_MEMORY_CMD"; fi
 fi
 wait
 
@@ -450,11 +449,12 @@ def friction_card():
         out.append(f"{i}. [{mark}] w{int(e.get('weight') or 0)}")
         out += [IND + l for l in whole(e["id"])]
         out.append(IND + cut("fix: " + (e.get("proposed_fix") or "—")))
-    out.append(IND + "→ /dream: fix now · won't fix · later" if live else IND + "—")
+    out.append(IND + "→ fix now · won't fix · later" if live else IND + "—")
     out.append("")
     return out
 
 def memory_card():
+    if not os.path.exists(f"{T}/memory.rc"): return []   # no AC_HUMAN_MEMORY_CMD: no card
     raw, ok = read("memory", "memory-rollup.py")
     if not ok:
         why = (open(f"{T}/memory.err").read().strip().splitlines() or ["failed"])[0]

@@ -13,8 +13,8 @@ Capture backstop + Loop 2 — Tier-0 daily hygiene). You are the **daily backsto
 
 ## Your Task
 
-Mine the last 24 hours for uncaptured lessons, then emit the mechanical hygiene a `dream`
-session can review and apply.
+Mine the last 24 hours for uncaptured lessons, then emit the mechanical hygiene Io's memory
+review (machine agent) can apply.
 
 ### 1. Gather Git Changes
 ```bash
@@ -91,7 +91,7 @@ For genuinely new lessons:
   (`skill-builder/references/friction-capture.md`), never a bead: a bead is filed only when
   the human approves the fix.
 
-### 7. Tier-0 daily hygiene (mechanical, lossless — emit for the next dream session)
+### 7. Tier-0 daily hygiene (mechanical, lossless — emit for Io's memory review)
 Substrate lint is split by reversibility (the decision doc): **semantic lint stays weekly**
 (contradiction, staleness, near-duplicate *merges* — all Tier-2, gated). Only the **Tier-0
 mechanical** checks run daily, because they are lossless and the script can re-derive them.
@@ -156,8 +156,7 @@ proposal. On 2026-09-15, 5 of 17 dangling slugs still had their bodies in the 20
 staging dir — pruning those would have destroyed five real lessons under a "lossless" label.
 
 For each home with genuinely dead lines, **emit an `index-prune` proposal** — a dated
-proposal file for the next `dream` session to review and apply; dream is a human-started
-session, never a cron job (`../../dream/SKILL.md`):
+proposal file for Io's memory review (machine agent) to apply:
 ```markdown
 ---
 status: pending

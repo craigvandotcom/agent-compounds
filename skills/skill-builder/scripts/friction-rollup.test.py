@@ -86,7 +86,7 @@ def build_root(tmp):
         entry("unscorable", impact="XL", frequency="sometimes", recurrence="lots"),
     ]))
     # staleness decay: a recurrence-4 friction last seen 90 days ago must rank BELOW a
-    # recurrence-1 friction seen today (the dream docket leads with what is burning now).
+    # recurrence-1 friction seen today (the friction docket leads with what is burning now).
     # An entry with NO last_seen keeps a 0.5 floor — present but undated is neither
     # rewarded (1.0) nor erased (0.0).
     write("decay-skill", ledger("decay-skill", "2026-08-24", [

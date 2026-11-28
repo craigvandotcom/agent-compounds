@@ -158,7 +158,7 @@ against reality.
    doctrine-delta dimension checks this shape at diff-time; this lens re-audits stamps already
    landed, not just new ones).
 2. **Spot-check each claim against actual run history** — CI run logs, `.compounds/reviews/batch/`
-   commits, or dream recurrence records that plausibly exercised the stamped mechanism. A stamp
+   commits, or friction-ledger recurrence records that plausibly exercised the stamped mechanism. A stamp
    claiming a green-run count the record can't substantiate, or a probe-fact stamp whose probe
    script no longer exists, is a finding regardless of the stamp's age.
 3. **File it same as any stale-content finding** — route via the Deletion Mandate (Phase 2): pull
@@ -172,7 +172,7 @@ Mechanical, conductor-run, once per hygiene run (not per round, not an agent len
 shape as the three lenses above. The organic-surfacing half of W4.6
 (`skill-builder/references/friction-capture.md`): this repo's own weekly quality pass is a
 second, hygiene-cadence backstop over the friction sensor logs, alongside — never instead
-of — `dream` Phase 2's weekly weighting pass (`dream/SKILL.md` § Phase 2, W4.5).
+of — the agent-compounds manager's daily friction ranking (`skill-builder/scripts/friction-rollup.py`, W4.5).
 
 1. **Walk the `related` graph across every `skills/*/FRICTIONS.md`** — the graph is a free
    byproduct of capture-time dedup judgment (`friction-capture.md` § Deduplication), not
@@ -180,12 +180,12 @@ of — `dream` Phase 2's weekly weighting pass (`dream/SKILL.md` § Phase 2, W4.
    W4.5 does.
 2. **Reuse W4.5's weight/threshold verbatim — do not redefine them here:**
    `weight(id) = impact_num × frequency_num × recurrence`, threshold `weight >= 12`
-   (`dream/SKILL.md` § Phase 2 is the single definition; cite it, don't fork it).
+   (`skill-builder/scripts/friction-rollup.py` is the single definition; cite it, don't fork it).
 3. **An over-bar cluster files directly** as `br create -t task --labels
    origin:ac-hygiene,hygiene-finding,skill-improvement,unrefined -d "Friction cluster-walk: <id(s)> —
    <cluster's proposed_fix(es)>. weight=<N>, skills=<list>."` — deduped via `br search`
    first, same as any other hygiene finding (Exhaust Rule). This is the direct,
-   no-judge-round path; it does not replace dream's judged/gated proposal path, it
+   no-judge-round path; it does not replace the manager's judged proposal path, it
    catches the same signal on a different cadence so a cluster surfaces without anyone
    manually reading FRICTIONS.md.
 4. **Weekly cadence only** — this lens runs on `PANEL=full`; skip it on `PANEL=light`.

@@ -887,7 +887,7 @@ should-NOT-activate
 ## context-engineering
 
 Verdicts are a lower bound (self-judged with the full registry in context — § Method verdict).
-This is the sharpest cluster in the batch — context-engineering / reflect / dream — so the
+This is the sharpest cluster in the batch — context-engineering / reflect / the synthesis run — so the
 negatives below are weighted onto its two siblings.
 
 should-activate
@@ -907,34 +907,8 @@ should-NOT-activate
   This is the staleness class the batch was warned about, not an imprecision. Fix: drop the
   phantom name and state the exclusion behaviorally.
 - PASS — "capture what we learned this session" (routes to reflect, named inline)
-- PASS — "run the dream cycle" (routes to dream — cross-session synthesis, not a routing
-  decision)
 - PASS — "write a new skill" (routes to skill-builder — authoring, not architecture)
 - PASS — "what's the context for this ticket"
-
-## dream
-
-Verdicts are a lower bound (self-judged with the full registry in context — § Method verdict).
-
-should-activate
-
-- PASS — "run the dream cycle"
-- PASS — "synthesize the week's lessons"
-- PASS — "lint the memory substrate"
-- PASS — "review dream proposals"
-- PASS — "what did the dream cycle find"
-
-should-NOT-activate
-
-- PASS — "capture what we learned this session" (routes to reflect, named inline in dream's own
-  NOT-for clause — the cluster resolves correctly in this direction)
-- PASS — "save this one rule somewhere durable" (routes to context-engineering, also named
-  inline)
-- PASS — "where should this decision live" (routes to context-engineering — the routing
-  question, not the synthesis run)
-- PASS — "audit the skill registry" (routes to skill-builder — dream lints memory, not the
-  prompt corpus)
-- PASS — "interpret my dream last night"
 
 ## openrouter
 
@@ -1027,13 +1001,12 @@ should-activate
 should-NOT-activate
 
 - FAIL (precision) → PASS (after fix) — "where should this decision live". `remember this` and
-  `save lessons` are listed triggers, and the NOT-for clause named ac-land and dream but NOT
+  `save lessons` are listed triggers, and the NOT-for clause named ac-land but NOT
   context-engineering — the sibling that actually owns the WHERE-to-save routing. The
-  asymmetry is the tell: dream's clause names both reflect and context-engineering, and
-  context-engineering's names reflect, while reflect's named neither. Fix: add
+  asymmetry is the tell: context-engineering's clause names reflect, while reflect's named
+  neither. Fix: add
   context-engineering to the clause.
 - PASS — "run the full bead-work closure" (routes to ac-land, named inline)
-- PASS — "synthesize the week's lessons across sessions" (routes to dream, named inline)
 - PASS — "audit our memory architecture" (routes to context-engineering — design, not capture)
 - PASS — "reflect the light off this surface"
 
@@ -1484,9 +1457,8 @@ should-NOT-activate
 
 - FAIL (precision) → PASS (after fix) — "synthesize this week's lessons". `weekly distillation`
   is a LITERAL listed trigger and the description leads with `synthesis`, which collides head-on
-  with dream — the skill that actually runs weekly cross-session synthesis. The clause named
-  context-engineering and reflect but not dream, even though dream is the closest phrase match.
-  Fix: add dream to the clause.
+  with the weekly cross-session synthesis run. The clause named context-engineering and reflect
+  but not that run, even though it is the closest phrase match. Fix: name it in the clause.
 - PASS — "save this one decision somewhere durable" (routes to context-engineering, named
   inline)
 - PASS — "capture what we learned this session" (routes to reflect, named inline)
@@ -1533,13 +1505,12 @@ should-NOT-activate
 | agent-mail | "how do I commit safely in the shared checkout" selected it | precision | clause naming ac-pipeline (commit-discipline, delegation-contract) and the ship-out lane |
 | beads-standards | "refine these beads" and "file a bead for this crash" selected it | precision | STANDARD-not-executor clause naming ac-polish, ac-backlog, ac-beadify |
 | capacitor | "write a test for this" and "write the migration" selected it | precision | clause naming testing, supabase, ui-debug (web-design compliance retired with no live successor) |
-| context-engineering | its exclusion routed to `librarian`, a skill that does not exist | stale | phantom destination dropped, dream added, file organization stated behaviorally |
+| context-engineering | its exclusion routed to `librarian`, a skill that does not exist | stale | phantom destination dropped, the synthesis run added, file organization stated behaviorally |
 | openrouter | "get several models to weigh in and rank the answers" selected it | precision | clause naming multi-model, ui-brainstorm, claude-api |
 | prompt rubric | bare "rate this prompt" on a one-off user prompt selected it | precision | scoped to skill/command FILES; clause naming skill-builder and the registry auditor |
-| reflect | "where should this decision live" selected it | precision | context-engineering added to a clause that named only ac-land and dream |
+| reflect | "where should this decision live" selected it | precision | context-engineering added to a clause that named only ac-land |
 | skill-builder | "build a /command" and "audit the registry" selected it | precision | clause naming the command builder, the registry auditor, and the prompt rubric |
 | supabase | its exclusion routed to `design-system`, a skill that does not exist | stale | repointed at no live successor (retired web-design correctness and UI polish) |
-| dream | — | — | none needed |
 | planning | — | — | none needed |
 | command builder | — | — | none needed |
 | testing | "test the login flow in the browser" and "run the full-app QA" selected it | precision | clause naming ac-qa (browser, device, and gated runs), audit |
@@ -1549,7 +1520,7 @@ should-NOT-activate
 | model panel | multi-model UI opinions, and "stress-test this idea" selected it | precision | the colliding phrase "stress-testing an idea" removed from the description, plus a clause naming ui-brainstorm, ac-idea-lab, openrouter |
 | jef-flywheel | "coordinate two agents on the same file" selected it | precision | routing tail extended to name agent-mail and beads-standards |
 | jef-prompts | "score and improve the subagent prompts in this skill" selected it | precision | RETRIEVES-only scoping plus a clause naming the prompt rubric and skill-builder |
-| wiki | "synthesize this week's lessons" selected it | precision | dream added to a clause that named only context-engineering and reflect |
+| wiki | "synthesize this week's lessons" selected it | precision | the synthesis run added to a clause that named only context-engineering and reflect |
 | audit | — | — | none needed (the B8 prediction that it would fail was refuted) |
 | store assets | — | — | none needed |
 | browser smoke | — | — | none needed |

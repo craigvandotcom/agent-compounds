@@ -349,7 +349,7 @@ Fix beads spawned by an investigation/decision carry a typed dep:
    | curator-escalation | ingredient slug + escalation reason |
    | prod-finding | Sentry issue fingerprint |
    | triage | source system + external id (GH issue #, TestFlight id) |
-   | proposals (dream · pipeline · skill-improvement) | target skill/file + rule name |
+   | proposals (pipeline · skill-improvement) | target skill/file + rule name |
 
    A new lane declares its anchor here before it files its first bead.
 3. **NEVER ROLL UP — one finding, one bead, or no bead at all.** A rollup is

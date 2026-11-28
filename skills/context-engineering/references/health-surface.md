@@ -23,8 +23,8 @@ python3 <your-deployment>/scripts/health/wiki-metrics.py
 # 3. Retrieval quality — the only check that measures RELEVANCE
 python3 <your-deployment>/retrieval-evals/run-evals.py
 
-# 4. The docket itself — computed live, never stored; a human rules it in a dream session
-python3 skills/dream/scripts/memory-rollup.py --json
+# 4. The docket itself — computed live, never stored; Io's memory review puts it to the human
+python3 <io-skill>/scripts/memory-rollup.py --json
 ```
 
 All four are read-only. Check 3 writes a dated report and, without `--accept-baseline`,

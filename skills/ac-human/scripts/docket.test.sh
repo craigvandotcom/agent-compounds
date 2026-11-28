@@ -190,6 +190,10 @@ OUT=$(cd "$R" && AC_HUMAN_MEMORY_CMD='echo "memory-rollup.py not found" >&2; exi
 $OUT"
 has    "memory absent → ?"            "🧠 MEMORY · ? (memory-rollup.py not"
 
+# no memory command named → no memory card at all (the registry ships no memory source)
+OUT=$(cd "$R" && env -u AC_HUMAN_MEMORY_CMD "$DOCKET")
+hasnt  "no memory command → no card"  "🧠 MEMORY"
+
 # br failure → `?` and named, never an empty docket
 OUT=$(cd "$R" && BR_FAIL=1 "$DOCKET"); ALL="$ALL
 $OUT"

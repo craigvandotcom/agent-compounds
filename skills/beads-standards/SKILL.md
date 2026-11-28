@@ -240,9 +240,8 @@ Adding a NEW load-bearing label is allowed (it breaks no existing series); **ren
   Zero-probe stamps from before the floor are labeling defects — restamp on sight, never
   grandfather. (Measured: 18/22 ready-pool beads probe-less, ac-implement run 2026-08-29.)
 
-**The per-close worker-identity stamp is retired** (maintainer ruling, 2026-09-27) — dream's
-model-change trigger was its one reader and both are retired together; the stamp step
-itself comes out of the worker procedure and dream's own check in the same sweep.
+**The per-close worker-identity stamp is retired** (maintainer ruling, 2026-09-27) — its one
+reader is retired with it; the stamp step is out of the worker procedure.
 
 ## Label hygiene rules
 

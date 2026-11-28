@@ -8,7 +8,7 @@ past a handful of pages).
 **Principle (context-engineering, applies here too):** deterministic checks own
 mechanical truth; this workflow (an LLM pass) owns semantic proposals only — never
 silently rewrite a page. Every change below is a reviewable diff, same discipline as
-the dream cycle.
+Io's memory review.
 
 ## Passes
 

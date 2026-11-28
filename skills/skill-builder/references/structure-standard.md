@@ -22,7 +22,7 @@ common structural error. Classify a skill before dieting it (hygiene-pass step A
 
 | | **Orchestrator / workflow** | **Knowledge / reference** |
 |---|---|---|
-| Examples | `ac-*`, `curate`, `dream` | `capacitor`, `supabase`, `testing`, `brand`, `writing-guidelines` |
+| Examples | `ac-*`, `curate` | `capacitor`, `supabase`, `testing`, `brand`, `writing-guidelines` |
 | The SKILL.md body IS… | a program — phases, gates, run-ledgers, spawned sub-agents, exact option sets | a **routing index** — a table of contents + when-to-read triggers into `references/` |
 | "Loads every run" content | large and real — length IS the enforcement | almost none — nothing runs "every turn" beyond the index |
 | The diet **risk** | **over-extraction** — pulling enforcement behind a pointer and weakening the spine | **under-disclosure** — dumping all knowledge into SKILL.md so it all loads; and duplicating the memory substrate |

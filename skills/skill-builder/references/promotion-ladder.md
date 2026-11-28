@@ -99,7 +99,7 @@ Every holding-zone entry (in the skill's `MAINTENANCE.md` § Holding pen) carrie
   skills — tune per skill).
 - a **default resolution** (`promote` or `delete`).
 
-**Exit is signal-driven, evaluated by the next hygiene pass or dream session that reaches the skill:**
+**Exit is signal-driven, evaluated by the next hygiene pass or manager run that reaches the skill:**
 - **Reclaimed / re-added** before `review-by` → it churns back UP (promote to references/core per the
   proof rules); the churn detector notes "this keeps coming back — home it properly."
 - **Unclaimed past `review-by`, no churn signal** → **git-delete** with a **cut-log entry** recording
@@ -131,11 +131,11 @@ tests), does it show up in *logs* (file-touch, recurrence). We decide movement t
   `references/testing-patterns.md`; corroborated as the industry's first-class eval leg). Withhold the
   *section*, run a scenario that should need it; quality drops → it earned its tier; nothing changes →
   it didn't. Caveat: a single-scenario PASS is a false-negative risk — use ≥2 repeat-cycle scenarios.
-- **Recurrence count** — `dream` Phase 2 already counts how often a lesson recurs across sessions;
+- **Recurrence count** — `scripts/friction-rollup.py` already counts how often a lesson recurs across sessions;
   ≥N recurrences justifies `references/`. This is the **cheapest legitimate substitute** for a usage
   signal and is already built — prefer it before spending on ablation. The recurrence signal itself
   is sourced from per-skill `FRICTIONS.md` sensor logs (`references/friction-capture.md`), whose
-  `Σ(impact × frequency × recurrence)` weighting (dream Phase 2 / W4.5) surfaces over-bar clusters as
+  `Σ(impact × frequency × recurrence)` weighting (`scripts/friction-rollup.py`, W4.5) surfaces over-bar clusters as
   skill-improvement beads — friction-capture is the sensor, this ladder is the decision.
 - **Probe-verified environment fact** — a claim a script confirms true (a tool's real behavior).
 

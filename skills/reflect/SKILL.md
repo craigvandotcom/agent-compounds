@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: Capture session learnings into the AI-native-org memory substrate. Use at the end of any session, or when asked to "reflect", "capture learnings", "what did we learn", "save lessons", "remember this", "compound this session". Called by ac-land; also runs standalone. NOT for full bead-work closure (that is ac-land), cross-session synthesis/lint (that is dream), or deciding WHERE something durable should live (that is context-engineering).
+description: Capture session learnings into the AI-native-org memory substrate. Use at the end of any session, or when asked to "reflect", "capture learnings", "what did we learn", "save lessons", "remember this", "compound this session". Called by ac-land; also runs standalone. NOT for full bead-work closure (that is ac-land), cross-session synthesis/lint (that is Io's memory review, a machine agent), or deciding WHERE something durable should live (that is context-engineering).
 ---
 
 # reflect — close the write loop
@@ -98,7 +98,7 @@ dir's `MEMORY.md` index (`- [Title](slug.md) — hook`).
 its T3-routed friction items — **reflect does NOT re-decide tiers**; T1/T2 branching lives in
 `ac-land`, bd-jv33f.4) → `<memory-root>/<slug>.md`, same location + `MEMORY.md`
 pointer as a fact, with the canonical frontmatter **layered** with a loop-retro structural key so
-`dream` can compute recurrence×cost across sessions (never hash reworded prose — memory:
+Io's memory review can compute recurrence×cost across sessions (never hash reworded prose — memory:
 `llm-agent-dedup-needs-structural-keys`):
 ```markdown
 name: <kebab-slug>
@@ -114,7 +114,7 @@ metadata:
   recurrence: 1                 # bumped on dedupe-match, NOT a new file
 ```
 The canonical `name`/`description` + `metadata.{type,domain,evidence}` fields REMAIN (qmd recall,
-the `MEMORY.md` pointer convention, and dream's reader all depend on them); `kind`/`stage`/`cost`/
+the `MEMORY.md` pointer convention, and Io's memory-review reader all depend on them); `kind`/`stage`/`cost`/
 `first_seen`/`recurrence` are ADDED under `metadata`. **Dedupe-match:** same
 `metadata.kind: loop-retro-observation` + same `stage` + same gist (via the Step 4 `qmd search`
 probe already run above) → increment `recurrence` on the existing row, do NOT create a duplicate

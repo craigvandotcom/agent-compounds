@@ -45,7 +45,7 @@ promotion/demotion becomes data-driven instead of vibes-driven.
 | `related` | list of related friction ids — the on-insert graph, a byproduct of the dedup judgment |
 | `first_seen` / `last_seen` | dates |
 | `proposed_fix` | one-line pre-drafted fix, ready to paste into a bead if this cluster gets promoted |
-| `stage` | the pipeline stage/skill run that emitted it (e.g. `ac-implement`, `hygiene-pass`, `dream`, `curate`, `reflect`, `manual`) |
+| `stage` | the pipeline stage/skill run that emitted it (e.g. `ac-implement`, `hygiene-pass`, `manager`, `curate`, `reflect`, `manual`) |
 | `status` | `open` \| `promoted` \| `resolved` \| `wontfix` |
 | `narrative` | prose — what happened, why it's friction |
 
@@ -104,8 +104,8 @@ entries: <n>
 
 ## How it feeds promotion
 
-`dream` Phase 2 (**W4.5, not yet built**) is the consumer: it weights `Σ(impact × frequency ×
-recurrence)` per `id` across every `FRICTIONS.md` that lists it (once per id, per the schema),
+`scripts/friction-rollup.py` (W4.5), run daily by the agent-compounds manager, is the
+consumer: it weights `Σ(impact × frequency × recurrence)` per `id` across every `FRICTIONS.md` that lists it (once per id, per the schema),
 and a cluster over the bar becomes a `skill-improvement` bead carrying the cluster's
 pre-drafted `proposed_fix` as a starting point. This file only supplies the log; the weighting
 engine, thresholds, and bead-authoring flow belong to W4.5 — don't build them here.

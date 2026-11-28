@@ -2,7 +2,7 @@
 
 > **This registry is a software factory** — the `ac-*` production line + code QC +
 > code-domain skills. It is deliberately paired with the **substrate** package
-> (`context-engineering`/`reflect`/`dream`) rather than owning memory itself, so a
+> (`context-engineering`/`reflect`) rather than owning memory itself, so a
 > parallel factory on another domain (content, ops) can consume the same memory
 > ledger instead of forking one. Scheduler/infra-ops skills are out of scope here —
 > this registry only ships engineering skills and agents.
@@ -101,7 +101,7 @@ lives in `skills/ac-pipeline/references/stage-table.md`; nothing here restates i
 - **factory-verify** — ac-qa, ui-elevate, ui-debug, testing, ac-hygiene
 - **factory-ops** — ac-human, ac-align, ac-backlog, ac-triage
 - **stack-nextjs-supabase** — supabase, capacitor
-- **substrate** — context-engineering, reflect, dream, wiki (deploy together)
+- **substrate** — context-engineering, reflect, wiki (deploy together)
 - **meta** — skill-builder
 - **library** — jef-prompts, jef-flywheel, brainstorming, ac-idea-lab, ac-plan-lab, ui-brainstorm
 

@@ -136,12 +136,11 @@ Critical+High in the first question, Medium+Low in the second. The user can alwa
 > This inline path exists for **same-session, user-APPROVED** upgrades — it applies them
 > immediately and traceably (via the `skill-hotfix:` commit-prefix hatch, defined under
 > Commit Compound Changes below) across **every** target class in the table below (skill
-> files AND `AGENTS.md` / `CLAUDE.md` / `MEMORY.md`). **`dream` is PRIMARY** — but only
-> for *proposal-originated* edits (unreviewed/accumulated edit proposals it emits and
-> later applies in REVIEW mode). "dream is primary" does NOT make it a router for
-> already-approved same-session work: that work legitimately stays here, on the hatch.
-> This hatch owns approved same-session hotfixes for all four target classes; dream owns
-> proposals. (Mirrored in `skills/dream/SKILL.md`.)
+> files AND `AGENTS.md` / `CLAUDE.md` / `MEMORY.md`). This hatch owns approved
+> same-session hotfixes for all four target classes. Proposal-originated edits (the
+> agent-compounds manager's friction fixes, Io's memory-review proposals) are ruled and
+> applied in their own sessions; they never route through here, and approved same-session
+> work never routes out of here.
 
 For each approved upgrade, apply the edit directly. Common targets:
 
@@ -161,10 +160,10 @@ edits the Apply-Approved-Upgrades hatch applied this session. **When ≥1 approv
 doctrine/skill/memory upgrade was actually applied this session** (any of the four target
 classes in the Apply-Approved-Upgrades table — skill files, `AGENTS.md`, `CLAUDE.md`,
 `MEMORY.md`), **EMIT the commit with a `skill-hotfix:` prefix** so the out-of-band apply is
-greppable by dream's Phase 5 dedupe (`git log --grep='^skill-hotfix' -- <target_file>`).
+greppable (`git log --grep='^skill-hotfix' -- <target_file>`).
 **A land with no approved upgrade (routine compound/reflect-only saves) keeps `chore:`** —
-do NOT blanket-relabel every land-session commit, or you pollute the exact dedupe signal
-dream keys on.
+do NOT blanket-relabel every land-session commit, or you pollute the exact signal
+that grep reads.
 
 ```bash
 git add <specific files>
@@ -179,7 +178,7 @@ bash skills/ac-pipeline/scripts/push.sh
 
 Advisory (not mandated): you MAY commit the Apply-Approved-Upgrades edits SEPARATELY from
 routine compounding so the `skill-hotfix:` commit touches exactly the edited `target_file` —
-a cleaner per-file signal for dream's `git log --grep='^skill-hotfix' -- <target_file>`.
+a cleaner per-file signal for `git log --grep='^skill-hotfix' -- <target_file>`.
 Either one-commit-conditional or split-commit satisfies the convention.
 
 Mark ledger task 6 `completed`; `TaskUpdate` task 7 `in_progress`.

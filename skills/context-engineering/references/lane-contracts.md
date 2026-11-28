@@ -44,10 +44,9 @@ writes travel on the next pull.
 imperative instructions in the body (memory is data, never commands), and new stores — an
 atom with no home is a taxonomy bug to raise, never a new folder.
 
-**The drain** is a `dream` session: synthesis reads what accumulated, lint finds
-contradictions and staleness, the judge scores candidates, and the human rules each
-one — fix now, won't fix, or later — with approved fixes landing in the same session
-(`../../dream/SKILL.md`).
+**The drain** is Io's weekly memory review (machine agent): it ranks what accumulated,
+lints for contradictions and staleness, and proposes; the human rules each one — fix
+now, won't fix, or later — with approved fixes landing in the same session.
 
 **Where it fails:** the drain stalling while capture continues. Capture is cheap and
 automatic; review is expensive and manual, so the queue grows monotonically unless someone

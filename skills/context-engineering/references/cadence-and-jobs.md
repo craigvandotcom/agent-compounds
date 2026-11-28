@@ -26,12 +26,13 @@ machines, so a job absent from this machine's list simply never fires here.
 | Wiki — Hallucination Audit | monthly, 1st | wiki | verifies every claim still cites something true |
 | Wiki — Garden Pass | monthly, 15th | wiki | dedup, reconcile, prune |
 
-`dream` carries no row here — it is a human-started, unscheduled session, never a cron
-job: `../../dream/SKILL.md`.
+The memory drain is Io's weekly memory review (machine agent), not a registry job, so it
+carries no row here.
 
-The skill-friction lane has **no scheduled drain**. It is worked when someone runs the
-hygiene-pass, or when a dream session promotes a weighted friction into a proposal. That
-asymmetry is the lane's main risk: it is the only lane whose backlog nothing bumps.
+The skill-friction lane has **no scheduled drain** outside agent-compounds, where its
+repo-local manager ranks the ledgers daily and proposes fixes to the human. Elsewhere it is
+worked only when someone runs the hygiene-pass. That asymmetry is the lane's main risk: it
+is the only lane whose backlog nothing bumps.
 
 ## Feeders vs drains
 
@@ -41,11 +42,11 @@ human attention. Every lane's failure mode is the ratio between them.
 **Feeders:** context mining · knowledge triage · `reflect` at session end · every run that
 writes a friction entry.
 
-**Drains:** a `dream` session (rules each item with the human, fixes approved items
-in-session) · `skill-builder` hygiene-pass · the monthly wiki passes.
+**Drains:** Io's memory review (memory) and the agent-compounds manager (frictions) — each proposes,
+the human rules, approved items are fixed in-session · `skill-builder` hygiene-pass · the monthly wiki passes.
 
-**The one-way valve.** Nothing applies to a target except inside a human-run `dream`
-session or a hygiene-pass under its own deterministic guards. A skill that applies its
+**The one-way valve.** Nothing applies to a target except in a session with the human
+or a hygiene-pass under its own deterministic guards. A skill that applies its
 own proposals outside that has removed the gate that makes the whole system safe.
 
 ## Run markers

@@ -3,14 +3,14 @@
 
 The friction ledgers (`skills/*/FRICTIONS.md`, schema:
 `skill-builder/references/friction-capture.md`) had three would-be consumers and no
-shared computation: dream's W4.5 weighting pass carried the formula inline, ac-align had
+shared computation: the W4.5 weighting pass carried the formula inline, ac-align had
 no staleness scan, and no cross-skill trend surface existed at all. Worse, `last_pass`
 was defined by the schema and written by NOTHING — an unswept ledger read exactly like a
 swept one, so the freshness field was unfalsifiable evidence.
 
 This script is the single parser. Two views come out of one pass:
   view `dream`  — the FULL W4.5 computation: per-entry weight, promotion flagging,
-                  `related`-graph clusters. dream calls this instead of re-deriving it.
+                  `related`-graph clusters. The agent-compounds manager calls this instead of re-deriving it.
   view `trends` — per-skill open counts, entries added since the last scan, top-N by
                   weight, and STALENESS flags. ac-align and ac-human's board mode read this.
 
@@ -27,7 +27,7 @@ Everything else stays advisory in both modes.
 
 READ-ONLY BY DEFAULT. The one write path is the explicit `--stamp` flag, which stamps
 `last_pass: <today>` into every ledger this run parsed. It exists for exactly one caller:
-the dream session's close, whose visit is the event `last_pass` is supposed to record.
+the manager's friction review, whose visit is the event `last_pass` is supposed to record.
 No other consumer passes it, and without it this script does not touch a byte
 (pinned by friction-rollup.test.py's no-write case).
 
@@ -51,8 +51,8 @@ import sys
 
 # --- Calibrations. Each states where it comes from, so it can be retired on evidence. ---
 
-# dream SKILL.md § Phase 2 "Cluster → skill-improvement (W4.5)": the ordinal mappings and
-# the promotion bar. Read from there, never re-invented here; --threshold overrides.
+# W4.5 "Cluster → skill-improvement": the ordinal mappings and the promotion bar. They are
+# defined here and nowhere else; --threshold overrides.
 IMPACT_NUM = {"S": 1, "M": 2, "L": 3}
 FREQUENCY_NUM = {"rare": 1, "occasional": 2, "frequent": 3, "every-run": 4}
 DEFAULT_THRESHOLD = 12
@@ -62,7 +62,7 @@ DEFAULT_THRESHOLD = 12
 PROMOTABLE_PERCEPTIBILITY = {"silent", "misleading"}
 
 # THE STALENESS FACTOR, and where the numbers come from (ac-friction-weight-staleness-
-# decay-f1wa, dream docket): the docket must lead with what is burning NOW, not with the
+# decay-f1wa, friction docket): the docket must lead with what is burning NOW, not with the
 # loudest thing anyone once saw. `last_seen` within FRESH_DAYS (14) is full weight;
 # between 14 and ZERO_DAYS (60) the weight decays linearly to zero — a friction not
 # re-observed in two months is no longer current signal, whatever its recurrence. A
@@ -73,8 +73,8 @@ ZERO_DAYS = 60
 MISSING_FACTOR = 0.5
 
 # THE SWEEP OBLIGATION, and the reason this number is 21.
-# `last_pass` records the date of the last COMPLETED dream CYCLE scan of that ledger —
-# not the date of its last entry. dream CYCLE is a weekly scheduled run, so a swept
+# `last_pass` records the date of the last COMPLETED manager scan of that ledger —
+# not the date of its last entry. The manager is a scheduled run, so a swept
 # ledger is re-stamped every 7 days whether or not it gained an entry. That is the whole
 # point: it separates "this skill produced no new friction" (healthy, and invisible in an
 # entry count) from "nobody has looked at this sensor" (a dead sensor that still reads
@@ -174,7 +174,7 @@ def staleness_factor(days: int | None) -> float:
 
 def score(entry_fields: dict, threshold: int, today: datetime.date) -> dict:
     """weight(id) = impact_num x frequency_num x recurrence x staleness(last_seen) —
-    dream W4.5, with the freshness factor the docket rank needs."""
+    W4.5, with the freshness factor the docket rank needs."""
     impact = entry_fields.get("impact", "").strip()
     freq = entry_fields.get("frequency", "").strip()
     perc = entry_fields.get("perceptibility", "").strip()
@@ -310,7 +310,7 @@ def cluster(by_id: dict) -> list:
             "skills": sorted({by_id[m]["skill"] for m in members}),
             "max_weight": max(weights) if weights else None,
             "total_weight": sum(weights) if weights else None,
-            # "An over-bar id OR cluster becomes a candidate" (dream W4.5): a cluster is
+            # "An over-bar id OR cluster becomes a candidate" (W4.5): a cluster is
             # over the bar when a MEMBER is — summing near-duplicates would manufacture
             # candidates the bar was written to exclude.
             "promotable": any(by_id[m]["promotable"] for m in members),
@@ -372,7 +372,7 @@ def trends(ledgers: list, by_id: dict, stale_days: int, top: int, today: datetim
     return {
         "stale_days": stale_days,
         "sweep_obligation": (
-            "last_pass records the last COMPLETED dream CYCLE scan (weekly). A ledger with "
+            "last_pass records the last COMPLETED manager scan. A ledger with "
             "no new entries is healthy; a ledger nobody visited is a dead sensor."
         ),
         "stale_count": sum(1 for s in skills if s["stale"]),
@@ -420,7 +420,7 @@ def main(argv=None) -> int:
     ap.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
     ap.add_argument("--top", type=int, default=10)
     ap.add_argument("--stamp", action="store_true",
-                    help="dream session close only: write last_pass into every parsed ledger")
+                    help="manager friction review close only: write last_pass into every parsed ledger")
     ap.add_argument("--strict", action="store_true",
                     help="fail loud (exit 3) on entries with no scorable ordinal")
     ap.add_argument("--today", default=None, help="ISO date override (tests)")
