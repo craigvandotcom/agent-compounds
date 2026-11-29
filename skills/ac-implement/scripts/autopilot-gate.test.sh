@@ -16,7 +16,7 @@ GATE="$SELF_DIR/autopilot-gate.sh"
 unset AC2_AUTOPILOT AC2_AUTOPILOT_STATE
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 PASS=0; FAIL=0
-ok()  { PASS=$((PASS + 1)); echo "ok $PASS"; }
+ok()  { PASS=$((PASS + 1)); echo "ok $PASS${1:+ — $1}"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
 
 GITENV=(-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false)
@@ -172,6 +172,53 @@ echo "[$(issue u 1 '["unrefined"]')]" >"$W/list.json"
 echo '{"issues":[{"id":"u","blocked_by":["gone"]}]}' >"$W/blocked.json"
 rc=$(gate); [ "$rc" != 0 ] && [ "$(ran)" = 0 ] && ok || bad "an unreadable blocker is a failure, never no-work (rc=$rc ran=$(ran))"
 jq -e '.outcome == "br-failed"' <<<"$(last)" >/dev/null && ok || bad "br-failed is recorded for an unreadable blocker: $(last)"
+
+# 4d. a pool unchanged since the last EMPTY run is stuck for reasons that run already spent a
+# session on: no wake. Any change to the pool, or any non-empty run, runs as before.
+pool() {  # pool <updated_at> — one unrefined P1 bead; the fingerprint reads id · updated_at · labels
+  printf '[{"id":"u","issue_type":"task","priority":1,"labels":["unrefined"],"status":"open","updated_at":"%s"}]' "$1"
+}
+setup
+pool T1 >"$W/list.json"; printf '{"closed":0,"polished":0}' >"$W/model.report"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 1 ] && [ -f "$W/state/pool.fp" ] && ok || bad "the first pass runs and arms pool.fp (rc=$rc ran=$(ran))"
+rc=$(gate)
+[ "$rc" = 0 ] && [ "$(ran)" = 1 ] && jq -e '.outcome == "pool-unchanged" and .closed == 0 and .pushed == []' <<<"$(last)" >/dev/null \
+  && ok "unchanged pool after an empty run: no wake" || bad "unchanged pool after an empty run: no wake (rc=$rc ran=$(ran)): $(last)"
+pool T2 >"$W/list.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 2 ] && jq -e '.outcome == "ran"' <<<"$(last)" >/dev/null \
+  && ok "changed pool after an empty run: wakes" || bad "changed pool after an empty run: wakes (rc=$rc ran=$(ran)): $(last)"
+rc=$(gate); [ "$(ran)" = 2 ] && ok || bad "the changed pool, once spent on an empty run, is unchanged again (ran=$(ran))"
+
+# ...and a label change alone counts as a change
+echo "[$(issue u 1 '["unrefined","sensitive-prod"]')]" >"$W/list.json"
+rc=$(gate); [ "$(ran)" = 3 ] && ok || bad "a label change alone wakes the run (ran=$(ran))"
+
+# a failed, degraded, productive or report-less run never arms the skip
+for variant in fail degraded productive polished noreport; do
+  setup
+  pool T1 >"$W/list.json"
+  case $variant in
+    fail)       echo 3 >"$W/model.rc"; printf '{"closed":0}' >"$W/model.report" ;;
+    degraded)   printf '{"closed":0,"degraded":"slack down"}' >"$W/model.report" ;;
+    productive) printf '{"closed":2}' >"$W/model.report" ;;
+    polished)   printf '{"closed":0,"polished":1}' >"$W/model.report" ;;
+    noreport)   ;;
+  esac
+  gate >/dev/null
+  [ ! -f "$W/state/pool.fp" ] && ok || bad "a $variant run leaves no pool.fp"
+  rm -f "$W/model.rc"; printf '{"closed":0}' >"$W/model.report"
+  rc=$(gate); [ "$(ran)" = 2 ] && ok || bad "the pass after a $variant run wakes (ran=$(ran))"
+done
+# an armed pool.fp is removed by a later run that is not empty
+setup
+pool T1 >"$W/list.json"; printf '{"closed":0}' >"$W/model.report"; gate >/dev/null
+[ -f "$W/state/pool.fp" ] && pool T3 >"$W/list.json" && printf '{"closed":1}' >"$W/model.report" && gate >/dev/null
+[ ! -f "$W/state/pool.fp" ] && ok || bad "a productive run after an armed pool.fp removes it"
+# an unreadable pool read with pool.fp armed is a failure, never a skip
+setup
+pool T1 >"$W/list.json"; printf '{"closed":0}' >"$W/model.report"; gate >/dev/null
+: >"$W/list.fail"
+rc=$(gate); [ "$rc" = 1 ] && [ "$(ran)" = 1 ] && ok || bad "a failed pool read with pool.fp armed exits 1, never a skip (rc=$rc ran=$(ran))"
 
 # 5. a stale last-run.json is never reused; a session that writes no report is a failure
 setup

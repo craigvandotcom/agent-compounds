@@ -1,7 +1,8 @@
 # ac-implement · scheduled — the unattended autopilot run
 
-The gate (`scripts/autopilot-gate.sh`) starts this session only when work at or above `max_priority` exists. This
-file is a run skeleton: every behaviour lives in the skill it names, so call that skill, restate nothing.
+The gate (`scripts/autopilot-gate.sh`) starts this session only when work at or above `max_priority`
+exists and the pool is not the one the last empty run already spent a session on. This file is a run
+skeleton: every behaviour lives in the skill it names, so call that skill, restate nothing.
 
 **Authority.** The stage-table clause in `ac-pipeline/references/stage-table.md` plus the project's
 `.claude/factory.json` `autopilot` block, read ONLY through `skills/_tools/autopilot.sh` (`get <key>`).

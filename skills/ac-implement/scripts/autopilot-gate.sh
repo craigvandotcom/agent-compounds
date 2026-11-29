@@ -11,16 +11,23 @@
 # (`_tools/trunk.sh`) · work = open unrefined beads at or above the block's max_priority (minus
 # human-gated ones and ones held by an open DECISION / human-gate blocker), plus `pick.sh --count`
 # only when autopilot.implement is true (else READY is 0) · else one ledger line and exit 0.
-# Work → `claude -p --model opus` on
+# Work → unless the open P0–max_priority pool is byte-for-byte what the last EMPTY run left
+# (`$STATE/pool.fp`, one `pool-unchanged` line) → `claude -p --model opus` on
 # workflows/scheduled.md, then the session's last-run.json is appended to the ledger.
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/ac-autopilot/<repo>/, exported to the session as
 # AC2_AUTOPILOT_STATE.
 #   ledger.jsonl   one JSON line per run — the liveness record. Gate fields: ts · start · end ·
-#                  exit · outcome (ran · no-work · lock-held · disabled · wrong-branch ·
-#                  not-gated · trunk-unresolved · br-failed · pick-failed) · base (HEAD before the
+#                  exit · outcome (ran · no-work · pool-unchanged · lock-held · disabled ·
+#                  wrong-branch · not-gated · trunk-unresolved · br-failed · pick-failed) · base (HEAD before the
 #                  session) · closed (number, 0 when absent) · pushed (SHA array, [] when absent).
 #                  Everything else the session wrote to last-run.json is carried along unchanged.
+#   pool.fp        sha256 of the sorted `id · updated_at · labels` of every open P0–max_priority
+#                  bead, written after a run that was EMPTY (exit 0, a valid report, closed 0,
+#                  polished 0 or absent, no degraded) and removed after any other run — a failed,
+#                  degraded or productive run never arms the skip. Work counted and the pool equal
+#                  to pool.fp: the pool is stuck for the reasons the last empty run already spent a
+#                  session on, so no session starts.
 #   last-run.json  written by the session; removed before each run so a stale one is never reused.
 #                  `closed` (beads closed this run) and `pushed` (head SHA of each push.sh
 #                  push) are the two fields --verdict reads.
@@ -208,6 +215,20 @@ if [ $((UNREFINED + READY)) -eq 0 ]; then
   echo "autopilot-gate: no P0–$MAXP work — skipped"; ledger no-work; exit 0
 fi
 
+pool_fp() {  # the pool's fingerprint on stdout; non-zero when the board cannot be read
+  local pool rows
+  pool=$(br_call list --status open --priority "0-$MAXP" --limit 0 --json) || return 1
+  rows=$(jq -r 'if type == "object" then .issues else . end
+    | map("\(.id)\t\(.updated_at)\t\((.labels // []) | sort | join(","))") | sort | .[]' <<<"$pool") || return 1
+  printf '%s\n' "$rows" | sha256sum | cut -d' ' -f1
+}
+if [ -f "$STATE/pool.fp" ]; then
+  FP=$(pool_fp) || { echo "autopilot-gate: br list failed — the pool cannot be fingerprinted" >&2; ledger br-failed; exit 1; }
+  if [ "$FP" = "$(cat "$STATE/pool.fp")" ]; then
+    echo "autopilot-gate: the pool is unchanged since the last empty run — skipped"; ledger pool-unchanged; exit 0
+  fi
+fi
+
 # Wait for the run's background workers however long they take: by default `claude -p` stops
 # them 10 minutes after the last turn, killing a worker mid-bead (2026-10-17). The scheduler's
 # job timeout still bounds the whole run.
@@ -228,6 +249,14 @@ else
 fi
 ledger ran "$(jq -nc --argjson r "$report" --arg start "$START" --arg end "$END" --arg base "$BASE" --argjson exit "$mrc" \
   '$r + {start: $start, end: $end, base: $base, exit: $exit} + (if $r == {} then {report: "missing"} else {} end)')"
+
+# Only an EMPTY run arms the skip, and the fingerprint is taken after the session so its own
+# edits are part of what "unchanged" means.
+rm -f "$STATE/pool.fp"
+if [ "$mrc" -eq 0 ] && [ "$haverep" -eq 1 ] \
+   && jq -e '.closed == 0 and (.polished // 0) == 0 and (.degraded // null) == null' <<<"$report" >/dev/null; then
+  if FP=$(pool_fp); then printf '%s\n' "$FP" >"$STATE/pool.fp"; fi
+fi
 
 if [ "$mrc" -ne 0 ]; then echo "autopilot-gate: the session exited $mrc" >&2; exit 1; fi
 if [ "$haverep" -eq 0 ]; then echo "autopilot-gate: the session wrote no valid $STATE/last-run.json" >&2; exit 1; fi
