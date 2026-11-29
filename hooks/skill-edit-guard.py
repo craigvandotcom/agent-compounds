@@ -54,10 +54,14 @@ import sys
 BASH_WRITES_SKILLS = re.compile(
     r""">>?\s*"?[^"'|;&\s]*skills/"""              # > or >> into skills/
     r"""|\btee\s+(?:-\S+\s+)*"?[^"'|;&\s]*skills/"""  # tee into skills/
-    r"""|\bsed\s+[^|;&]*-i[^|;&]*skills/"""        # in-place sed
-    r"""|\bperl\s+[^|;&]*-[a-zA-Z0-9]*i[^|;&]*skills/"""  # in-place perl (-i, -pi, -0pi)
-    r"""|\b(?:cp|mv|install|truncate)\s+[^|;&]*skills/"""  # copy/move/truncate
+    r"""|\bsed\s+[^|;&\n]*-i[^|;&\n]*skills/"""    # in-place sed
+    r"""|\bperl\s+[^|;&\n]*-[a-zA-Z0-9]*i[^|;&\n]*skills/"""  # in-place perl (-i, -pi, -0pi)
+    r"""|\b(?:cp|mv|install|truncate)\s+[^|;&\n]*skills/"""  # copy/move/truncate
 )
+# A write is one command line: `\n` ends it, so a copy on one line and a skills/ path on a
+# later one is two commands. A backslash before a newline continues the line — those are
+# joined (to a space) before matching, so a write split across a continuation still blocks.
+CONTINUATION = re.compile(r"\\\r?\n")
 
 FLAG_DIR = os.environ.get("SKILL_EDIT_GUARD_FLAG_DIR", "/tmp/skill-edit-guard")
 
@@ -152,6 +156,7 @@ def main():
         m = re.search(r"skills/([^/]+)/", rel)
         target = m.group(1) if m else rel
     elif isinstance(command, str) and command:
+        command = CONTINUATION.sub(" ", command)
         if not BASH_WRITES_SKILLS.search(command):
             allow()
         m = re.search(r"skills/([^/\s\"';|&]+)/", command)

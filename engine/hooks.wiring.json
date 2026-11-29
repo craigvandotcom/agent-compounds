@@ -27,7 +27,7 @@
     {
       "id": "skill-edit-guard",
       "assurance": {
-        "PROBE": "lint.sh Check 18 - fires on BOTH entry points (Bash and Edit/Write) and is silent on both negatives",
+        "PROBE": "hooks/skill-edit-guard.test.py (multi-line and continuation cases) and lint.sh Check 18 - fires on BOTH entry points (Bash and Edit/Write) and is silent on both negatives",
         "SCHEDULE": "PreToolUse(Bash|Edit|Write) per matching call; the probe runs in the registry-lint CI job",
         "MODE": "advisory",
         "ON-FAILURE": "open"
