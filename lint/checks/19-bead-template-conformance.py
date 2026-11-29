@@ -161,9 +161,12 @@ def skill_docs():
     """skills/**/*.md minus git-ignored files (local FRICTIONS.md logs quote commands as
     evidence; they are not templates). Outside a git checkout (fixtures), every file."""
     paths = sorted(glob.glob(os.path.join(ROOT, "skills", "**", "*.md"), recursive=True))
+    # swarm-commit.sh exports GIT_LITERAL_PATHSPECS=1 into the pre-commit hook; `check-ignore`
+    # refuses it (rc 128), which fell through to "every file" and scanned the ignored logs.
+    env = {k: v for k, v in os.environ.items() if k != "GIT_LITERAL_PATHSPECS"}
     try:
         r = subprocess.run(["git", "-C", ROOT, "check-ignore", "--stdin"], input="\n".join(paths),
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, env=env)
     except (OSError, subprocess.SubprocessError):
         return paths
     if r.returncode not in (0, 1):
