@@ -999,7 +999,7 @@ def main(argv):
     l = sub.add_parser("load"); l.add_argument("--map", required=True, metavar="MAP.JSON", help="the kept seams map (_docs/seams/<object>/map.json)")
     l.add_argument("--state", required=True); l.add_argument("--round", type=int, required=True); l.add_argument("--repo")
     l.add_argument("--validate", required=True, metavar="REPORT",
-                   help="the reader report (<STATE>/reports/r<N>-load.md); every measured cell's oracle re-runs from the repo root")
+                   help="the reader report (<STATE>/maps/r<N>-load.md); every measured cell's oracle re-runs from the repo root")
     lh = sub.add_parser("load-handoff"); lh.add_argument("--map", required=True, metavar="MAP.JSON")
     lh.add_argument("--state", required=True)
     try:
