@@ -15,6 +15,12 @@ the docket ranks it first. Never ask, never wait. `<scripts>` is the symlink-res
 Commit only inside this project's repo. A defect found anywhere else (agent-compounds, infrastructure,
 another app) becomes an `ACTION:` card here, never a commit there.
 
+**Headless rule.** This session is `claude -p`: ending a turn ends the process, and no completion
+notification resumes it, so a worker still running is dropped mid-bead and Phase 2 never runs
+(2026-10-17). Never end a turn while a worker is live. Wait inside one call under
+`ac-pipeline/references/delegation-contract.md`'s bounded poll (`until … ; do sleep 60; done`, a hard
+ceiling, then a stall report), and only then run Phase 2 and § 4 onward.
+
 ## 1 — Orient
 
 Run Phase 0 of `ac-implement/SKILL.md` (register with Agent Mail, roster and claim snapshot,
