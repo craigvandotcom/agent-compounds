@@ -549,5 +549,106 @@ else:
     fail("restamp sweep cwd", f"refused={cross_refused} recorded={_recorded_cwd!r} "
                               f"want={CROSS_REPO_REAL!r}")
 
+# --- validate: read-only per-bead `stamp-refined.sh --check` (ac-loq6) ------------------------
+# The stamp gate is a stub: it records its arguments and the description it was handed, then
+# exits by a marker in that description (RED-ME -> 1, CANT-ME -> 2, else 0). `br` is replaced
+# by a function that fails the case if validate ever calls it.
+V_LOG = os.path.join(W, "validate-calls.log")
+V_STUB = os.path.join(W, "validate-stamp.sh")
+write(V_STUB, """#!/usr/bin/env bash
+[ "$1" = "--check" ] || exit 2
+{ echo "ARGS $*"; echo "CWD $(pwd)"; cat "$2"; echo "END"; } >> "%s"
+grep -q RED-ME "$2" && { echo "refused: fixture red leg"; exit 1; }
+grep -q CANT-ME "$2" && { echo "cannot run the fixture check"; exit 2; }
+exit 0
+""" % V_LOG)
+os.chmod(V_STUB, os.stat(V_STUB).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def v_block(i, meta, body, check_lines=""):
+    return (f"<!-- BEAD:{i} -->\n# {i} — title {i}\n{meta}\n{check_lines}\n{body}\n\n<!-- /BEAD:{i} -->\n\n")
+
+
+META = "type: task · priority: 2 · labels: origin:test,refine-full · base: 0123456789abcdef"
+
+
+def run_validate(*blocks):
+    art = os.path.join(W, "validate-artifact.md")
+    write(art, "".join(blocks))
+    write(V_LOG, "")
+    calls = []
+    saved = (ba.br, ba.STAMP_REFINED)
+    ba.br = lambda a: calls.append(a) or (0, "[]", "")
+    ba.STAMP_REFINED = V_STUB
+    import io, contextlib
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            rc = ba.cmd_validate(argparse.Namespace(artifact=art))
+    finally:
+        ba.br, ba.STAMP_REFINED = saved
+    return rc, buf.getvalue(), read(V_LOG), calls
+
+
+rc, out, log, calls = run_validate(v_block("ac-v1", META, "## Intent\nclean one."),
+                                   v_block("ac-v2", META, "## Intent\nclean two."))
+if rc == 0 and out.count("VALIDATE OK") == 2 and not calls:
+    ok("validate: every bead passes -> exit 0, one OK verdict per bead, no `br` call at all")
+else:
+    fail("validate all pass", f"rc={rc} calls={calls}\n{out}")
+if "ARGS --check" in log and "--type task --labels origin:test,refine-full" in log \
+        and os.path.realpath(os.getcwd()) in [os.path.realpath(x[4:]) for x in log.splitlines() if x.startswith("CWD ")]:
+    ok("validate: type and labels come off the block's meta-header; the check runs in the caller's cwd")
+else:
+    fail("validate meta + cwd", log)
+
+rc, out, log, calls = run_validate(v_block("ac-v1", META, "## Intent\nclean."),
+                                   v_block("ac-v2", META, "## Intent\nRED-ME"))
+if rc == 1 and "VALIDATE RED ac-v2" in out and "VALIDATE OK ac-v1" in out and "refused: fixture red leg" in out:
+    ok("validate: one failing bead -> exit 1, that bead named RED with the gate's own output, the rest OK")
+else:
+    fail("validate one red", f"rc={rc}\n{out}")
+
+rc, out, log, calls = run_validate(v_block("ac-v1", META, "## Intent\nCANT-ME"))
+if rc == 2 and "CANNOT-CHECK ac-v1" in out and "VALIDATE OK" not in out:
+    ok("validate: a check that cannot run -> exit 2, never read as a pass")
+else:
+    fail("validate cannot-check", f"rc={rc}\n{out}")
+
+rc, out, log, calls = run_validate(v_block("ac-v1", "no meta line here", "## Intent\nbody."))
+if rc == 2 and "CANNOT-CHECK ac-v1" in out and "ARGS" not in log:
+    ok("validate: a block with no readable meta-header is CANNOT-CHECK, the gate is not run on a guessed type")
+else:
+    fail("validate no meta", f"rc={rc}\n{out}\n{log}")
+
+rc, out, log, calls = run_validate(v_block("ac-v1", META, "## Intent\nCANT-ME"),
+                                   v_block("ac-v2", META, "## Intent\nRED-ME"))
+if rc == 1:
+    ok("validate: a RED beside a CANNOT-CHECK exits 1 (the actionable finding), the cannot-check is still printed")
+else:
+    fail("validate red outranks cannot", f"rc={rc}\n{out}")
+
+rc, out, log, calls = run_validate(v_block("ac-v1", META, "## Intent\nthe body.",
+                                           "<!-- CHECK: REFUSED -->\n<!-- CHECK: [seams-missing] -->"))
+if rc == 0 and "CHECK:" not in log and "the body." in log:
+    ok("validate: a REFUSED export's `<!-- CHECK: ... -->` lines never reach the description it checks")
+else:
+    fail("validate check lines", f"rc={rc}\n{log}")
+
+# routed from main(): the CLI verb exists and is read-only (no board here, so `br` would fail).
+# The artifact has no meta-header, so the stamp gate itself is never run — the case stays hermetic.
+def run_cli(verb, artifact, cwd):
+    return subprocess.run([sys.executable, SCRIPT, verb, "--artifact", artifact],
+                          capture_output=True, text=True, cwd=cwd, timeout=120)
+
+
+V_CLI = os.path.join(W, "validate-cli-artifact.md")
+write(V_CLI, v_block("ac-v1", "no meta line here", "## Intent\nbody."))
+r = run_cli("validate", V_CLI, CROSS_REPO)
+if r.returncode == 2 and "VALIDATE CANNOT-CHECK ac-v1" in r.stdout and "NOT-GATED — `br` cannot" not in r.stderr:
+    ok("validate: routed in main() and runs outside any board (no require_board)")
+else:
+    fail("validate routing", f"rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+
 print("---"); print(f"PASS={PASS} FAIL={FAIL}")
 sys.exit(0 if FAIL == 0 else 1)

@@ -42,10 +42,19 @@ that skips a branch cannot gate it.
 Usage:
   bead-artifact.py export    --out <dir> --ids <id>[,<id>...]
   bead-artifact.py writeback --artifact <path> [--apply]
+  bead-artifact.py validate  --artifact <path>
+
+`validate` is read-only (no board, no `br`): it splits the artifact with the same `parse()`
+writeback uses, reads each block's type and labels off its meta-header with
+`bead.parse_meta_header`, and runs `stamp-refined.sh --check` on each description with the
+caller's cwd. It prints one verdict per bead — OK, RED (a content leg refused) or CANNOT-CHECK
+(the check could not run, or the block has no readable meta-header) — and a CANNOT-CHECK is
+never a pass.
 
 Run from the repo whose `.beads/` you mean — `br` resolves the board from the CWD.
 
-Exit 0 all good · 1 at least one bead failed · 2 NOT-GATED (nothing was attempted).
+Exit 0 all good · 1 at least one bead failed (`validate`: any RED) · 2 NOT-GATED (nothing was
+attempted; `validate`: any CANNOT-CHECK and no RED).
 """
 import argparse
 import json
@@ -532,6 +541,52 @@ def cmd_writeback(args):
     return 0
 
 
+def cmd_validate(args):
+    """Read-only per-bead VALIDATE: `stamp-refined.sh --check` on every block of the artifact.
+
+    Never touches the board — no `require_board()`, no `br`. Returns 0 (every bead OK), 1 (any
+    RED) or 2 (a CANNOT-CHECK and no RED): a check that could not run is never read as a pass,
+    and a RED outranks it because a RED is a finding the caller can act on this round."""
+    beads = parse(args.artifact)
+    with open(args.artifact) as fh:
+        raw = fh.read()
+    red = cannot = 0
+    for bead_id, _title, desc in beads:
+        m = re.search(rf"<!-- BEAD:{re.escape(bead_id)} -->\n[^\n]*\n([^\n]*)", raw)
+        itype, labels = bead.parse_meta_header(m.group(1) if m else "")
+        if itype is None:
+            cannot += 1
+            print(f"bead-artifact: VALIDATE CANNOT-CHECK {bead_id} — no `type: ... labels: ...` "
+                  "meta-header on the block, so its type and labels cannot be read")
+            continue
+        fd, path = tempfile.mkstemp(prefix="ac-bead-validate-", suffix=".md", text=True)
+        try:
+            with os.fdopen(fd, "w") as fh:
+                fh.write(desc)
+            # cwd is the CALLER's repo, as in restamp_sweep: STAMP_REFINED is a tool path.
+            r = subprocess.run(
+                ["bash", STAMP_REFINED, "--check", path, "--type", itype,
+                 "--labels", ",".join(labels) or "none"],
+                capture_output=True, text=True, cwd=os.getcwd())
+        finally:
+            os.unlink(path)
+        out = ((r.stdout or "") + (r.stderr or "")).strip()
+        if r.returncode == 0:
+            print(f"bead-artifact: VALIDATE OK {bead_id}")
+            continue
+        verdict = "RED" if r.returncode == 1 else "CANNOT-CHECK"
+        if r.returncode == 1:
+            red += 1
+        else:
+            cannot += 1
+        print(f"bead-artifact: VALIDATE {verdict} {bead_id} (exit {r.returncode})")
+        for line in out.splitlines():
+            print(f"  {line}")
+    print(f"bead-artifact: VALIDATE RESULT — {len(beads) - red - cannot} ok, {red} red, "
+          f"{cannot} cannot-check.")
+    return 1 if red else 2 if cannot else 0
+
+
 def main():
     ap = argparse.ArgumentParser(prog="bead-artifact.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -544,8 +599,11 @@ def main():
     w.add_argument("--artifact", required=True)
     w.add_argument("--apply", action="store_true", help="actually write (default: dry run)")
 
+    v = sub.add_parser("validate", help="read-only per-bead stamp-refined.sh --check of an artifact")
+    v.add_argument("--artifact", required=True)
+
     args = ap.parse_args()
-    sys.exit(cmd_export(args) if args.cmd == "export" else cmd_writeback(args))
+    sys.exit({"export": cmd_export, "writeback": cmd_writeback, "validate": cmd_validate}[args.cmd](args))
 
 
 if __name__ == "__main__":
