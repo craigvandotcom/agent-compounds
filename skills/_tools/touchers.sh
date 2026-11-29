@@ -139,10 +139,10 @@ _touchers_extract_paths() {
 # `.gitignore` rule at all still matched `_scratch/leak.md` against a tracked file's stem).
 _touchers_globs() {
   local _tg_q="'"
-  printf -- '-g %s!node_modules/**%s -g %s!.beads/**%s -g %s!_plans/**%s -g %s!_backlog/**%s -g %s!_docs/**%s -g %s!docs/**%s -g %s!memory/**%s -g %s!CHANGELOG*%s -g %s!_scratch/**%s' \
+  printf -- '-g %s!.git/**%s -g %s!node_modules/**%s -g %s!.beads/**%s -g %s!_plans/**%s -g %s!_backlog/**%s -g %s!_docs/**%s -g %s!docs/**%s -g %s!memory/**%s -g %s!CHANGELOG*%s -g %s!_scratch/**%s' \
     "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" \
     "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q" \
-    "$_tg_q" "$_tg_q"
+    "$_tg_q" "$_tg_q" "$_tg_q" "$_tg_q"
 }
 
 # The stem is the last TWO path segments with the extension dropped — narrow enough that
@@ -264,7 +264,7 @@ _touchers_command() {
   if [ -n "$leaf" ]; then
     local lrx
     lrx=$(_touchers_rx_escape "$leaf")
-    printf 'rg -l -e %s%s%s' "$_tc_q" "$(_touchers_rx_escape "$stem")" "$_tc_q"
+    printf 'rg -l --hidden -e %s%s%s' "$_tc_q" "$(_touchers_rx_escape "$stem")" "$_tc_q"
     if _touchers_basename_unique "$root" "$base"; then
       printf ' -e %s%s%s' "$_tc_q" "$(_touchers_rx_escape "$base")" "$_tc_q"
     fi
@@ -273,9 +273,9 @@ _touchers_command() {
     printf ' -e %s%s%s%s%s%s%s%s' "$_tc_q" 'import\(\s*' "$_tc_qc" "$_tc_relp" "$lrx" "$_tc_idx" "$_tc_qc" "$_tc_q"
     printf ' . -g %s!%s%s %s' "$_tc_q" "$grel" "$_tc_q" "$(_touchers_globs)"
   elif _touchers_basename_unique "$root" "$base"; then
-    printf 'rg -l -F -e "%s" -e "%s" . -g %s!%s%s %s' "$stem" "$base" "$_tc_q" "$grel" "$_tc_q" "$(_touchers_globs)"
+    printf 'rg -l -F --hidden -e "%s" -e "%s" . -g %s!%s%s %s' "$stem" "$base" "$_tc_q" "$grel" "$_tc_q" "$(_touchers_globs)"
   else
-    printf 'rg -l -F -e "%s" . -g %s!%s%s %s' "$stem" "$_tc_q" "$grel" "$_tc_q" "$(_touchers_globs)"
+    printf 'rg -l -F --hidden -e "%s" . -g %s!%s%s %s' "$stem" "$_tc_q" "$grel" "$_tc_q" "$(_touchers_globs)"
   fi
 }
 

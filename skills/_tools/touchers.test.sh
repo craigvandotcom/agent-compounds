@@ -599,6 +599,27 @@ else
   fail "Case 23: an unescaped '.' matched './useXthing'. cmd: $U_CMD / hits: $U_HITS"
 fi
 
+# --- Case 24: dot-directories (.claude/, .github/) are searched while .git/ is excluded ---
+# Without --hidden, rg skips hidden directories like .claude/, silently dropping referrers
+# under .claude/skills/... while still needing -g '!.git/**' so .git/ internals never match.
+HID_FIX="$WORK/hidden-fixture"
+mkdir -p "$HID_FIX/.claude/skills/CORE/workflows"
+git -C "$HID_FIX" init -q
+printf '# Catalogue\n' >"$HID_FIX/.claude/skills/CORE/catalogue.md"
+printf 'See CORE/catalogue.md for details.\n' >"$HID_FIX/.claude/skills/CORE/workflows/check-in.md"
+git -C "$HID_FIX" add -- .claude
+git -C "$HID_FIX" -c user.email=t@t -c user.name=t commit -q -m "add CORE/catalogue.md"
+DER=$(cd "$HID_FIX" && bash "$TOOL" derive ".claude/skills/CORE/catalogue.md" 2>&1); RC=$?
+H_CMD=$(printf '%s' "$DER" | cut -f2-)
+H_HITS=$(cd "$HID_FIX" && bash -c "$H_CMD" 2>&1); H_RC=$?
+if [ "$RC" -eq 0 ] && [ "$H_RC" -eq 0 ] \
+   && printf '%s\n' "$H_HITS" | grep -qx "./.claude/skills/CORE/workflows/check-in.md" \
+   && ! printf '%s\n' "$H_HITS" | grep -q "^\./\.git/"; then
+  pass "Case 24: derive searches dot-directories (.claude/) and excludes .git/"
+else
+  fail "Case 24: expected .claude/skills/CORE/workflows/check-in.md found and .git/ excluded, rc=$RC/$H_RC. cmd: $H_CMD / hits: $H_HITS"
+fi
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "All touchers fixture tests passed."
