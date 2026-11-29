@@ -70,6 +70,24 @@ grep -q 'AC2_AUTOPILOT' "$WORKER" && grep -q 'autopilot-protected' "$WORKER" \
   && ok "worker.md names the switch and the commit-lane refusal that trigger it" \
   || bad "worker.md does not name AC2_AUTOPILOT and autopilot-protected as the trigger"
 
+# --- worker.md: the registration_token clause ------------------------------------------------
+# macro_start_session returns the token beside the name; every later Agent Mail call (the
+# first reservation, its renew, its release) is refused without it, and without this clause a
+# spawned worker learns that only from the refusal (ac-po78). It points at the agent-mail
+# skill by name, never a repo-relative path, and treats a token-less mint as a mint failure.
+
+grep -q 'registration_token' "$WORKER" && grep -q 'every Agent Mail call' "$WORKER" \
+  && ok "worker.md keeps the registration_token from the mint and passes it on every Agent Mail call" \
+  || bad "worker.md never says to keep the registration_token and pass it on every Agent Mail call"
+
+grep -q 'registration_token' "$WORKER" && grep -q 'returns no token, hand back' "$WORKER" \
+  && ok "worker.md treats a mint that returns no registration_token as a mint failure" \
+  || bad "worker.md does not treat a token-less mint (registration_token) as a mint failure"
+
+grep -q '`agent-mail` skill' "$WORKER" && grep -q 'session-procedure.md' "$WORKER" \
+  && ok "worker.md points at the agent-mail skill's session-procedure.md by name for the mint" \
+  || bad "worker.md does not point at the agent-mail skill's session-procedure.md (registration_token)"
+
 # --- SKILL.md: <scripts> is defined, and the appended SCRIPTS= line is named --------------
 
 grep -qE '`<scripts>`.*=|`<scripts>` is its' "$SKILL" \

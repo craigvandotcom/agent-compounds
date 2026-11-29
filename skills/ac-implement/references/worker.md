@@ -28,10 +28,14 @@ in this prompt → write the hand-back receipt and stop (§9).** Never fall back
 repo-relative guess: these scripts are symlinked into consumer repos, and a repo-relative path
 resolves inside the skills checkout, not the calling repo. **In a swarm**, register with Agent
 Mail first — `macro_start_session`, `task_description` naming the run id the conductor
-appended to this prompt — and make `ACTOR` carry the name it returns. Never the static
-`AGENT_NAME` env, `ac-<ts>-<pid>`, `$(whoami)` or the git user — the guard rejects your own
-commit under a fallback. **If registration fails, hand back**: do not invent a fallback actor,
-do not claim. Write the receipt so the failure is a file, then go to §9:
+appended to this prompt — and make `ACTOR` carry the name it returns. Keep the returned
+`registration_token` beside the name and pass it on every Agent Mail call you make
+(`file_reservation_paths`, its renew and release included): the first reservation is refused
+"requires registration_token" without it. The token comes only from your own mint, never from
+the conductor; the `agent-mail` skill's `references/session-procedure.md` § Mint says how. Never
+the static `AGENT_NAME` env, `ac-<ts>-<pid>`, `$(whoami)` or the git user — the guard rejects
+your own commit under a fallback. **If registration fails or returns no token, hand back**: do
+not invent a fallback actor, do not claim. Write the receipt so the failure is a file, then go to §9:
 
     d="$(git rev-parse --git-common-dir)/ac-flight/"
     mkdir -p "$d" && printf 'HAND-BACK: mint failed; claiming nothing\n' > "${d}hand-back"
