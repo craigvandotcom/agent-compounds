@@ -20,16 +20,18 @@ ok()  { PASS=$((PASS + 1)); echo "ok $PASS"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
 
 GITENV=(-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false)
-BLOCK='{"autopilot":{"enabled":true,"implement":false,"max_priority":1,"width":2,"cap":1,"protect":"^supabase/"}}'
+BLOCK='{"autopilot":{"enabled":true,"implement":true,"max_priority":1,"width":2,"cap":1,"protect":"^supabase/"}}'
 
 mkdir -p "$W/bin"
-# br stub: `list` and `ready` answer from fixture files; `list` fails when list.fail exists.
+# br stub: `list`, `ready`, `blocked` and `show <id>` answer from fixture files; `list` fails when list.fail exists.
 cat >"$W/bin/br" <<SH
 #!/usr/bin/env bash
 echo "\$*" >>"$W/br.log"
 case "\$1" in
   list)  [ -f "$W/list.fail" ] && exit 1; cat "$W/list.json" ;;
   ready) cat "$W/ready.json" ;;
+  blocked) cat "$W/blocked.json" ;;
+  show)  cat "$W/show/\$2.json" ;;
   *)     exit 9 ;;
 esac
 SH
@@ -54,8 +56,8 @@ chmod +x "$W/bin/br" "$W/bin/gh" "$W/model"
 export PATH="$W/bin:$PATH" AC2_BR_CMD="$W/bin/br" AUTOPILOT_GATE_MODEL="$W/model" AUTOPILOT_GATE_STATE="$W/state"
 
 setup() {
-  rm -rf "$W/repo" "$W/origin.git" "$W/state" "$W/gh" "$W/br.log" "$W"/model.* "$W"/list.* "$W"/ready.* "$W"/gh.* "$W/holder"
-  mkdir -p "$W/repo/.claude" "$W/gh"
+  rm -rf "$W/repo" "$W/origin.git" "$W/state" "$W/gh" "$W/br.log" "$W"/model.* "$W"/list.* "$W"/ready.* "$W"/blocked.* "$W/show" "$W"/gh.* "$W/holder"
+  mkdir -p "$W/repo/.claude" "$W/gh" "$W/show"
   git init -q --bare -b main "$W/origin.git"
   git -C "$W/repo" init -q -b main
   git -C "$W/repo" remote add origin "$W/origin.git"
@@ -63,7 +65,7 @@ setup() {
   git -C "$W/repo" push -q origin main
   git -C "$W/repo" remote set-head origin main >/dev/null
   printf '%s\n' "$BLOCK" >"$W/repo/.claude/factory.json"
-  echo '[]' >"$W/list.json"; echo '[]' >"$W/ready.json"
+  echo '[]' >"$W/list.json"; echo '[]' >"$W/ready.json"; echo '{"issues":[]}' >"$W/blocked.json"
 }
 gate() { (cd "$W/repo" && bash "$GATE" "$@" >"$W/gate.out" 2>&1); echo $?; }
 last() { tail -n1 "$W/state/ledger.jsonl" 2>/dev/null; }
@@ -123,6 +125,53 @@ grep -q '^list .*--label unrefined .*--priority 0-1 ' "$W/br.log" && ok || bad "
 setup
 echo "[$(issue u 1 '["unrefined","human-gate"]')]" >"$W/list.json"
 rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 0 ] && ok || bad "a human-gated unrefined bead is not work"
+
+# 4b. implement=false: a ready bead is work the run may not touch, so it never wakes the model
+setup
+printf '%s\n' "${BLOCK/\"implement\":true/\"implement\":false}" >"$W/repo/.claude/factory.json"
+echo "[$(issue a 1 '["refined"]')]" >"$W/ready.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 0 ] && ok || bad "implement=false ready-only: no wake (rc=$rc ran=$(ran)): $(cat "$W/gate.out")"
+jq -e '.outcome == "no-work"' <<<"$(last)" >/dev/null && ok || bad "implement=false ready-only is recorded no-work: $(last)"
+! grep -q '^ready' "$W/br.log" && ok || bad "implement=false never reads the ready pool: $(cat "$W/br.log")"
+# ...but unrefined work still wakes it
+echo "[$(issue u 1 '["unrefined"]')]" >"$W/list.json"; printf '{"closed":0}' >"$W/model.report"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 1 ] && ok || bad "implement=false still wakes on unrefined work (rc=$rc ran=$(ran))"
+# implement absent is not true
+setup
+printf '%s\n' '{"autopilot":{"enabled":true,"max_priority":1,"protect":"^supabase/"}}' >"$W/repo/.claude/factory.json"
+echo "[$(issue a 1 '["refined"]')]" >"$W/ready.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 0 ] && ok || bad "implement absent ready-only: no wake (rc=$rc ran=$(ran))"
+
+# 4c. an unrefined bead held by an open DECISION / human-gate blocker is not work
+setup
+echo "[$(issue u 1 '["unrefined"]')]" >"$W/list.json"
+echo '{"issues":[{"id":"u","blocked_by":["d1"]}]}' >"$W/blocked.json"
+echo '[{"id":"d1","issue_type":"decision","title":"DECISION: pick one","status":"open","labels":[]}]' >"$W/show/d1.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 0 ] && ok || bad "decision-held unrefined: no wake (rc=$rc ran=$(ran)): $(cat "$W/gate.out")"
+jq -e '.outcome == "no-work"' <<<"$(last)" >/dev/null && ok || bad "decision-held unrefined is recorded no-work: $(last)"
+echo '[{"id":"d1","issue_type":"task","title":"ask the owner","status":"open","labels":["human-gate"]}]' >"$W/show/d1.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 0 ] && ok || bad "human-gate-held unrefined: no wake (rc=$rc ran=$(ran))"
+# a closed decision, or an ordinary open blocker, does not hold it
+echo '[{"id":"d1","issue_type":"decision","title":"DECISION: pick one","status":"closed","labels":[]}]' >"$W/show/d1.json"
+printf '{"closed":0}' >"$W/model.report"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 1 ] && ok || bad "a closed decision blocker still wakes (rc=$rc ran=$(ran))"
+setup
+echo "[$(issue u 1 '["unrefined"]')]" >"$W/list.json"; printf '{"closed":0}' >"$W/model.report"
+echo '{"issues":[{"id":"u","blocked_by":["t1"]}]}' >"$W/blocked.json"
+echo '[{"id":"t1","issue_type":"task","title":"plain work","status":"open","labels":["refined"]}]' >"$W/show/t1.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 1 ] && ok || bad "an ordinary open blocker still wakes (rc=$rc ran=$(ran))"
+# one held, one free: the free one wakes the run
+setup
+echo "[$(issue u 1 '["unrefined"]'),$(issue v 1 '["unrefined"]')]" >"$W/list.json"; printf '{"closed":0}' >"$W/model.report"
+echo '{"issues":[{"id":"u","blocked_by":["d1"]}]}' >"$W/blocked.json"
+echo '[{"id":"d1","issue_type":"decision","title":"DECISION: x","status":"open","labels":[]}]' >"$W/show/d1.json"
+rc=$(gate); [ "$rc" = 0 ] && [ "$(ran)" = 1 ] && ok || bad "an unheld unrefined bead beside a held one wakes (rc=$rc ran=$(ran))"
+# a failed blocker read is a failure, never no-work
+setup
+echo "[$(issue u 1 '["unrefined"]')]" >"$W/list.json"
+echo '{"issues":[{"id":"u","blocked_by":["gone"]}]}' >"$W/blocked.json"
+rc=$(gate); [ "$rc" != 0 ] && [ "$(ran)" = 0 ] && ok || bad "an unreadable blocker is a failure, never no-work (rc=$rc ran=$(ran))"
+jq -e '.outcome == "br-failed"' <<<"$(last)" >/dev/null && ok || bad "br-failed is recorded for an unreadable blocker: $(last)"
 
 # 5. a stale last-run.json is never reused; a session that writes no report is a failure
 setup

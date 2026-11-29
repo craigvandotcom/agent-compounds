@@ -8,8 +8,10 @@
 #   ON-FAILURE: closed — a gate that cannot tell never starts the model; non-zero is a Slack alert
 #
 # Order: flock · AC2_AUTOPILOT=1 exported and `autopilot.sh active` · HEAD on the default branch
-# (`_tools/trunk.sh`) · work = open unrefined beads at or above the block's max_priority, plus
-# `pick.sh --count` · else one ledger line and exit 0. Work → `claude -p --model opus` on
+# (`_tools/trunk.sh`) · work = open unrefined beads at or above the block's max_priority (minus
+# human-gated ones and ones held by an open DECISION / human-gate blocker), plus `pick.sh --count`
+# only when autopilot.implement is true (else READY is 0) · else one ledger line and exit 0.
+# Work → `claude -p --model opus` on
 # workflows/scheduled.md, then the session's last-run.json is appended to the ledger.
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/ac-autopilot/<repo>/, exported to the session as
@@ -164,13 +166,43 @@ fi
 MAXP=$(bash "$TOOLS/autopilot.sh" get max_priority) || { ledger not-gated; exit 2; }
 listed=$(br_call list --status open --label unrefined --priority "0-$MAXP" --json) \
   || { echo "autopilot-gate: br list failed — work cannot be counted" >&2; ledger br-failed; exit 1; }
-UNREFINED=$(jq -r 'if type == "object" then .issues else . end
-  | [.[] | select(((.labels // []) | index("human-gate")) == null)] | length' <<<"$listed") \
+# Work the run cannot touch is not work (ac-ln8l): a human-gated unrefined bead, and one held by
+# an open blocking decision or human-gate bead, never wake the model.
+cands=$(jq -c 'if type == "object" then .issues else . end
+  | [.[] | select(((.labels // []) | index("human-gate")) == null) | .id]' <<<"$listed") \
   || { echo "autopilot-gate: br list unparseable" >&2; ledger br-failed; exit 1; }
-READY=$(bash "$HERE/pick.sh" --count 2>"$STATE/pick.err"); prc=$?
-if [ "$prc" -ne 0 ]; then
-  cat "$STATE/pick.err" >&2; echo "autopilot-gate: pick.sh --count failed (exit $prc)" >&2
-  ledger pick-failed; exit 1
+UNREFINED=$(jq -r 'length' <<<"$cands") \
+  || { echo "autopilot-gate: br list unparseable" >&2; ledger br-failed; exit 1; }
+if [ "$UNREFINED" -gt 0 ]; then
+  blocked=$(br_call blocked --json --limit 0) \
+    || { echo "autopilot-gate: br blocked failed — work cannot be counted" >&2; ledger br-failed; exit 1; }
+  pairs=$(jq -r --argjson c "$cands" 'if type == "object" then .issues else . end
+    | .[] | select(.id as $i | $c | index($i)) | .id as $id | (.blocked_by // [])[] | [$id, .] | @tsv' <<<"$blocked") \
+    || { echo "autopilot-gate: br blocked unparseable" >&2; ledger br-failed; exit 1; }
+  held=" "
+  while IFS=$'\t' read -r bid blk; do
+    [ -n "$bid" ] || continue
+    case "$held" in *" $bid "*) continue ;; esac
+    shown=$(br_call show "$blk" --json) \
+      || { echo "autopilot-gate: br show $blk failed — work cannot be counted" >&2; ledger br-failed; exit 1; }
+    if jq -e 'if type == "array" then .[0] else . end
+      | select(.status != "closed"
+               and (.issue_type == "decision" or ((.title // "") | startswith("DECISION"))
+                    or ((.labels // []) | index("human-gate")) != null))' <<<"$shown" >/dev/null; then
+      held="$held$bid "; UNREFINED=$((UNREFINED - 1))
+    fi
+  done <<<"$pairs"
+fi
+# The run implements only when the project's block says so; READY is work it may not touch otherwise.
+IMPL=$(bash "$TOOLS/autopilot.sh" get implement); irc=$?
+[ "$irc" -le 1 ] || { ledger not-gated; exit 2; }
+READY=0
+if [ "$IMPL" = true ]; then
+  READY=$(bash "$HERE/pick.sh" --count 2>"$STATE/pick.err"); prc=$?
+  if [ "$prc" -ne 0 ]; then
+    cat "$STATE/pick.err" >&2; echo "autopilot-gate: pick.sh --count failed (exit $prc)" >&2
+    ledger pick-failed; exit 1
+  fi
 fi
 if [ $((UNREFINED + READY)) -eq 0 ]; then
   echo "autopilot-gate: no P0–$MAXP work — skipped"; ledger no-work; exit 0
