@@ -43,7 +43,7 @@ There is no second round path for any mode. Adding one ends the property this sk
 
 ```
 MODE=plan|bead|code|seams   TARGET·ARTIFACT·CHECKLIST·VALIDATE·STAMP[·READERS] = from the workflow
-STATE=<run-scoped dir>   MAX=25 (0=off)   FINDINGS=<count the round's reader reported>
+STATE=<run-scoped dir>   MAX=25 (0=off)   FINDINGS=<residual: found, not fixed>
 
 for ROUND in 1..:
   PRE = sha256(ARTIFACT)                      # observed BEFORE the reader runs

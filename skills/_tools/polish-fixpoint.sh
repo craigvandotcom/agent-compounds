@@ -22,10 +22,10 @@
 #   polish-fixpoint.sh --state <dir> --artifact <path> --round <n> --pre <sha256>
 #                      [--findings <n>] [--mode plan|bead|code|seams|ui|load] [--target <bead-id>] [--max-rounds 25|0] [--dry-run]
 #
-#   --findings  the round's finding count, as reported by the reader. REQUIRED at round >= 2:
-#               an empty artifact diff is not an empty finding set (findings dispositioned
-#               elsewhere — the ledger, a human — leave the digest unchanged while real
-#               defects remain). A non-zero count is refused regardless of the digest.
+#   --findings  the RESIDUAL: findings the round found and did NOT apply to the artifact, any
+#               dispositioned elsewhere (the ledger, a human) included; an applied edit and a
+#               DECLINED item are not counted. REQUIRED at round >= 2: an empty artifact diff is
+#               not an empty finding set. A non-zero count is refused regardless of the digest.
 #
 #   seams  and load are plan-side (no --target) but each stamps under its own derived prefix
 #          (`seams_`, `load_`), so a later `--mode plan` polish records its fixpoint beside them.
