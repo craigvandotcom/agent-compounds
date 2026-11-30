@@ -39,11 +39,11 @@ Close or comment started-but-unclosed beads; file loose ends per `beads-standard
 
 ### 1b. Quality Gates
 
-Format / lint / type-check always run; never a blocking local full-suite run here (two named exceptions: an already-green full pass for HEAD → note-and-skip; a standalone land with no CI path → run `test:all` once). **`in_progress` ≠ stuck — COMPUTE elapsed before flagging, never eyeball** (the just-merged commit's own CI is frequently still running; flag only when computed elapsed > ~2× typical, with the two timestamps + arithmetic pasted).
+The project's own gates (AGENTS.md Project Commands) always run; never a blocking local full-suite run here (two named exceptions: an already-green full pass for HEAD → note-and-skip; a standalone land with no CI path → run `test:all` once). **`in_progress` ≠ stuck — COMPUTE elapsed before flagging, never eyeball** (the just-merged commit's own CI is frequently still running; flag only when computed elapsed > ~2× typical, with the two timestamps + arithmetic pasted).
 
 ### 1c. Git Operations
 
-Commit specific files, push, verify up to date. **No full-suite CI fire here.** The repo-wide format sweep is a separate commit of ONLY sweep-touched files — never `git add -A` (H7d, `ac-pipeline/references/commit-discipline.md`).
+Commit specific files, push, verify up to date. **No full-suite CI fire here.** Never a whole-tree add (H7d, `ac-pipeline/references/commit-discipline.md`).
 
 Mark ledger tasks 2–4 completed as each sub-step lands.
 

@@ -21,7 +21,7 @@ Mark ledger task 2 `completed`; `TaskUpdate` task 3 `in_progress`.
 ## 1b. Quality Gates
 
 > **Quality gates at land (tiered-testing model — parallel-execution doctrine §5).**
-> Format / lint / type-check are cheap — always run. Do NOT run a blocking local `test:all` or
+> The project's own gates (AGENTS.md Project Commands) are cheap — always run. Do NOT run a blocking local `test:all` or
 > fire a full-suite CI run here. Two exceptions: (1) a GREEN full `test:all` / Quality-Gate pass
 > for the current HEAD already exists (legacy PR path, or a publish just ran) — **note-and-skip**,
 > don't validate the same HEAD twice; (2) standalone landing with **no CI path at all** — run a
@@ -38,13 +38,9 @@ Mark ledger task 2 `completed`; `TaskUpdate` task 3 `in_progress`.
 > and move on; do NOT alarm, do NOT block landing. Asserting an unmeasured duration is a
 > **fabricated finding**. If you flag a run, paste the two timestamps + the arithmetic.
 
-```bash
-# Format / lint / type-check run fast — terminal-only output is fine.
-pnpm format && pnpm lint && pnpm type-check
-
-# Build check (fast — terminal-only).
-pnpm build:check
-```
+Run the project's own gates — the format, lint, type-check and build-check names its `AGENTS.md`
+Project Commands table lists, the same table `ac-implement`'s worker §5 reads. An absent command
+is never a skip. They are fast; terminal-only output is fine.
 
 > **STANDALONE ONLY — else SKIP.** Only run the block below if this is a standalone landing with
 > no full-suite CI path (no `quality-gate.yml` workflow in this repo, or a manual land with no
@@ -54,37 +50,13 @@ pnpm build:check
 >
 > ```bash
 > # tee to a log so failure detail survives tail-truncation.
-> pnpm test:all 2>&1 | tee "$ARTIFACTS_DIR/test-all.log" | tail -30
+> <the Project Commands full-suite command> 2>&1 | tee "$ARTIFACTS_DIR/test-all.log" | tail -30
 > ```
 
 If any fail:
 
 - **Fixable in <5 min:** Fix them now, commit the fix
 - **Larger issues:** Create a P0 bead, document the failure, continue landing
-
-**Repo-wide format sweep (separate commit).** Run it here:
-
-```bash
-{ git diff --name-only; git diff --cached --name-only; } | sort -u | tee /tmp/pre-sweep-dirty-${RUN_ID}.txt >/dev/null   # foreign WIP inventory (one path per line — no porcelain column-parsing: renames list their NEW path, spaces survive) — NEVER commit these
-pnpm format   # or equivalent repo-wide prettier --write .
-git diff --stat
-```
-
-If the sweep modified any file, commit ONLY the files the sweep itself newly touched —
-**never `git add -A` / `git add .`** (H7d, `ac-pipeline/references/commit-discipline.md`:
-a wildcard add ships concurrent sessions' WIP under this sweep's message).
-Files that were already dirty before the sweep belong to other sessions — the sweep may have
-reformatted them, but they are theirs to commit:
-
-```bash
-git diff --name-only | sort | comm -23 - /tmp/pre-sweep-dirty-${RUN_ID}.txt | tee /tmp/fmt-pathspec-${RUN_ID}.txt >/dev/null
-[ -s /tmp/fmt-pathspec-${RUN_ID}.txt ] && git commit --pathspec-from-file=/tmp/fmt-pathspec-${RUN_ID}.txt -m "chore: format sweep (prettier)
-
-Co-Authored-By: Claude <noreply@anthropic.com>"
-```
-
-If nothing changed (tree was already formatted), or every reformatted file was pre-sweep
-dirty (foreign WIP), skip the commit.
 
 Mark ledger task 3 `completed`; `TaskUpdate` task 4 `in_progress`.
 

@@ -22,6 +22,7 @@ Every candidate is PRINTED (`STALE:` / `OWN:` lines) and nothing is moved inside
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"   # the globs below are repo-root relative
+setopt nonomatch 2>/dev/null || true   # zsh only: an unmatched glob stays literal instead of aborting the session
 STALE_MIN=1440   # 24h — max plausible gap between WRITES in a live run (NOT a bound on total run duration)
 
 # Tier 1 — universal content-aware age-gate, ONE selector over every target (the globs
@@ -89,7 +90,7 @@ Mark ledger task 7 `completed`; `TaskUpdate` task 8 `in_progress`.
    reservations (`release_file_reservations`, all paths), then Layer-1 self-deregister with its
    `registration_token` (`deregister_agent` — never `retire_agent`: name-only cross-session
    retire is rejected at runtime, decision `ac-ycr.8`). Don't leave reservations to TTL-expire.
-   A land session running as the Tier-2 chore identity (the normal case for the format-sweep /
+   A land session running as the Tier-2 chore identity (the normal case for the
    report / learnings commits) holds no reservations and must NEVER be deregistered or retired
    (`agent-mail/references/agent-identity.md` § Tier 2).
    Then perform the **Layer-2 roster sweep** (doctrine `agent-mail/references/agent-identity.md`
