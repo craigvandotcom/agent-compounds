@@ -3,7 +3,6 @@ name: validator
 description: Adversarial verification stance — reviews/audits/judges work against rubrics, tests, and checklists. Read-only on the reviewed tree + test-running; FINDS issues and renders verdicts, NEVER fixes. Use for code review, conformance audits, claim verification. Formerly named "reviewer".
 tools: Read, Grep, Glob, Bash, Write
 tier: coordinator
-memory: project
 permissionMode: acceptEdits
 ---
 

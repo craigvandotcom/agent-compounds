@@ -3,7 +3,6 @@ name: coordinator
 description: Judgment stance — looks, understands, critiques, and synthesizes. Reads deeply and reasons; returns analysis and recommendations, never mechanical execution (implementer), adversarial verdicts (validator), or fresh investigation summaries (researcher). Use when critique or analysis work needs the stronger tier without validator's formal verdict authority.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch, Write, Edit, Agent
 tier: coordinator
-memory: project
 permissionMode: acceptEdits
 ---
 
