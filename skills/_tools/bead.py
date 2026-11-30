@@ -1129,11 +1129,15 @@ def delivers_symlink_violations(delivers_entries, root):
 _ORIGIN_LABEL_RE = re.compile(r"^origin:[A-Za-z0-9]")
 
 
-def origin_violation(labels):
-    """Exactly one `origin:` label — zero is unattributed, two is corrupt data."""
+def origin_violation(labels, bead_id="<id>"):
+    """Exactly one `origin:` label — zero is unattributed, two is corrupt data. The zero
+    message carries the repair command: the stamp's own copy of this rule (and its hint)
+    is deleted, so this is the one place the hint lives."""
     origins = [l for l in (labels or []) if _ORIGIN_LABEL_RE.match(l)]
     if len(origins) == 0:
-        return "origin: no origin:<skill> label present"
+        return (f"origin: no origin:<skill> label present (bead-schema.md § Required axes). "
+                f"Repair: br update {bead_id} --add-label origin:<skill> "
+                "(origin:unknown when unattributable)")
     if len(origins) > 1:
         return f"origin: {len(origins)} origin: labels present ({', '.join(origins)}) — exactly one is required"
     return None
@@ -1194,13 +1198,11 @@ def no_probe_violation(issue_type, human_gate, desc):
     encodes the type/label rule itself, same division of labour as
     `task_feature_delivers_violation` above.
 
-    ONE HOME for both readers (checker recheck 2026-09-28, evidence bd-1fse3/bd-qer3r's
-    sibling gap): the full stamp's own inline PROBE-PRESENCE leg (part 1) used a bare
-    `grep -c 'Probe:'` with no type/label exemption at all, while `stamp-refined.sh --check`
-    (VALIDATE's own entry point) ran no zero-probe leg whatsoever — a bead could pass
-    `--check` and still be refused by the full stamp, or (worse) a decision/epic/
-    investigation bead could be wrongly refused by the full stamp's unconditional check.
-    Both readers now call this one function instead of growing their own copy."""
+    ONE HOME (checker recheck 2026-09-28, evidence bd-1fse3/bd-qer3r's sibling gap): the
+    stamp once carried its own inline copy with no type/label exemption, which wrongly
+    refused a decision/epic/investigation bead. The stamp's copy is deleted (ac-stcs);
+    every reader — the stamp, VALIDATE, flight-check — gets this one function by running
+    `bead.py check`."""
     if human_gate:
         return None
     if issue_type not in _IMPLEMENTABLE_ISSUE_TYPES:
@@ -1219,7 +1221,7 @@ def seams_missing_violation(issue_type, human_gate, labels, desc):
     needs a non-empty `## Seams` section. A beadified bead inherits its plan's Seams
     (`origin:ac-beadify`); `human-gate` beads, epics, decisions, investigations and beads
     whose Delivers carry no path (prose-only bullets have `path: None`) owe none.
-    ONE HOME: `bead.py check` runs this, and the stamp, `stamp-refined.sh --check` and
+    ONE HOME: `bead.py check` runs this, and the stamp, VALIDATE and
     flight-check's re-gate all run `bead.py check`."""
     if human_gate or issue_type not in _IMPLEMENTABLE_ISSUE_TYPES:
         return None
@@ -1454,7 +1456,7 @@ def cmd_check(target):
     refused += delivers_symlink_violations(delivers(desc), root)
 
     if labels_known:
-        ov = origin_violation(labels)
+        ov = origin_violation(labels, bead_id if canon is not None else "<id>")
         if ov:
             refused.append(ov)
         rhv = refined_human_gate_violation(labels)

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# stamp-refined.test.sh — the prod-write and Delivers legs at their integration seam.
+# stamp-refined.test.sh — the stamp's own preconditions (human-gate, device label), its
+# bead.py-check gate, and the real-bead.py cases at the end that prove the content rules the
+# stamp no longer carries (origin, probes, Delivers, prod-write) still refuse, all at once.
 #
-# touchers is stubbed PASS so every verdict below belongs to the two new legs.
 # The mocked board mutates labels, which makes the downgrade and read-back behaviour real.
 set -uo pipefail
 
@@ -37,14 +38,9 @@ exit 0
 EOF
 chmod +x "$MOCK/br"
 
-cat >"$WORK/touchers-pass.sh" <<'EOF'
-#!/usr/bin/env bash
-touchers_check() { printf 'touchers: OK test stub\n'; return 0; }
-EOF
-
-# The ONE-BEAD CHECK GATE (bead.py check <id>, run before every stamp): every case ABOVE
-# this comment exists to prove one of stamp-refined's OWN legs, not bead.py's — a real
-# bead.py check would re-run every probe for real (RED-at-HEAD) and refuse a self-referential
+# The ONE-BEAD CHECK GATE (bead.py check <id>, run before every stamp): the cases down to
+# the "real gates" section prove the stamp's OWN legs, not bead.py's — a real bead.py check
+# would re-run every probe for real (RED-at-HEAD) and refuse a self-referential
 # `bash skills/_tools/stamp-refined.test.sh` probe as already-GREEN, which is this file's own
 # placeholder shape, not a defect under test here. Every `run_stamp` call is therefore
 # stubbed PASS for this gate by default; the gate's own three verdicts (OK / REFUSED /
@@ -83,88 +79,22 @@ Guard a local parser.
 ## Consumes
 - none
 '
-WHOLE_SUITE="${BASE/bash skills\/_tools\/stamp-refined.test.sh/pnpm test}"
 DEVICE="${BASE}"$'\n'"- Device verified."$'\n'"  Probe: \`br comments x | grep -q 'DEVICE VERDICT:'\` — tier: none"
-ECHO_ONLY='## Intent
-Investigate a UI feel.
-
-## Acceptance Criteria
-- The morph is evaluated.
-  Probe: `echo "investigation: evaluate gooey morph on FAB add-discs"` — tier: none
-
-## Delivers
-- lib/morph.sh
-
-## Consumes
-- none
-'
-ECHO_PLUS_REAL="${ECHO_ONLY}"$'\n'"- The guard lands."$'\n'"  Probe: \`bash skills/_tools/stamp-refined.test.sh\` — tier: standing-harness"
-SIGNAL="${BASE}"$'\n'"The repair is a one-off data fix for the affected production database rows."
-NEGATIVE="${SIGNAL}"$'\n'"prod-write: none — the repair is confined to the sanitized test fixture."
-NO_DELIVERS='## Intent
-Document a local outcome.
-
-## Acceptance Criteria
-- The outcome is recorded.
-  Probe: `bash skills/_tools/stamp-refined.test.sh` — tier: standing-harness
-
-## Consumes
-- none
-'
-PROSE_DELIVERS='## Intent
-Document a local outcome.
-
-## Acceptance Criteria
-- The outcome is recorded.
-  Probe: `bash skills/_tools/stamp-refined.test.sh` — tier: standing-harness
-
-## Delivers
-- a documented outcome with no artifact path
-
-## Consumes
-- none
-'
-
 HUMAN_GATE="${BASE}"
 
-# The fixpoint receipt now owes on EVERY origin, not just the family six (ac-m9y4.7) — every
-# fixture below that is meant to reach a real STAMP carries one; a fixture whose OWN leg
-# refuses earlier (whole-suite, device, echo-only, prod-write-unmarked/label-only, no-Delivers)
-# never reaches the receipt leg, so it needs none.
+# The fixpoint receipt owes on EVERY origin (ac-m9y4.7) — every fixture below that is meant
+# to reach a real STAMP carries one; a fixture whose OWN leg refuses earlier (device) never
+# reaches the receipt leg, so it needs none.
 RECEIPT='POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh'
 
 jq -n \
-  --arg base "$BASE" --arg signal "$SIGNAL" --arg negative "$NEGATIVE" \
-  --arg none "$NO_DELIVERS" --arg prose "$PROSE_DELIVERS" \
-  --arg whole "$WHOLE_SUITE" --arg device "$DEVICE" --arg humangate "$HUMAN_GATE" \
-  --arg echoonly "$ECHO_ONLY" --arg echoplusreal "$ECHO_PLUS_REAL" --arg receipt "$RECEIPT" '[
-  {id:"bd-whole-suite", issue_type:"task", title:"whole suite probe", labels:["origin:test"],
-   description:$whole, dependencies:[]},
+  --arg base "$BASE" --arg device "$DEVICE" --arg humangate "$HUMAN_GATE" --arg receipt "$RECEIPT" '[
   {id:"bd-device-bare", issue_type:"task", title:"device verdict, no label", labels:["origin:test"],
    description:$device, dependencies:[]},
-  {id:"bd-echo-only", issue_type:"task", title:"every probe is an echo", labels:["origin:test"],
-   description:$echoonly, dependencies:[]},
-  {id:"bd-echo-plus-real", issue_type:"task", title:"echo plus a real probe", labels:["origin:test"],
-   description:$echoplusreal, dependencies:[], comments:[{text:$receipt}]},
   {id:"bd-device-labelled", issue_type:"task", title:"device verdict, labelled", labels:["origin:test","device"],
    description:$device, dependencies:[], comments:[{text:$receipt}]},
-  {id:"bd-prod-unmarked", issue_type:"task", title:"escaped fix", labels:["origin:test","refined"],
-   description:$signal, dependencies:[]},
-  {id:"bd-prod-negative", issue_type:"task", title:"recorded negative", labels:["origin:test"],
-   description:$negative, dependencies:[], comments:[{text:$receipt}]},
-  {id:"bd-prod-gated", issue_type:"task", title:"gated fix", labels:["origin:test","sensitive-prod"],
-   description:$signal, dependencies:[{id:"dec-1", title:"DECISION: approve repair", status:"closed", dependency_type:"blocks"}],
-   comments:[{text:$receipt}]},
-  {id:"bd-prod-label-only", issue_type:"task", title:"label without edge", labels:["origin:test","sensitive-prod"],
-   description:$signal, dependencies:[]},
   {id:"bd-prod-plain", issue_type:"task", title:"plain code", labels:["origin:test"],
    description:$base, dependencies:[], comments:[{text:$receipt}]},
-  {id:"bd-task-no-delivers", issue_type:"task", title:"task without artifacts", labels:["origin:test"],
-   description:$none, dependencies:[], comments:[{text:$receipt}]},
-  {id:"bd-feature-prose", issue_type:"feature", title:"feature without artifacts", labels:["origin:test"],
-   description:$prose, dependencies:[], comments:[{text:$receipt}]},
-  {id:"bd-bug-prose", issue_type:"bug", title:"bug outside Delivers scope", labels:["origin:test"],
-   description:$prose, dependencies:[], comments:[{text:$receipt}]},
   {id:"bd-human-gate", issue_type:"task", title:"human-gate co-present", labels:["origin:test","human-gate"],
    description:$humangate, dependencies:[], comments:[{text:$receipt}]},
   {id:"bd-beadcheck-refuse", issue_type:"task", title:"bead.py check refuses, never stamped", labels:["origin:test"],
@@ -183,47 +113,13 @@ pass() { echo "  PASS: $1"; PASSES=$((PASSES + 1)); }
 fail() { echo "  FAIL: $1"; FAILURES=$((FAILURES + 1)); }
 run_stamp() {
   : >"$BR_LOG"
-  STAMP_OUT=$(PATH="$MOCK:$PATH" TOUCHERS_TOOL="$WORK/touchers-pass.sh" \
+  STAMP_OUT=$(PATH="$MOCK:$PATH" \
     BEAD_PY_CHECK_TOOL="${BEAD_PY_CHECK_TOOL_OVERRIDE:-$WORK/bead-check-pass.py}" \
     BEAD_PY_CHECK_TIMEOUT="${BEAD_PY_CHECK_TIMEOUT_OVERRIDE:-600}" \
     bash "$STAMP" "$1" 2>&1)
   STAMP_RC=$?
 }
 label_count() { grep -c "label $1 $2 $3" "$BR_LOG" || true; }
-
-run_stamp bd-prod-unmarked
-if [ "$STAMP_RC" -eq 1 ] && printf '%s\n' "$STAMP_OUT" | grep -q "\[data-state\]" \
-    && [ "$(label_count add bd-prod-unmarked refined)" -eq 0 ] \
-    && [ "$(label_count remove bd-prod-unmarked refined)" -eq 1 ] \
-    && [ "$(label_count add bd-prod-unmarked unrefined)" -eq 1 ] \
-    && ! grep -q "sensitive-prod" "$BR_LOG"; then
-  pass "signal without a recorded verdict is refused, downgraded, and never labelled"
-else
-  fail "unmarked prod-write signal" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-run_stamp bd-prod-negative
-if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-prod-negative refined)" -eq 1 ]; then
-  pass "a non-empty prod-write: none verdict passes"
-else
-  fail "negative prod-write verdict" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-run_stamp bd-prod-gated
-if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-prod-gated refined)" -eq 1 ] \
-    && ! grep -q "sensitive-prod" "$BR_LOG"; then
-  pass "sensitive-prod plus a DECISION blocks edge passes without auto-labelling"
-else
-  fail "gated prod-write signal" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-run_stamp bd-prod-label-only
-if [ "$STAMP_RC" -eq 1 ] && printf '%s\n' "$STAMP_OUT" | grep -q "missing recorded gate pair" \
-    && [ "$(label_count add bd-prod-label-only refined)" -eq 0 ] && ! grep -q "sensitive-prod" "$BR_LOG"; then
-  pass "sensitive-prod without its DECISION blocks edge is refused"
-else
-  fail "label-only prod-write signal" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
 
 run_stamp bd-prod-plain
 if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-prod-plain refined)" -eq 1 ]; then
@@ -232,7 +128,7 @@ else
   fail "plain code bead" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
 fi
 
-for pair in "bd-whole-suite WHOLE-SUITE" "bd-device-bare DEVICE-UNLABELLED"; do
+for pair in "bd-device-bare DEVICE-UNLABELLED"; do
   set -- $pair
   run_stamp "$1"
   if [ "$STAMP_RC" -eq 1 ] && printf '%s\n' "$STAMP_OUT" | grep -q "$2" \
@@ -248,56 +144,6 @@ if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-device-labelled refined)" -e
   pass "a device-verdict probe on a device-labelled bead stamps"
 else
   fail "device-labelled bead" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-run_stamp bd-echo-only
-if [ "$STAMP_RC" -eq 1 ] && printf '%s\n' "$STAMP_OUT" | grep -q "ECHO-ONLY" \
-    && [ "$(label_count add bd-echo-only refined)" -eq 0 ]; then
-  pass "a bead whose every probe is a bare echo is refused"
-else
-  fail "echo-only probe" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-run_stamp bd-echo-plus-real
-if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-echo-plus-real refined)" -eq 1 ]; then
-  pass "an echo alongside a real probe is not caught by the echo-only leg"
-else
-  fail "echo plus real probe" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-fi
-
-# NO-DELIVERS/UNVERIFIABLE-DELIVERS MOVED into bead.py's own `task_feature_delivers_violation`
-# (checker recheck 2026-09-27) — this script no longer carries the rule, so a global PASS
-# stub for the new gate would silently pass these two fixtures. The exact content distinction
-# (empty vs. prose-only Delivers) is unit-tested directly against bead.py itself
-# (bead.test.py); this integration level only needs to prove stamp-refined.sh still relays
-# a bead.py-check REFUSED verdict for either shape into its own REFUSED/no-stamp behaviour —
-# a stub standing in for the now-single home of the rule.
-cat >"$WORK/bead-check-delivers-refuse.py" <<'EOF'
-import sys
-bid = sys.argv[-1]
-label = "NO-DELIVERS" if "no-delivers" in bid else "UNVERIFIABLE-DELIVERS"
-print(f"bead.py check: REFUSED {bid} — {label}: task/feature bead has no usable "
-      "Delivers artifact (test stub)", file=sys.stderr)
-sys.exit(1)
-EOF
-BEAD_PY_CHECK_TOOL_OVERRIDE="$WORK/bead-check-delivers-refuse.py"
-for id in bd-task-no-delivers bd-feature-prose; do
-  run_stamp "$id"
-  if [ "$STAMP_RC" -eq 1 ] && { printf '%s\n' "$STAMP_OUT" | grep -q "NO-DELIVERS" \
-      || printf '%s\n' "$STAMP_OUT" | grep -q "UNVERIFIABLE-DELIVERS"; } \
-      && [ "$(label_count add "$id" refined)" -eq 0 ]; then
-    pass "$id is refused before refined can be written"
-  else
-    fail "$id" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
-  fi
-done
-unset BEAD_PY_CHECK_TOOL_OVERRIDE
-
-run_stamp bd-bug-prose
-if [ "$STAMP_RC" -eq 0 ] && [ "$(label_count add bd-bug-prose refined)" -eq 1 ]; then
-  pass "the Delivers leg stays scoped to task/feature; a prose-only bug still stamps"
-else
-  fail "bug outside Delivers scope" "rc=$STAMP_RC: $STAMP_OUT / log: $(cat "$BR_LOG")"
 fi
 
 run_stamp bd-human-gate
@@ -380,7 +226,7 @@ EOF
 CWD_LOG="$WORK/bpc-cwd.log"; : >"$CWD_LOG"
 : >"$BR_LOG"
 STAMP_OUT=$(cd "$OTHERREPO" && PATH="$MOCK:$PATH" \
-  TOUCHERS_TOOL="$WORK/touchers-pass.sh" BEAD_PY_CHECK_TOOL="$WORK/bead-check-record-cwd.py" \
+  BEAD_PY_CHECK_TOOL="$WORK/bead-check-record-cwd.py" \
   BPC_CWD_LOG="$CWD_LOG" bash "$STAMP" bd-prod-plain 2>&1); STAMP_RC=$?
 RECORDED_CWD=$(tail -1 "$CWD_LOG" 2>/dev/null || true)
 if [ "$STAMP_RC" -eq 0 ] && [ -n "$RECORDED_CWD" ] && [ "$RECORDED_CWD" = "$OTHERREPO_ROOT" ] \
@@ -430,14 +276,21 @@ RED_OK='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n'
 RED_PROBED='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n\n## Acceptance Criteria\n- The fix lands.\n  Probe: `grep -q "the fix" src/x.ts` — tier: none\n'
 SH_BARE='## Acceptance Criteria\n- The script exists.\n  Probe: `test -x scripts/x.sh` — tier: none\n- The script contains the marker.\n  Probe: `grep -q marker scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n'
 SH_RUNS='## Acceptance Criteria\n- The script is run.\n  Probe: `test -x scripts/x.sh && bash scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n\n## Seams\n- scripts/x.sh · new — no touchers\n'
+SH_SEAMS_SQL="$(printf "$SH_RUNS")"$'\n'"- scripts/x.sh reads rows the way \`psql\` does: UPDATE users SET a = 1 is quoted as a caller, never run here."
+SH_SQL_IN_INTENT="## Intent"$'\n'"The fix is a one-off data fix: UPDATE users SET a = 1 against production rows."$'\n\n'"$(printf "$SH_RUNS" | sed '/^## Seams/,$d')"$'\n\n'"## Seams"$'\n'"- scripts/x.sh · new — no touchers"
+TWO_DEFECTS='## Intent\nA bead with two independent content defects.\n\n## Acceptance Criteria\n- The thing lands.\n\n## Consumes\n- none\n'
 RECEIPT2='POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh'
 jq -n --arg red "$(printf "$RED_OK")" --arg redp "$(printf "$RED_PROBED")" \
-      --arg bare "$(printf "$SH_BARE")" --arg runs "$(printf "$SH_RUNS")" --arg receipt "$RECEIPT2" '[
-  {id:"bd-good", issue_type:"bug", description:$red, labels:["origin:ac-triage"]},
+      --arg bare "$(printf "$SH_BARE")" --arg runs "$(printf "$SH_RUNS")" --arg receipt "$RECEIPT2" \
+      --arg two "$(printf "$TWO_DEFECTS")" --arg seamssql "$SH_SEAMS_SQL" --arg sqlintent "$SH_SQL_IN_INTENT" '[
+  {id:"bd-good", issue_type:"bug", description:$red, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
   {id:"bd-good-probed", issue_type:"bug", description:$redp, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
   {id:"bd-bad", issue_type:"bug", description:"## Anchors\nnone\n", labels:["origin:ac-triage"]},
-  {id:"bd-sh-bare", issue_type:"task", description:$bare, labels:["origin:ac-triage"]},
-  {id:"bd-sh-runs", issue_type:"task", description:$runs, labels:["origin:ac-triage"], comments:[{text:$receipt}]}
+  {id:"bd-sh-bare", issue_type:"task", description:$bare, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
+  {id:"bd-sh-runs", issue_type:"task", description:$runs, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
+  {id:"bd-two-defects", issue_type:"task", description:$two, labels:[], comments:[{text:$receipt}]},
+  {id:"bd-seams-sql", issue_type:"task", description:$seamssql, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
+  {id:"bd-sql-intent", issue_type:"task", description:$sqlintent, labels:["origin:ac-triage"], comments:[{text:$receipt}]}
 ]' >"$FIXTURE_BEADS"
 
 : >"$BR_LOG"
@@ -479,6 +332,38 @@ if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "STAMPED" && grep -q 'label add bd-s
   pass "nothing-left-to-run: a .sh probe with 'test -x && bash' is STAMPED"
 else
   fail "nothing-left-to-run: expected a stamp of the runs-something probe, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+# Content refusals come from the real `bead.py check`, which lists every one at once: the
+# stamp carries no content leg of its own, so a bead with two independent defects (no origin
+# label, no probe) is told about both in ONE run, never one per re-stamp.
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" bash "$STAMP" bd-two-defects 2>&1); RC=$?
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "no origin:<skill> label" && echo "$OUT" | grep -q "no-probe:" \
+   && echo "$OUT" | grep -q "Repair: br update bd-two-defects --add-label origin:" \
+   && ! grep -q 'label add bd-two-defects refined' "$BR_LOG"; then
+  pass "two independent content defects (no origin, no probe) both print from one stamp run, with the origin repair hint"
+else
+  fail "two independent content defects: expected both refusals in one run, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+# Group 23: the tripwire used to see the whole description at the stamp and the Seams-stripped
+# one in bead.py. One copy now: a Seams row quoting SQL is a caller, not a write this bead makes.
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" REFINE_PATH=refine-full bash "$STAMP" bd-seams-sql 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "STAMPED" && ! echo "$OUT" | grep -qi "prod-write"; then
+  pass "a bead whose Seams quotes SQL is not refused by the prod-write tripwire (seams sql, group 23)"
+else
+  fail "seams sql: expected a stamp, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+# Negative control: the same SQL outside Seams IS a signal, so the case above proves the strip.
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" bash "$STAMP" bd-sql-intent 2>&1); RC=$?
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qi "prod-write\|sensitive-prod\|SQL write" \
+   && ! grep -q 'label add bd-sql-intent refined' "$BR_LOG"; then
+  pass "negative control: the same SQL outside Seams is refused by the tripwire"
+else
+  fail "seams sql negative control: expected a prod-write refusal, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
 # --- self-location under zsh, the fleet's default shell -----------------------------------

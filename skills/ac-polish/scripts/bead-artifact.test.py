@@ -549,20 +549,22 @@ else:
     fail("restamp sweep cwd", f"refused={cross_refused} recorded={_recorded_cwd!r} "
                               f"want={CROSS_REPO_REAL!r}")
 
-# --- validate: read-only per-bead `stamp-refined.sh --check` (ac-loq6) ------------------------
-# The stamp gate is a stub: it records its arguments and the description it was handed, then
-# exits by a marker in that description (RED-ME -> 1, CANT-ME -> 2, else 0). `br` is replaced
-# by a function that fails the case if validate ever calls it.
+# --- validate: read-only per-bead `bead.py check` (ac-loq6, ac-stcs) ------------------------
+# The check is a stub bead.py: it records its arguments, cwd and the file it was handed, then
+# exits by a marker in that file (RED-ME -> 1, CANT-ME -> 2, else 0). `br` is replaced by a
+# function that fails the case if validate ever calls it.
 V_LOG = os.path.join(W, "validate-calls.log")
-V_STUB = os.path.join(W, "validate-stamp.sh")
-write(V_STUB, """#!/usr/bin/env bash
-[ "$1" = "--check" ] || exit 2
-{ echo "ARGS $*"; echo "CWD $(pwd)"; cat "$2"; echo "END"; } >> "%s"
-grep -q RED-ME "$2" && { echo "refused: fixture red leg"; exit 1; }
-grep -q CANT-ME "$2" && { echo "cannot run the fixture check"; exit 2; }
-exit 0
+V_STUB = os.path.join(W, "validate-bead.py")
+write(V_STUB, """import os, sys
+body = open(sys.argv[2]).read()
+with open(%r, "a") as fh:
+    fh.write("ARGS " + " ".join(sys.argv[1:2]) + "\\nCWD " + os.getcwd() + "\\n" + body + "END\\n")
+if "RED-ME" in body:
+    print("refused: fixture red leg"); sys.exit(1)
+if "CANT-ME" in body:
+    print("cannot run the fixture check"); sys.exit(2)
+sys.exit(0)
 """ % V_LOG)
-os.chmod(V_STUB, os.stat(V_STUB).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def v_block(i, meta, body, check_lines=""):
@@ -577,16 +579,16 @@ def run_validate(*blocks):
     write(art, "".join(blocks))
     write(V_LOG, "")
     calls = []
-    saved = (ba.br, ba.STAMP_REFINED)
+    saved = (ba.br, ba.BEAD_PY)
     ba.br = lambda a: calls.append(a) or (0, "[]", "")
-    ba.STAMP_REFINED = V_STUB
+    ba.BEAD_PY = V_STUB
     import io, contextlib
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
             rc = ba.cmd_validate(argparse.Namespace(artifact=art))
     finally:
-        ba.br, ba.STAMP_REFINED = saved
+        ba.br, ba.BEAD_PY = saved
     return rc, buf.getvalue(), read(V_LOG), calls
 
 
@@ -596,9 +598,9 @@ if rc == 0 and out.count("VALIDATE OK") == 2 and not calls:
     ok("validate: every bead passes -> exit 0, one OK verdict per bead, no `br` call at all")
 else:
     fail("validate all pass", f"rc={rc} calls={calls}\n{out}")
-if "ARGS --check" in log and "--type task --labels origin:test,refine-full" in log \
+if "ARGS check" in log and "type: task · priority: 2 · labels: origin:test,refine-full" in log \
         and os.path.realpath(os.getcwd()) in [os.path.realpath(x[4:]) for x in log.splitlines() if x.startswith("CWD ")]:
-    ok("validate: type and labels come off the block's meta-header; the check runs in the caller's cwd")
+    ok("validate: the block's own meta-header line leads the file the check reads; it runs in the caller's cwd")
 else:
     fail("validate meta + cwd", log)
 
@@ -636,7 +638,7 @@ else:
     fail("validate check lines", f"rc={rc}\n{log}")
 
 # routed from main(): the CLI verb exists and is read-only (no board here, so `br` would fail).
-# The artifact has no meta-header, so the stamp gate itself is never run — the case stays hermetic.
+# The artifact has no meta-header, so the check itself is never run — the case stays hermetic.
 def run_cli(verb, artifact, cwd):
     return subprocess.run([sys.executable, SCRIPT, verb, "--artifact", artifact],
                           capture_output=True, text=True, cwd=cwd, timeout=120)

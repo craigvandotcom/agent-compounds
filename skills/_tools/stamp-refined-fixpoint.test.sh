@@ -40,22 +40,12 @@ sys.exit(0)
 EOF
 export BEAD_PY_CHECK_TOOL="$WORK/bead-check-pass.py"
 
-# Every case runs INSIDE a fixture repo, so the TOUCHERS LEG (2026-09-03) derives from a tree
-# the harness controls. The older fixtures' Delivers paths do not exist here, so they are new
-# artifacts and owe nothing — those cases keep their meaning unchanged. Cases 12–16 build on:
-#   lib/db/foods.ts   referenced by lib/api.ts  -> a touchers line is owed
-#   lib/lonely.ts     referenced by nothing     -> nothing owed
-FIXREPO="$WORK/repo"; mkdir -p "$FIXREPO/lib/db"
-printf 'export function updateFood() {}\n' >"$FIXREPO/lib/db/foods.ts"
-printf 'import { updateFood } from "../db/foods"\n' >"$FIXREPO/lib/api.ts"
-printf 'export const lonely = 1\n' >"$FIXREPO/lib/lonely.ts"
-# Existence is a GIT fact, not a disk fact (2026-09-21, ac-touchers-git-tracked-u4x1):
-# a Delivers path is owed its touchers line only when git TRACKS it, so these placeholders
-# must be staged exactly as the production pipeline persists them. Left on disk but untracked,
-# foods.ts reads as `new`, nothing is owed, and Cases 12/14/15/17 pass in the wrong direction
-# — the refusal path this fixture exists to pin becomes a STAMP. lib/new-module.ts is Case
-# 16's not-yet-existing path and is deliberately absent from the index.
-(cd "$FIXREPO" && git init -q && git add lib/db/foods.ts lib/api.ts lib/lonely.ts)
+# Every case runs INSIDE a throwaway git repo: the stamp resolves its own `git rev-parse
+# --show-toplevel` before running the (stubbed) `bead.py check`. The touchers, probe and origin
+# rules live in bead.py now and are proven there (touchers.test.sh, bead.test.py, and the
+# real-bead.py cases in stamp-refined.test.sh); this file proves the receipt gate only.
+FIXREPO="$WORK/repo"; mkdir -p "$FIXREPO"
+(cd "$FIXREPO" && git init -q)
 cd "$FIXREPO" || { echo "HARNESS FAIL: cannot enter fixture repo"; exit 1; }
 
 # --- the mocked board: `show --json`, `comments add -f`, and a call log -----------------
@@ -127,8 +117,6 @@ chmod +x "$MOCK/br"
 
 # An ac-schema description: four sections, every AC naming an executable probe. The element-4
 # rule accepts this shape (ac-4y92), so anything refused below is refused by the RECEIPT gate.
-# `&& true` is what survives the runs-something leg (grep / rg / test -e|-f|-x are stripped).
-# Without it these fixtures never reach the receipt or touchers case they exist to pin.
 SCHEMA_DESC='## Intent
 Why this matters, with no line numbers.
 
@@ -157,9 +145,8 @@ Test `x` must FAIL before the fix; assert exit 1.
 '
 
 # The fixpoint receipt now owes on EVERY origin, not just the family six (ac-m9y4.7). A
-# fixture built to isolate a LATER leg (touchers, read-back, Delivers-bullet scoping) now
-# carries this same receipt so it still reaches that leg; a fixture that is ITSELF proving
-# the receipt gate (or is refused even earlier, at the origin/probe gates) carries none.
+# fixture built to isolate a LATER leg (the write read-back) carries this same receipt so it
+# still reaches that leg; a fixture that is ITSELF proving the receipt gate carries none.
 RECEIPT='POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh'
 
 write_board() {
@@ -182,10 +169,7 @@ write_board() {
     {id:"bd-external-already", issue_type:"task", labels:["origin:ac-triage","refined","refine-full"], description:$legp,
      comments:[{text:$receipt}]},
     {id:"bd-clean",        issue_type:"task", labels:["origin:ac-triage"], description:$legp, comments:[{text:$receipt}]},
-    {id:"bd-path-partial", issue_type:"task", labels:["origin:ac-triage"], description:$legp, comments:[{text:$receipt}]},
-    {id:"bd-no-origin",    issue_type:"task", labels:[], description:$legp, comments:[]},
-    {id:"bd-api-caller",   issue_type:"task", labels:[], description:"owner named in the touchers fixtures", comments:[]},
-    {id:"bd-scope-note",   issue_type:"task", labels:[], description:"owner named in the touchers fixtures", comments:[]}
+    {id:"bd-path-partial", issue_type:"task", labels:["origin:ac-triage"], description:$legp, comments:[{text:$receipt}]}
   ]' >"$FIXTURE_BEADS"
 }
 write_board
@@ -223,16 +207,6 @@ if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-ac-receipt)" -eq 1 ]; then
   pass "Case 2b: with the PRODUCER'S OWN receipt on the bead, the stamp is written once"
 else
   fail "Case 2b: expected exit 0 and one label write, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
-fi
-
-# --- Case 3: a probe-LESS description is refused on EITHER origin (2026-08-29 floor) -----
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-legacy 2>&1); RC=$?
-if [ "$RC" -ne 0 ] && [ "$(stamped_count bd-legacy)" -eq 0 ] \
-   && echo "$OUT" | grep -qi "probe"; then
-  pass "Case 3: a probe-less legacy bead is REFUSED — a Declared RED alone no longer stamps"
-else
-  fail "Case 3: expected probe-refusal with no label write, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
 # --- Case 3b: a PROBED family bead with no receipt is REFUSED (one pipeline: every ------
@@ -346,121 +320,6 @@ else
   fail "Case 11: expected rc 0, one stamp, zero strips, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
-# --- Cases 12–16: the TOUCHERS LEG (2026-09-03) — the trigger is derived from the tree ----
-# Non-family origin (no receipt owed) with a probe, so every verdict below is the touchers
-# leg's alone. The commands inside the touchers lines run in the fixture repo.
-T_NONE='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- `lib/db/foods.ts` — updateFood row-count guard
-
-## Consumes
-- none
-'
-T_OK='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- `lib/db/foods.ts` — updateFood row-count guard
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller
-
-## Consumes
-- none
-'
-T_ZERO='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- `lib/db/foods.ts` — updateFood row-count guard
-  touchers: `rg -l -F "no-such-string-xyz" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller
-
-## Consumes
-- none
-'
-T_MALFORMED=${T_OK/ · owned by: bd-api-caller/}
-T_LONELY=${T_NONE/lib\/db\/foods.ts\` — updateFood row-count guard/lib\/lonely.ts\` — lonely constant}
-T_NEW=${T_NONE/lib\/db\/foods.ts\` — updateFood row-count guard/lib\/new-module.ts\` — a file that does not exist yet}
-tmp=$(mktemp)
-jq --arg none "$T_NONE" --arg ok "$T_OK" --arg zero "$T_ZERO" --arg mal "$T_MALFORMED" --arg lonely "$T_LONELY" \
-   --arg new "$T_NEW" --arg receipt "$RECEIPT" '. + [
-  {id:"bd-t-none",   issue_type:"task", labels:["origin:ac-triage"], description:$none,   comments:[{text:$receipt}]},
-  {id:"bd-t-ok",     issue_type:"task", labels:["origin:ac-triage"], description:$ok,     comments:[{text:$receipt}]},
-  {id:"bd-t-zero",   issue_type:"task", labels:["origin:ac-triage","refined"], description:$zero, comments:[{text:$receipt}]},
-  {id:"bd-t-mal",    issue_type:"task", labels:["origin:ac-triage"], description:$mal,    comments:[{text:$receipt}]},
-  {id:"bd-t-lonely", issue_type:"task", labels:["origin:ac-triage"], description:$lonely, comments:[{text:$receipt}]},
-  {id:"bd-t-new",    issue_type:"task", labels:["origin:ac-triage"], description:$new,    comments:[{text:$receipt}]}
-]' "$FIXTURE_BEADS" >"$tmp" && mv "$tmp" "$FIXTURE_BEADS"
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-none 2>&1); RC=$?
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "unowned-touchers" && echo "$OUT" | grep -q "referenced by 1 file" \
-   && [ "$(stamped_count bd-t-none)" -eq 0 ]; then
-  pass "Case 12: a referenced Delivers path with no touchers line is REFUSED [unowned-touchers], naming the derived count"
-else
-  fail "Case 12: expected rc 1 + unowned-touchers, rc=$RC. Output: $OUT"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-ok 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-t-ok)" -eq 1 ]; then
-  pass "Case 13: a touchers line whose command reproduces something STAMPS (no stored count)"
-else
-  fail "Case 13: expected rc 0 + one stamp, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-zero 2>&1); RC=$?
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "reproduces ZERO referrers" \
-   && [ "$(stripped_count bd-t-zero)" -eq 1 ] && [ "$(stamped_count bd-t-zero)" -eq 0 ]; then
-  pass "Case 14: a touchers command reproducing ZERO referrers is refused, and a held stamp is DOWNGRADED"
-else
-  fail "Case 14: expected rc 1 + zero-referrer refusal + downgrade, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-mal 2>&1); RC=$?
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "malformed"; then
-  pass "Case 15: a touchers line with no owned-by / out-of-scope is refused as malformed"
-else
-  fail "Case 15: expected rc 1 + malformed, rc=$RC. Output: $OUT"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-lonely 2>&1); RC=$?
-OUT2=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-t-new 2>&1); RC2=$?
-if [ "$RC" -eq 0 ] && [ "$RC2" -eq 0 ] && [ "$(stamped_count bd-t-lonely)" -eq 1 ] && [ "$(stamped_count bd-t-new)" -eq 1 ]; then
-  pass "Case 16: an unreferenced file and a not-yet-existing file owe no touchers line — both STAMP"
-else
-  fail "Case 16: expected both to stamp, rc=$RC/$RC2. Output: $OUT / $OUT2"
-fi
-
-# Case 17 — NEGATIVE CONTROL on the tool itself: the bead that STAMPS in Case 13 must be
-# REFUSED, not stamped, when rg cannot run. A missing/broken rg reads as "zero references"
-# only if the writer forgets to look at rg's exit code — that is the silent pass this case
-# pins shut. The shim sits in its own dir so Cases 12–16 keep the real rg.
-NORG="$WORK/norg"; mkdir -p "$NORG"
-printf '#!/usr/bin/env bash\nexit 127\n' >"$NORG/rg"; chmod +x "$NORG/rg"
-: >"$BR_LOG"
-OUT=$(PATH="$NORG:$MOCK:$PATH" bash "$STAMP" bd-t-ok 2>&1); RC=$?
-if [ "$RC" -ne 0 ] && echo "$OUT" | grep -q "rg exited 127" && [ "$(stamped_count bd-t-ok)" -eq 0 ]; then
-  pass "Case 17: NEGATIVE CONTROL — when rg cannot run, a referenced Delivers path is REFUSED, never read as zero references"
-else
-  fail "Case 17: expected a refusal naming rg's exit code and no stamp, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
-fi
-
 # --- Case 18: `br show --json` answering with a bare OBJECT still stamps ----------------
 # Measured flake: under concurrent readers br sometimes answers with the object rather than
 # a one-element array. Every filter in stamp-refined.sh is `.[0]`, which dies "Cannot index
@@ -485,7 +344,7 @@ else
   fail "Case 18b-i: mutation did not apply — the normaliser moved; Case 18b-ii is vacuous"
 fi
 : >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 TOUCHERS_TOOL="$DIR/touchers.sh" \
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 \
       bash "$MUTDIR/stamp-refined.sh" bd-external-receipted 2>&1); RC=$?
 if [ "$RC" -ne 0 ] && [ "$(stamped_count bd-external-receipted)" -eq 0 ]; then
   pass "Case 18b-ii: NEGATIVE CONTROL — without the normaliser the object shape refuses a conforming bead"
@@ -493,100 +352,14 @@ else
   fail "Case 18b-ii: the un-normalised reader accepted the object shape — Case 18a proves nothing, rc=$RC. Output: $OUT"
 fi
 
-# --- Cases 19–21: obligations are derived from Delivers BULLETS only (ac-l7xt) ---------
-# A path named ONLY inside a touchers line's own command or clause is a disposition, not a
-# delivery — extracting it invented obligations no bullet could satisfy (measured 2026-09-05:
-# one group refused 9 of 12 beads for clause-mentioned paths). And a touchers line binds to
-# its OWN bullet only: the first line in the section must never answer for a later bullet.
-B_CLAUSE='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- `lib/db/foods.ts` — updateFood row-count guard
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller | out-of-scope: lib/api.ts is the caller and ships in this bead
-
-## Consumes
-- none
-'
-# Case 20: an EARLIER bullet's own touchers line must not answer for a LATER bullet's path.
-B_CLAUSE_FIRST='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- scope note: the consumer set is tracked by the line beneath
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-scope-note | out-of-scope: lib/db/foods.ts is delivered by the bullet beneath
-- `lib/db/foods.ts` — updateFood row-count guard
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller
-
-## Consumes
-- none
-'
-# Case 21: a touchers line whose ONLY path mention is its own command owes nothing.
-B_OWN_CMD='## Intent
-Guard updateFood against zero-row updates.
-
-## Acceptance Criteria
-- The guard lands.
-  Probe: `grep -q count lib/db/foods.ts && true` — tier: none
-
-## Delivers
-- caller-inventory note
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller
-- `lib/db/foods.ts` — updateFood row-count guard
-  touchers: `rg -l -F "db/foods" lib -g "!lib/db/foods.ts"` · owned by: bd-api-caller
-
-## Consumes
-- none
-'
-tmp=$(mktemp)
-jq --arg clause "$B_CLAUSE" --arg first "$B_CLAUSE_FIRST" --arg own "$B_OWN_CMD" --arg receipt "$RECEIPT" '. + [
-  {id:"bd-b-clause",  issue_type:"task", labels:["origin:ac-triage"], description:$clause, comments:[{text:$receipt}]},
-  {id:"bd-b-first",   issue_type:"task", labels:["origin:ac-triage"], description:$first,  comments:[{text:$receipt}]},
-  {id:"bd-b-own-cmd", issue_type:"task", labels:["origin:ac-triage"], description:$own,    comments:[{text:$receipt}]}
-]' "$FIXTURE_BEADS" >"$tmp" && mv "$tmp" "$FIXTURE_BEADS"
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-b-clause 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-b-clause)" -eq 1 ]; then
-  pass "Case 19: a path named ONLY inside a touchers clause owes nothing — the bead stamps"
-else
-  fail "Case 19: expected rc 0 + stamp, rc=$RC. Output: $OUT"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-b-first 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-b-first)" -eq 1 ]; then
-  pass "Case 20: a clause mention in an EARLIER bullet binds nothing — the real bullet's own line answers, and it is correct"
-else
-  fail "Case 20: expected rc 0 + stamp (the earlier bullet's line must not answer for the later bullet), rc=$RC. Output: $OUT"
-fi
-
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-b-own-cmd 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-b-own-cmd)" -eq 1 ]; then
-  pass "Case 21: a touchers line whose only path mention is its own command owes nothing"
-else
-  fail "Case 21: expected rc 0 + stamp, rc=$RC. Output: $OUT"
-fi
-
 # --- Cases 22–24: the WRITE READ-BACK (D1) — a write the board did not accept ------
 # --- (or a board that cannot be re-read) is WRITE-FAILED, never a silent STAMPED -----
 # The stamp leg and the downgrade leg each RE-READ the board after writing and assert
 # the label set they meant to produce. Exit codes are never trusted: the sensor is the
-# read-back. bd-clean's flow (Case 23) makes THREE show reads before the read-back (the
-# origin-label gate + the meta read + bead.py's own decision-blocks-count read,
-# ac-m9y4.7) — BR_SHOW_BUDGET equals that read count so the dead read lands on the
-# read-back, not an earlier leg. bd-legacy-stale (Case 24) is refused at the
-# probe-presence leg, before ever reaching the decision-blocks-count read, so its own count
-# (two) and budget are lower.
+# read-back. The stamp reads the board ONCE before its preconditions (bead.py check is
+# stubbed here and reads nothing), so BR_SHOW_BUDGET=1 lets that read through and kills the
+# next one: the read-back after the write (Case 23), or the downgrade's own re-read when the
+# receipt gate refuses first (Case 24).
 
 # Case 22: a FAILED `br label add` — the board is not updated, the read-back refuses.
 # bd-clean is a never-stamped bead, so the read-back cannot find an earlier refined.
@@ -602,7 +375,7 @@ fi
 # Case 23: a DEAD READ after the write — the read-back cannot verify the stamp.
 : >"$BR_LOG"
 : >"$BR_SHOW_COUNT"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=3 bash "$STAMP" bd-clean 2>&1); RC=$?
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=1 bash "$STAMP" bd-clean 2>&1); RC=$?
 if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "WRITE-FAILED bd-clean"; then
   pass "Case 23: a dead read after the write is WRITE-FAILED — the stamp is not trusted on exit codes"
 else
@@ -612,7 +385,7 @@ fi
 # Case 24: a DEAD READ during the downgrade — a cannot-check, never "no stale stamp held".
 : >"$BR_LOG"
 : >"$BR_SHOW_COUNT"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=2 bash "$STAMP" bd-legacy-stale 2>&1); RC=$?
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=1 bash "$STAMP" bd-legacy-stale 2>&1); RC=$?
 if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "WRITE-FAILED bd-legacy-stale"; then
   pass "Case 24: a dead read during the downgrade is WRITE-FAILED (rc 2), never 'no stale stamp held'"
 else
@@ -629,19 +402,6 @@ if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "WRITE-FAILED bd-path-partial" \
   pass "Case 25: a rejected path_label write is WRITE-FAILED (rc 2), never a STAMPED"
 else
   fail "Case 25: expected rc 2 + WRITE-FAILED and no STAMPED, rc=$RC. Output: $OUT"
-fi
-
-# --- Case 26: a bead with ZERO origin: labels is REFUSED before every other gate --------
-# bd-no-origin carries a probed, non-family description (the bd-external-probed shape) that
-# every OTHER leg would happily stamp — so a stamp here would prove the origin gate is not
-# actually first, not merely that some gate refused it.
-: >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" bash "$STAMP" bd-no-origin 2>&1); RC=$?
-if [ "$RC" -ne 0 ] && [ "$(stamped_count bd-no-origin)" -eq 0 ] \
-   && echo "$OUT" | grep -qi "no origin:"; then
-  pass "Case 26: a bead with zero origin: labels is REFUSED, no label written"
-else
-  fail "Case 26: expected origin refusal with no label write, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
 echo
