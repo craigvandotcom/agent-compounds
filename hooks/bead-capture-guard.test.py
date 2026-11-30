@@ -213,6 +213,33 @@ cases += [
           "grep -q probe -> admitted"),
   (ALLOW, _labelled + '-d "- AC: x. Probe: `! grep -q foo file.ts` - tier: none"',
           "! grep -q probe -> admitted"),
+  # the shapes bead.py banned and this guard once did not: one rule, both callers.
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `pnpm exec vitest run` - tier: none"',
+          "bare whole-suite vitest run probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `pnpm test` - tier: none"',
+          "bare pnpm test probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `bash scripts/run-all-proofs.sh` - tier: none"',
+          "run-all-proofs probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `supabase db push` - tier: none"',
+          "supabase CLI probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `pnpm db:reset` - tier: none"',
+          "db:reset probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `pnpm db:verify` - tier: none"',
+          "db:verify probe -> refused"),
+  (BLOCK, _labelled + '-d "- AC: x. Probe: `echo hi` - tier: none"',
+          "echo-only probe -> refused"),
+  (ALLOW, _labelled + '-d "- AC: x. Probe: `grep -cE foo file.ts | grep -qx 0` - tier: none"',
+          "grep -c compared explicitly -> admitted"),
+  # every Probe: line must be sound — one sound line no longer carries a banned one.
+  (BLOCK, _labelled + '-d "- AC: a. Probe: `true` - tier: none\n- AC: b. Probe: `pnpm test` - tier: none"',
+          "one sound probe beside a banned one -> refused"),
+  # a `$`-expanded body path is its own refusal, never "no Probe: line".
+  (BLOCK, _labelled + '--description-file $BODY',
+          "description-file $VAR path -> refused as non-literal"),
+  (BLOCK, _labelled + '--description-file $D/C1.md',
+          "description-file $D/path -> refused as non-literal"),
+  (BLOCK, _labelled + '-d "$(cat $BODY)"',
+          "cat of a $VAR path -> refused as non-literal"),
 ]
 fails = 0
 for case in cases:
@@ -274,6 +301,50 @@ if p.returncode == 2 and "prior command" in p.stderr:
 else:
     extra_fails += 1
     print(f"FAIL  want=2+'prior command' got={p.returncode}  missing description-file message\n      err: {p.stderr[:200]}")
+
+# What the refusal SAYS, not just that it refuses: a two-violation create is refused once,
+# naming both probes; a `$`-expanded path says "path must be literal" in both forms.
+def _refusal(command):
+    return subprocess.run([sys.executable, G], input=json.dumps(
+                          {"tool_name": "Bash", "tool_input": {"command": command}}),
+                          capture_output=True, text=True, env=dict(os.environ), timeout=30, check=False)
+
+_two = _refusal(_labelled + '-d "- AC: a. Probe: `grep -c x f` - tier: none\n- AC: b. Probe: `pnpm test` - tier: none"')
+_say = [
+    (_two.returncode == 2 and "grep -c x f" in _two.stderr and "pnpm test" in _two.stderr,
+     "two-violation create -> one refusal naming both probes", _two),
+    (_refusal(_labelled + "--description-file $D/x.md").stderr.count("path must be literal") == 1,
+     "description-file $D/x.md -> 'path must be literal'", _two),
+    (_refusal(_labelled + '-d "$(cat $F)"').stderr.count("path must be literal") == 1,
+     "-d $(cat $F) -> 'path must be literal'", _two),
+]
+for ok, name, _p in _say:
+    extra_total += 1
+    if ok:
+        print(f"ok    BLOCK  {name}")
+    else:
+        extra_fails += 1
+        print(f"FAIL  {name}")
+
+# The guard's `probe_shape_violation` is an alias of bead.py's: one verdict per shape.
+import importlib.util
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(_root, "skills", "_tools"))
+import bead
+_spec = importlib.util.spec_from_file_location("g", G)
+_g = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_g)
+_shapes = ["npx vitest run x.test.ts", "pnpm exec vitest run", "pnpm test", "grep -c x f", "echo hi",
+           "pnpm test:i -- f", "supabase db push", "pnpm db:reset", "pnpm db:verify",
+           "bash scripts/run-all-proofs.sh", "pnpm test:one f", "grep -q x f"]
+extra_total += 1
+if all(_g.probe_shape_violation(x) == bead.probe_shape_violation(x) for x in _shapes) \
+        and all(bead.probe_shape_violation(x) for x in _shapes[:10]) \
+        and not any(bead.probe_shape_violation(x) for x in _shapes[10:]):
+    print("ok    ALLOW  guard.probe_shape_violation is bead.probe_shape_violation (every shape, both sets)")
+else:
+    extra_fails += 1
+    print("FAIL  guard.probe_shape_violation drifted from bead.probe_shape_violation")
 
 fails += extra_fails
 print(f"\n{len(cases) + extra_total - fails}/{len(cases) + extra_total} passed")

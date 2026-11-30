@@ -92,28 +92,15 @@ not_gated() { echo "NOT-GATED [$1]: $2" >&2; echo "NEXT: handback" >&2; exit 6; 
 # the command's stdin, so a text argument piped in on the same command would starve
 # `sys.stdin.read()` of everything but EOF (the lesson needs-device-gate.sh's own
 # write_device_paths_py already paid for) — the text travels via a temp FILE argument
-# instead (the same shape plan-approve.sh's `_write_bead_extract_py` uses). `BEAD_MODULE_PATH`
-# is the same test-only override bead-capture-guard.py's own `_load_bead_module()` uses: a
-# nonexistent path drives the crash-path fixture without ever touching the real file in a
-# shared checkout.
+# instead (the same shape plan-approve.sh's `_write_bead_extract_py` uses).
+# The loader is bead-load.sh's `bead_python`.
 _write_bead_extract_py() {
-  cat > "$1" <<'PY'
-import importlib.util, os, sys
-
-
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.environ["BEAD_PY_PATH"]
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+  { bead_python; cat <<'PY'
+import os, sys
 
 
 def main():
-    bead = _load_bead()
+    bead = load_bead()
     with open(sys.argv[1], "r") as f:
         text = f.read()
     for p in bead.extract_paths(text):
@@ -128,6 +115,7 @@ if __name__ == "__main__":
         print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
         sys.exit(2)
 PY
+  } > "$1"
 }
 
 # _delivers_paths_via_bead [body] (else stdin) -> sorted unique path tokens, via bead.py's
@@ -452,6 +440,7 @@ if [ -n "$SUBJECT" ]; then
     *)
       if [ -f "$BOARD" ] && command -v jq >/dev/null 2>&1; then
         [ -f "$BEAD_PY_HOME" ] || not_gated outside-scope "bead.py missing at '$BEAD_PY_HOME' — scope cannot be derived"
+        . "$TOOLS_DIR/bead-load.sh" 2>/dev/null || not_gated outside-scope "bead-load.sh missing at '$TOOLS_DIR/bead-load.sh' — scope cannot be derived"
         command -v python3 >/dev/null 2>&1 || not_gated outside-scope "python3 not on PATH — bead.py cannot be run"
         for tok in $(printf '%s\n' "$SUBJECT" | grep -oE '[A-Za-z]+-[A-Za-z0-9][A-Za-z0-9._-]*' | sort -u); do
           row=$(jq -c --arg id "$tok" 'select(.id == $id)' "$BOARD" 2>/dev/null | head -1)
@@ -554,15 +543,31 @@ if [ "$LEDGER_IN_PATHS" -eq 1 ]; then
     if command -v br >/dev/null 2>&1 && [ -f .beads/issues.jsonl ]; then
       WITNESS=$(br_call sync --witness --json | jq -r '.witness.root_hash // ""' 2>/dev/null) || WITNESS=""
     fi
-    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — the derived ledger would diverge; remedy: git pull --ff-only, then br sync, then re-run"
+    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — the derived ledger would diverge; remedy: reconcile upstream into the DB (BEADS_JSONL=<scratch copy of upstream ledger> br sync --reconcile --allow-external-jsonl), br sync --flush-only so the ledger is the superset, commit it alone, then git merge the upstream (take the superset on issues.jsonl), then re-run"
     [ -n "$WITNESS" ] && remedy="$remedy. Sync witness root_hash: $WITNESS"
     refuse ledger-behind-upstream "$remedy"
   fi
 fi
 
-git add -- "${PATHS[@]}" || { echo "swarm-commit: git add failed; nothing committed" >&2; echo "NEXT: handback" >&2; exit 5; }
+# `git commit -- <paths>` takes every TRACKED path (edits and deletions) straight from disk, so
+# only files git has never seen are added. Adding the whole list would leave a rejected commit's
+# files staged in the shared index for the next writer; an entry the caller already staged is
+# never listed here, so the reset below can never touch it.
+untracked_in_paths() {
+  local f
+  NEW_FILES=()
+  while IFS= read -r -d '' f; do NEW_FILES+=("$f"); done \
+    < <(git ls-files --others --exclude-standard -z -- "${PATHS[@]}")
+}
+untracked_in_paths
+if [ "${#NEW_FILES[@]}" -gt 0 ]; then
+  git add -- "${NEW_FILES[@]}" || {
+    git rm -q --cached --ignore-unmatch -- "${NEW_FILES[@]}" >/dev/null 2>&1
+    echo "swarm-commit: git add failed; nothing committed" >&2; echo "NEXT: handback" >&2; exit 5; }
+fi
 
 if ! git commit -F "$MSGFILE" -- "${PATHS[@]}"; then
+  [ "${#NEW_FILES[@]}" -eq 0 ] || git rm -q --cached --ignore-unmatch -- "${NEW_FILES[@]}" >/dev/null 2>&1
   echo "swarm-commit: commit REJECTED (hook or guard); nothing was committed" >&2
   echo "NEXT: repair hook" >&2
   exit 5
@@ -578,7 +583,10 @@ DIVERGED="$(git diff --name-only HEAD -- "${PATHS[@]}")"
 if [ -n "$DIVERGED" ]; then
   echo "swarm-commit: lint-staged divergence, re-adding post-lint bytes:"
   echo "$DIVERGED" | sed 's/^/  /'
-  git add -- "${PATHS[@]}" || { echo "swarm-commit: re-add failed" >&2; echo "NEXT: handback" >&2; exit 5; }
+  untracked_in_paths
+  if [ "${#NEW_FILES[@]}" -gt 0 ]; then
+    git add -- "${NEW_FILES[@]}" || { echo "swarm-commit: re-add failed" >&2; echo "NEXT: handback" >&2; exit 5; }
+  fi
   # --no-verify on the AMEND only: the hook already ran and produced these exact bytes;
   # re-running it here would rewrite and diverge again, forever. Pathspec still scopes it.
   git commit --amend --no-edit --no-verify -- "${PATHS[@]}" >/dev/null \

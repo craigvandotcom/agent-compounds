@@ -8,9 +8,9 @@ here because its output feeds the generated global rules file. Declared so orpha
 (lint Check 21) can tell a real utility from a dead executable.
 
 
-Emits one markdown line per high-value memory (name + description hook) so a harness
-with no hook-injection channel (Grok) starts every session knowing what the substrate
-holds and pulls detail via qmd. Called by harness-sync's render_context_grok; output
+Emits one markdown line per memory RULE (name + description hook) so a harness
+with no hook-injection channel (Grok) starts every session knowing the rules the substrate
+holds and pulls the rest — facts included — via qmd. Called by harness-sync's render_context_grok; output
 is embedded in the generated global rules file, so it must be DETERMINISTIC for a
 given tree state (write_generated idempotence).
 
@@ -29,8 +29,8 @@ location (the engine's `AC_ROOT/../..`) rather than to a hardcoded home. An env 
 wins, and a disagreement between the two is warned about — the two can silently diverge, and
 a domain lane that renders nothing because of it is the failure this exists to prevent.
 
-Priority when the cap bites: domain rules > app rules > domain facts/project notes.
-Never truncates silently — an overflow line names the count omitted.
+Priority when the cap bites: domain rules > app rules. Facts are never listed.
+Never truncates silently — an overflow line says more rules are not shown, with no count.
 """
 import glob
 import os
@@ -120,7 +120,7 @@ def _memories(directory):
 
 
 def collect(domain_repo, target_dirs):
-    """Digest the domain repo's memories plus each RESOLVED target's.
+    """Digest the domain repo's rules plus each RESOLVED target's.
 
     ac-9ahd: this used to take a single `repos_root` and glob a hardcoded domain-repo
     path segment under it. That segment was the Mac monorepo's own repo name and does
@@ -134,17 +134,17 @@ def collect(domain_repo, target_dirs):
     The scope label is likewise DERIVED from the domain repo's own basename — which
     differs per layout — rather than hardcoded to one machine's repo name.
     """
-    domain_rules, app_rules, domain_rest = [], [], []
+    domain_rules, app_rules = [], []
     scope = os.path.basename(os.path.normpath(domain_repo)) or "domain"
     for name, mtype, desc in _memories(os.path.join(domain_repo, "memory", "auto")):
-        entry = (name, scope, desc)
-        (domain_rules if mtype == "rule" else domain_rest).append(entry)
+        if mtype == "rule":
+            domain_rules.append((name, scope, desc))
     for target in sorted(target_dirs):
         app = os.path.basename(os.path.normpath(target))
         for name, mtype, desc in _memories(os.path.join(target, "memory", "auto")):
             if mtype == "rule":
                 app_rules.append((name, app, desc))
-    return domain_rules, app_rules, domain_rest
+    return domain_rules, app_rules
 
 
 def main():
@@ -159,9 +159,9 @@ def main():
     # so an absent or empty apps list leaves it untouched. Dropping it because the APP
     # lanes are unconfigured published a digest with no memories while exiting 0 — the
     # engine's failure branch never fired, because nothing failed.
-    domain_rules, app_rules, domain_rest = collect(MISSION_ROOT, lanes)
-    ordered = domain_rules + app_rules + domain_rest
-    shown, omitted = ordered[:CAP], len(ordered) - min(len(ordered), CAP)
+    domain_rules, app_rules = collect(MISSION_ROOT, lanes)
+    ordered = domain_rules + app_rules
+    shown = ordered[:CAP]
     if note:
         print(f"- *{note}*")
     for name, scope, desc in shown:
@@ -169,8 +169,8 @@ def main():
         if len(desc) > DESC_MAX:
             desc = desc[: DESC_MAX - 1].rstrip() + "…"
         print(f"- **{name}** ({scope}) — {desc}")
-    if omitted:
-        print(f"- *(+{omitted} more memories not shown — search qmd for anything above plus the rest)*")
+    if len(ordered) > CAP:
+        print("- *(more rules not shown — search qmd)*")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@
 #   1. adds the `human-gate` label (pick.sh excludes human-gate beads: UN-claimable)
 #   2. writes a `Gate-reason: <reason>` line atop the body — the docket reads the body,
 #      never comments
-#   3. releases the claim (status open, assignee "") so no worker holds it
+#   3. releases the claim (status open, assignee "") so no worker holds it, and sets P1
 #
 # Idempotent: re-running skips the label when present and the marker when
 # recorded. Reads and writes go through `$AC2_BR_CMD` (as pick.sh does) so the
@@ -84,9 +84,10 @@ $body" --actor "$ACTOR" >/dev/null \
     || { echo "return-hold.sh: could not record the marker on $ID — hold uncertain, claim retained" >&2; exit 1; }
 fi
 
-# 3 — release the claim. The label (step 1) is the exclusion; an unclaim failure
-# leaves the bead held-but-claimed, so it still fails loud, never silent.
-RUST_LOG=error "$BR" update "$ID" --status open --assignee "" --actor "$ACTOR" >/dev/null \
+# 3 — release the claim and set P1, on every run: a hold is a human's card, and a re-hold must
+# not leave it at the priority the bead had. The label (step 1) is the exclusion; an unclaim
+# failure leaves the bead held-but-claimed, so it still fails loud, never silent.
+RUST_LOG=error "$BR" update "$ID" --status open --assignee "" --priority 1 --actor "$ACTOR" >/dev/null \
   || { echo "return-hold.sh: hold applied but the claim could not be released — retry, never leave silently" >&2; exit 1; }
 
 echo "return-hold: $ID held (human-gate + '$MARKER'), claim released"

@@ -869,14 +869,40 @@ def _is_echo_only(cmd):
     return all(re.match(r"^echo(\s|$)", c) for c in clauses)
 
 
+_VITEST_AFFECTED_RE = re.compile(r"\b(pnpm|npx)\s+vitest\s+run\b")
+
+
+def _has_pnpm_passthrough(cmd):
+    """`pnpm <script> -- <file>`: pnpm forwards the literal `--`, so a bare test-runner
+    script sees `-- <file>` as its OWN args and runs its whole-suite default instead."""
+    seen_pnpm = False
+    for tok in (cmd or "").split():
+        if tok.rsplit("/", 1)[-1] == "pnpm":
+            seen_pnpm = True
+        elif seen_pnpm and tok == "--":
+            return True
+    return False
+
+
 def probe_shape_violation(cmd):
-    """The refused-shape reason for `cmd`, or `None` when it is clean. bead-schema.md
-    § The probe rule / the plan's D2 refused-shapes list: `grep -c`, a bare whole-suite
-    script (`pnpm exec vitest run` unscoped, `pnpm test`/`pnpm test:all` bare,
-    `run-all-proofs.sh`), a destructive/whole-environment invocation (`supabase`,
-    `db:reset`, `db:verify`), or every clause being an echo."""
+    """The refused-shape reason for `cmd`, or `None` when it is clean. THE one list of
+    banned probe shapes — the capture guard (hooks/bead-capture-guard.py) calls this and
+    keeps no second copy. bead-schema.md § The probe rule / the plan's D2 refused-shapes
+    list: `grep -c`, a bare whole-suite script (`pnpm exec vitest run` unscoped,
+    `pnpm test`/`pnpm test:all` bare, `run-all-proofs.sh`), `pnpm <script> -- <file>`, a
+    bare `pnpm|npx vitest run <file>` (vitest-affected can silently drop the file unless
+    VITEST_AFFECTED_DISABLED=1 or --config is set), a destructive/whole-environment
+    invocation (`supabase`, `db:reset`, `db:verify`), or every clause being an echo."""
     if not (cmd or "").strip():
         return None
+    if _has_pnpm_passthrough(cmd):
+        return ("uses `pnpm <script> -- <file>` — pnpm forwards the literal `--`, so this does "
+                "not scope to <file>; use `pnpm test:one <file>`")
+    if (_VITEST_AFFECTED_RE.search(cmd) and "VITEST_AFFECTED_DISABLED=1" not in cmd
+            and "--config" not in cmd):
+        return ("uses a bare vitest run that vitest-affected can silently drop — set "
+                "VITEST_AFFECTED_DISABLED=1, add --config <integration config>, or use "
+                "`pnpm test:one <file>`")
     if _has_grep_dash_c(cmd):
         return ("bare `grep -c`/`--count` always exits 0 on any match count > 0; "
                 "compare the count explicitly instead of naming the bare count")
@@ -1129,11 +1155,15 @@ def delivers_symlink_violations(delivers_entries, root):
 _ORIGIN_LABEL_RE = re.compile(r"^origin:[A-Za-z0-9]")
 
 
-def origin_violation(labels):
-    """Exactly one `origin:` label — zero is unattributed, two is corrupt data."""
+def origin_violation(labels, bead_id="<id>"):
+    """Exactly one `origin:` label — zero is unattributed, two is corrupt data. The zero
+    message carries the repair command: the stamp's own copy of this rule (and its hint)
+    is deleted, so this is the one place the hint lives."""
     origins = [l for l in (labels or []) if _ORIGIN_LABEL_RE.match(l)]
     if len(origins) == 0:
-        return "origin: no origin:<skill> label present"
+        return (f"origin: no origin:<skill> label present (bead-schema.md § Required axes). "
+                f"Repair: br update {bead_id} --add-label origin:<skill> "
+                "(origin:unknown when unattributable)")
     if len(origins) > 1:
         return f"origin: {len(origins)} origin: labels present ({', '.join(origins)}) — exactly one is required"
     return None
@@ -1194,13 +1224,11 @@ def no_probe_violation(issue_type, human_gate, desc):
     encodes the type/label rule itself, same division of labour as
     `task_feature_delivers_violation` above.
 
-    ONE HOME for both readers (checker recheck 2026-09-28, evidence bd-1fse3/bd-qer3r's
-    sibling gap): the full stamp's own inline PROBE-PRESENCE leg (part 1) used a bare
-    `grep -c 'Probe:'` with no type/label exemption at all, while `stamp-refined.sh --check`
-    (VALIDATE's own entry point) ran no zero-probe leg whatsoever — a bead could pass
-    `--check` and still be refused by the full stamp, or (worse) a decision/epic/
-    investigation bead could be wrongly refused by the full stamp's unconditional check.
-    Both readers now call this one function instead of growing their own copy."""
+    ONE HOME (checker recheck 2026-09-28, evidence bd-1fse3/bd-qer3r's sibling gap): the
+    stamp once carried its own inline copy with no type/label exemption, which wrongly
+    refused a decision/epic/investigation bead. The stamp's copy is deleted (ac-stcs);
+    every reader — the stamp, VALIDATE, flight-check — gets this one function by running
+    `bead.py check`."""
     if human_gate:
         return None
     if issue_type not in _IMPLEMENTABLE_ISSUE_TYPES:
@@ -1219,7 +1247,7 @@ def seams_missing_violation(issue_type, human_gate, labels, desc):
     needs a non-empty `## Seams` section. A beadified bead inherits its plan's Seams
     (`origin:ac-beadify`); `human-gate` beads, epics, decisions, investigations and beads
     whose Delivers carry no path (prose-only bullets have `path: None`) owe none.
-    ONE HOME: `bead.py check` runs this, and the stamp, `stamp-refined.sh --check` and
+    ONE HOME: `bead.py check` runs this, and the stamp, VALIDATE and
     flight-check's re-gate all run `bead.py check`."""
     if human_gate or issue_type not in _IMPLEMENTABLE_ISSUE_TYPES:
         return None
@@ -1231,6 +1259,86 @@ def seams_missing_violation(issue_type, human_gate, labels, desc):
         return None
     return ("[seams-missing] a plan-less bead with a `## Delivers` path needs a `## Seams` "
             "section; run the polish bead-mode seams sweep")
+
+
+# --- element 4: the assertion is carried by probes ---------------------------------------
+
+_ELEMENT4_EXEMPT_TYPES = ("decision", "investigation")
+_DECLARED_RED_RE = re.compile(r"^## Declared RED[ \t\r]*$")
+_AC_HEADER_RE = re.compile(r"^## Acceptance[ \t]+Criteria", re.IGNORECASE)
+_RED_NA_RE = re.compile(r"^[ \t]*RED:[ \t]*n/a", re.IGNORECASE | re.MULTILINE)
+_RED_NA_REASON_RE = re.compile(
+    r"^[ \t]*RED:[ \t]*n/a[ \t]*(?:[-\u2014:]|--)[ \t]*\S", re.IGNORECASE | re.MULTILINE
+)
+_RED_OBSERVABLE_RE = re.compile(r"must FAIL|assert|expect|exit|violations|returns", re.IGNORECASE)
+_AC_PROBE_RE = re.compile(r"Probe:[ \t]*`[^`]+`")
+
+
+def _after_heading(lines, heading_re):
+    """The lines after the first line matching `heading_re`, up to the next `## ` heading."""
+    out, inside = [], False
+    for ln in lines:
+        if inside and ln.startswith("## "):
+            break
+        if inside:
+            out.append(ln)
+        elif heading_re.match(ln):
+            inside = True
+    return out, inside
+
+
+def element4_violation(issue_type, human_gate, desc):
+    """Element 4 of the implementation contract: the ASSERTION is declared. Returns
+    `(violation, warning)`, each a string or None. Epics are GRADED like any other type; only
+    `decision` and `investigation` beads and the `human-gate` label are exempt (the human
+    ruling IS the acceptance criterion there).
+
+    Two accepted shapes, and which one applies is an explicit rule, never grep order:
+      - `## Declared RED` present -> that shape decides, alone: `RED: n/a — <reason>` passes,
+        an empty section or a reasonless `n/a` is refused, a section naming no observable
+        (assert/expect/exit code) only WARNS.
+      - `## Declared RED` absent -> EVERY top-level bullet of `## Acceptance Criteria` names
+        an executable `Probe: \\`<command>\\``; a bulletless section is refused (vacuously
+        "every bullet has a probe") and so is PARTIAL coverage."""
+    if human_gate or issue_type in _ELEMENT4_EXEMPT_TYPES:
+        return None, None
+    lines = (desc or "").splitlines()
+    red, has_red = _after_heading(lines, _DECLARED_RED_RE)
+    if not has_red:
+        ac, has_ac = _after_heading(lines, _AC_HEADER_RE)
+        if not has_ac:
+            return ("no '## Declared RED' header and no '## Acceptance Criteria' section — "
+                    "element 4 of the implementation contract is missing"), None
+        bullets = probed = 0
+        current = has_probe = False
+        for ln in ac:
+            if re.match(r"[-*][ \t]+", ln):
+                probed += 1 if current and has_probe else 0
+                bullets += 1
+                current, has_probe = True, False
+            if current and _AC_PROBE_RE.search(ln):
+                has_probe = True
+        probed += 1 if current and has_probe else 0
+        if bullets == 0:
+            return ("'## Acceptance Criteria' has no AC bullets — 'every AC names a probe' is "
+                    "vacuously true of zero ACs, so this declares nothing"), None
+        if probed < bullets:
+            return (f"no '## Declared RED' header, and {bullets - probed} of {bullets} "
+                    "'## Acceptance Criteria' bullets name no executable probe (expected "
+                    "`Probe: `<command>`` on the AC) — element 4 of the implementation "
+                    "contract is missing"), None
+        return None, None
+    body = "\n".join(red)
+    if not body.strip():
+        return "'## Declared RED' section is EMPTY — a header alone declares nothing", None
+    if _RED_NA_RE.search(body):
+        if _RED_NA_REASON_RE.search(body):
+            return None, None
+        return "'RED: n/a' with no reason — the escape hatch requires 'RED: n/a — <why>'", None
+    if not _RED_OBSERVABLE_RE.search(body):
+        return None, ("the '## Declared RED' section names no observable (assert/expect/exit "
+                      "code). Element 4 asks for the ASSERTION, not just the test title.")
+    return None, None
 
 
 _SEAMS_SECTION_RE = re.compile(r"^##[ \t]*Seams[ \t]*\n.*?(?=^##[ \t]|\Z)", re.MULTILINE | re.DOTALL)
@@ -1346,8 +1454,8 @@ def cmd_check(target):
     # own `parse_meta_header` line is present. "Known empty" and "unknown" are different
     # things — only the latter is a skip.
     labels_known = canon is not None or meta_labels is not None
-    issue_type_known = canon is not None or meta_issue_type is not None
-    issue_type = canon.get("issue_type") if canon is not None else meta_issue_type
+    # A header-less file, like a bead with no recorded type, is graded as a `task`.
+    issue_type = (canon.get("issue_type") if canon is not None else meta_issue_type) or "task"
 
     human_gate = labels_known and "human-gate" in labels
 
@@ -1374,7 +1482,7 @@ def cmd_check(target):
     refused += delivers_symlink_violations(delivers(desc), root)
 
     if labels_known:
-        ov = origin_violation(labels)
+        ov = origin_violation(labels, bead_id if canon is not None else "<id>")
         if ov:
             refused.append(ov)
         rhv = refined_human_gate_violation(labels)
@@ -1383,26 +1491,29 @@ def cmd_check(target):
     else:
         skipped.append("origin/refined-human-gate (no labels available — file input carries no meta-header line)")
 
-    if issue_type_known:
-        # A human-gate bead is exempt (decision/action for a human, routinely typed
-        # `task`, never expected to carry an artifact) — the same exemption the probe
-        # rule already carries above.
-        if not human_gate:
-            tfd = task_feature_delivers_violation(issue_type, desc)
-            if tfd:
-                refused.append(tfd)
-        npv = no_probe_violation(issue_type, human_gate, desc)
-        if npv:
-            refused.append(f"no-probe: {npv}")
-    else:
-        skipped.append("task/feature NO-DELIVERS/UNVERIFIABLE-DELIVERS and no-probe (issue_type unknown — file input carries no meta-header line)")
+    # A human-gate bead is exempt (decision/action for a human, routinely typed
+    # `task`, never expected to carry an artifact) — the same exemption the probe
+    # rule already carries above.
+    if not human_gate:
+        tfd = task_feature_delivers_violation(issue_type, desc)
+        if tfd:
+            refused.append(tfd)
+    npv = no_probe_violation(issue_type, human_gate, desc)
+    if npv:
+        refused.append(f"no-probe: {npv}")
 
-    if labels_known and issue_type_known:
+    e4, e4_warn = element4_violation(issue_type, human_gate, desc)
+    if e4:
+        refused.append(f"element-4: {e4}")
+    if e4_warn:
+        info.append(f"WARN: {e4_warn}")
+
+    if labels_known:
         smv = seams_missing_violation(issue_type, human_gate, labels, desc)
         if smv:
             refused.append(smv)
     else:
-        skipped.append("seams-missing (labels or issue_type unknown — file input carries no meta-header line)")
+        skipped.append("seams-missing (no labels available — file input carries no meta-header line)")
 
     if canon is not None:
         dbc = _decision_blocks_count(bead_id)

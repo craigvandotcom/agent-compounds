@@ -19,6 +19,7 @@ COMMIT="$AC_ROOT/skills/ac-implement/scripts/swarm-commit.sh"
 EVIDENCE_SRC="$AC_ROOT/skills/ac-pipeline/scripts/close-evidence-check.sh"
 BR_CALL_SRC="$AC_ROOT/skills/_tools/br-call.sh"
 BEAD_PY_SRC="$AC_ROOT/skills/_tools/bead.py"
+BEAD_LOAD_SRC="$AC_ROOT/skills/_tools/bead-load.sh"
 CASES=0
 FAILURES=0
 
@@ -200,6 +201,7 @@ mkdir -p "$R/skills/ac-pipeline/scripts" "$R/skills/_tools" "$R/_plans/_done" "$
 cp "$EVIDENCE_SRC" "$R/skills/ac-pipeline/scripts/close-evidence-check.sh"
 cp "$BR_CALL_SRC" "$R/skills/_tools/br-call.sh"
 cp "$BEAD_PY_SRC" "$R/skills/_tools/bead.py"
+cp "$BEAD_LOAD_SRC" "$R/skills/_tools/bead-load.sh"
 chmod +x "$R/skills/ac-pipeline/scripts/close-evidence-check.sh"
 printf '_plans/\n' >"$R/.gitignore"
 cat >"$W/a1-body.md" <<'BODY'

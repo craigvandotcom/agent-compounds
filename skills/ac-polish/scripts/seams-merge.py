@@ -156,7 +156,7 @@ def parse_report(path):
         text = open(path, encoding="utf-8").read()
     except OSError as e:
         die2(f"cannot read report {path}: {e}")
-    out = {"reader": os.path.splitext(os.path.basename(path))[0], "lens": None, "resolved": "", "map": [], "diag": []}
+    out = {"reader": os.path.splitext(os.path.basename(path))[0], "lens": None, "resolved": "", "map": [], "diag": [], "malformed": []}
     section, header_seen = None, False
     for raw in text.splitlines():
         s = raw.strip().strip("*").strip()
@@ -184,20 +184,23 @@ def parse_report(path):
         if not header_seen:
             header_seen = True
             if len(cells) != want:
-                die2(f"{path}: {section.upper()} table has {len(cells)} columns, expected {want} for lens {out['lens']}")
+                out["malformed"].append(f"{path}: {section.upper()} table has {len(cells)} columns, expected {want} for lens {out['lens']}")
             continue
         if len(cells) != want:
-            die2(f"{path}: {section.upper()} row has {len(cells)} cells, expected {want}: {raw[:80]}")
+            out["malformed"].append(f"{path}: {section.upper()} row has {len(cells)} cells, expected {want}: {raw[:80]}")
+            continue
         if section == "map":
             row = dict(zip(spec["cols"], cells))
             p = norm_path(cells[spec["path_col"]])
             if not p:
-                die2(f"{path}: MAP row names no path: {raw[:80]}")
+                out["malformed"].append(f"{path}: MAP row names no path: {raw[:80]}")
+                continue
             row["path"] = p
             if out["lens"] == "object":
                 row["stage"] = slug(row["stage"])
                 if row["stage"] not in STAGES:
-                    die2(f"{path}: unknown stage '{row['stage']}' — stages are {' · '.join(STAGES)}")
+                    out["malformed"].append(f"{path}: unknown stage '{row['stage']}' — stages are {' · '.join(STAGES)}")
+                    continue
                 row["key"] = f"{row['stage']} × {p}"
             elif out["lens"] == "flow":
                 row["key"] = f"{slug(row['flow'])} × {p}"
@@ -213,6 +216,8 @@ def parse_report(path):
         die2(f"{path}: no LENS: line — not a trace report")
     if section is None:
         die2(f"{path}: no MAP: section — not a trace report")
+    if out["malformed"] and not out["map"] and not out["diag"]:
+        die2(f"{path}: every row was malformed and none survived — {out['malformed'][0]}")
     return out
 
 
@@ -465,14 +470,17 @@ def coverage_table(files, present, fence):
     return table(["file", *LENSES], rows)
 
 
-def freeze_update(st, present, files_line, rnd):
+def freeze_update(st, present, files_line, rnd, malformed_lenses=()):
     """Per lens: rounds in which its coverage set was unchanged from the round before. A lens
     with TWO consecutive clean rounds (round >= 3) is frozen — the orchestrator stops spawning
-    its reader. A change to the files line unfreezes everything (a widened fence is new ground).
+    its reader. A round in which a lens's reader lost a malformed row is never clean: an unchanged
+    coverage set over lost rows proves nothing. A change to the files line unfreezes everything (a widened fence is new ground).
     Returns (frozen lenses, lenses whose coverage changed this round)."""
     cov = st.setdefault("coverage", {"by_round": {}, "files_line_by_round": {}, "frozen": []})
     cov["by_round"][str(rnd)] = present
     cov["files_line_by_round"][str(rnd)] = files_line
+    cov.setdefault("malformed_by_round", {})[str(rnd)] = sorted(malformed_lenses)
+    lossy = set(malformed_lenses) | set(cov["malformed_by_round"].get(str(rnd - 1), []))
     prev = cov["by_round"].get(str(rnd - 1))
     changed = [l for l in LENSES if prev is None or prev.get(l) != present[l]]
     widened = rnd > 1 and cov["files_line_by_round"].get(str(rnd - 1)) != files_line
@@ -480,7 +488,7 @@ def freeze_update(st, present, files_line, rnd):
     if rnd >= 3 and not widened:
         p2 = cov["by_round"].get(str(rnd - 2))
         for l in LENSES:
-            if l not in changed and p2 is not None and prev.get(l) == p2.get(l) \
+            if l not in changed and l not in lossy and p2 is not None and prev.get(l) == p2.get(l) \
                and cov["files_line_by_round"].get(str(rnd - 2)) == files_line:
                 frozen.append(l)
     cov["frozen"] = frozen
@@ -553,7 +561,9 @@ def cmd_round(a):
     st["rounds"] = a.round
     files, present = coverage(st, fence)
     files_line = sorted(fence.get("files") or [])
-    frozen, changed, widened = freeze_update(st, present, files_line, a.round)
+    malformed = [m for r in reports for m in r["malformed"]]
+    frozen, changed, widened = freeze_update(st, present, files_line, a.round,
+                                             {r["lens"] for r in reports if r["malformed"]})
     save_state(a.state, st)
     maps_path = a.maps or os.path.join(a.state, "maps.md")
     with open(maps_path, "w", encoding="utf-8") as f:
@@ -571,7 +581,7 @@ def cmd_round(a):
     counts = {l: len(live(st, l)) for l in LENSES}
     derived = derive(st)
     print(f"seams-merge: round={a.round} readers={len(reports)} lenses={','.join(sorted({r['lens'] for r in reports}))} "
-          f"new_edges={len(new) - len(dropped)} seen_again={seen_again} dropped={len(dropped)} fenced={len(fenced)} "
+          f"new_edges={len(new) - len(dropped)} seen_again={seen_again} dropped={len(dropped)} fenced={len(fenced)} malformed={len(malformed)} "
           + (f"files={len(fence['files'])} " if fence.get("files") is not None else "") +
           f"fence={','.join(l for l in LENSES if l in fence) or 'none'} "
           f"edges=object:{counts['object']},flow:{counts['flow']},boundary:{counts['boundary']} "
@@ -586,6 +596,8 @@ def cmd_round(a):
         print(f"  - [{lens}] {k} dropped: no found-by reproduced")
     for lens, k, why in fenced:
         print(f"  ~ [{lens}] {k} fenced: {why}")
+    for m in malformed:
+        print(f"  ! malformed: {m}")
     return 0
 
 

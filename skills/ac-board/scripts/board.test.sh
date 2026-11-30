@@ -83,6 +83,12 @@ put "$W/flowing/reads" prs 0 '[{"number":42,"statusCheckRollup":[{"conclusion":"
 check flowing "a failing PR check is counted"  '^   PRs +1 open · 1 red$'
 check flowing "and surfaces in NEXT"           '^1\. PR #42 is red$'
 
+# Commits since the last v* tag: shown when board-truth reports a tag, silent in a tagless repo.
+check flowing "a tagless repo shows no count"  '^   unreleased ' absent
+put "$W/flowing/reads" truth 0 $'board-truth: 0 open bead(s) cited\ncommits-since-tag: 12 v2.0.0'
+check flowing "a tagged repo shows commits since the tag" '^   unreleased +12 commits since v2\.0\.0$'
+put "$W/flowing/reads" truth 0 "board-truth: 3 cited-but-open"
+
 # IDLE: ready work, nobody holding it — whether or not an agent is live.
 fixture starved "[$READY]" "[$READY]" "$READY" ""
 check starved "verdict says idle, not empty"   '^🥵 IDLE — work waiting, no agent on it$'

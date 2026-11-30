@@ -147,5 +147,12 @@ done < "$D/open-beads"
 
 N=$(wc -l < "$D/board-truth" | xargs)
 echo "board-truth: ${N:-0} open bead(s) cited by a later non-bookkeeping commit — VERIFY, never auto-close"
+# App commits since the last v* tag, for the board's full view. A tagless repo prints nothing:
+# COV_BASE's root-commit fallback above is a scan window, never a release the count could be since.
+TAG=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null)
+if [ -n "$TAG" ]; then
+  CS=$(git rev-list --count "$TAG..HEAD" -- . ':(exclude).beads' ':(exclude)_plans' ':(exclude)_docs' ':(exclude).claude' 2>/dev/null)
+  [ -n "$CS" ] && echo "commits-since-tag: $CS $TAG"
+fi
 cat "$D/board-truth"
 exit 0

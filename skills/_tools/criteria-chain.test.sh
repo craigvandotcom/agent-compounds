@@ -16,6 +16,7 @@ GATE="$ROOT/skills/ac-implement/scripts/close-gate.sh"
 EVIDENCE="$ROOT/skills/ac-pipeline/scripts/close-evidence-check.sh"
 BR_CALL="$HERE/br-call.sh"
 BEAD_PY="$HERE/bead.py"
+BEAD_LOAD="$HERE/bead-load.sh"
 
 passed=0
 failed=0
@@ -105,7 +106,8 @@ bead_json() { # <id> <description-file> [<comments-json>]
     '{id:$id,title:"chain fixture",issue_type:"task",status:"open",assignee:"",labels:["origin:ac-triage"],description:$d,comments:$comments}'
 }
 # Every origin now owes the fixpoint receipt (ac-m9y4.7) — a fixture meant to reach a real
-# STAMP carries one; bd-grep is refused earlier (nothing left to run) and needs none.
+# STAMP carries one, and so does bd-grep: the receipt gate runs before bead.py check, so a
+# receipt-less bead would be refused for the receipt and never reach the probe-presence rule.
 RECEIPT_JSON='[{"text":"POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh"}]'
 
 cat >"$WORK/d-grep.md" <<'EOF'
@@ -119,7 +121,7 @@ EOF
 cat >"$WORK/d-vitest.md" <<'EOF'
 ## Acceptance Criteria
 - The module is proven by a text match and a run.
-  Probe: `grep -q foo lib/x.ts && npx vitest run lib/x.test.ts` — tier: none
+  Probe: `grep -q foo lib/x.ts && VITEST_AFFECTED_DISABLED=1 npx vitest run lib/x.test.ts` — tier: none
 
 ## Delivers
 - module: lib/x.ts
@@ -139,7 +141,7 @@ cat >"$WORK/d-bash.md" <<'EOF'
 - scripts/x.sh · new — no touchers
 EOF
 jq -s '.' \
-  <(bead_json bd-grep "$WORK/d-grep.md") \
+  <(bead_json bd-grep "$WORK/d-grep.md" "$RECEIPT_JSON") \
   <(bead_json bd-vitest "$WORK/d-vitest.md" "$RECEIPT_JSON") \
   <(bead_json bd-bash "$WORK/d-bash.md" "$RECEIPT_JSON") >"$FIXTURE"
 
@@ -180,6 +182,7 @@ mkdir -p "$EPIC/skills/ac-pipeline/scripts" "$EPIC/skills/_tools" "$EPIC/.flight
 cp "$EVIDENCE" "$EPIC/skills/ac-pipeline/scripts/close-evidence-check.sh"
 cp "$BR_CALL" "$EPIC/skills/_tools/br-call.sh"
 cp "$BEAD_PY" "$EPIC/skills/_tools/bead.py"
+cp "$BEAD_LOAD" "$EPIC/skills/_tools/bead-load.sh"
 chmod +x "$EPIC/skills/ac-pipeline/scripts/close-evidence-check.sh"
 cat >"$EPIC/body.md" <<'EOF'
 ## Acceptance Criteria

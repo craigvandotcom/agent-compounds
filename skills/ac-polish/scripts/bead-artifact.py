@@ -46,8 +46,9 @@ Usage:
 
 `validate` is read-only (no board, no `br`): it splits the artifact with the same `parse()`
 writeback uses, reads each block's type and labels off its meta-header with
-`bead.parse_meta_header`, and runs `stamp-refined.sh --check` on each description with the
-caller's cwd. It prints one verdict per bead — OK, RED (a content leg refused) or CANNOT-CHECK
+`bead.parse_meta_header`, and runs `bead.py check` on the block's own meta-header line plus its
+description (a scratch file, so the check reads type and labels the way a real export carries
+them) with the caller's cwd. It prints one verdict per bead — OK, RED (a content leg refused) or CANNOT-CHECK
 (the check could not run, or the block has no readable meta-header) — and a CANNOT-CHECK is
 never a pass.
 
@@ -542,7 +543,7 @@ def cmd_writeback(args):
 
 
 def cmd_validate(args):
-    """Read-only per-bead VALIDATE: `stamp-refined.sh --check` on every block of the artifact.
+    """Read-only per-bead VALIDATE: `bead.py check` on every block of the artifact.
 
     Never touches the board — no `require_board()`, no `br`. Returns 0 (every bead OK), 1 (any
     RED) or 2 (a CANNOT-CHECK and no RED): a check that could not run is never read as a pass,
@@ -562,12 +563,12 @@ def cmd_validate(args):
         fd, path = tempfile.mkstemp(prefix="ac-bead-validate-", suffix=".md", text=True)
         try:
             with os.fdopen(fd, "w") as fh:
-                fh.write(desc)
-            # cwd is the CALLER's repo, as in restamp_sweep: STAMP_REFINED is a tool path.
-            r = subprocess.run(
-                ["bash", STAMP_REFINED, "--check", path, "--type", itype,
-                 "--labels", ",".join(labels) or "none"],
-                capture_output=True, text=True, cwd=os.getcwd())
+                # The block's own meta-header line, then the description: the file form
+                # `bead.py check` reads type and labels from (`parse_meta_header`).
+                fh.write(m.group(1) + "\n" + desc)
+            # cwd is the CALLER's repo, as in restamp_sweep: BEAD_PY is a tool path.
+            r = subprocess.run([sys.executable, BEAD_PY, "check", path],
+                               capture_output=True, text=True, cwd=os.getcwd())
         finally:
             os.unlink(path)
         out = ((r.stdout or "") + (r.stderr or "")).strip()
@@ -599,7 +600,7 @@ def main():
     w.add_argument("--artifact", required=True)
     w.add_argument("--apply", action="store_true", help="actually write (default: dry run)")
 
-    v = sub.add_parser("validate", help="read-only per-bead stamp-refined.sh --check of an artifact")
+    v = sub.add_parser("validate", help="read-only per-bead bead.py check of an artifact")
     v.add_argument("--artifact", required=True)
 
     args = ap.parse_args()

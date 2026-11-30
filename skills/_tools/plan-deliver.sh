@@ -66,32 +66,21 @@ command -v python3 >/dev/null 2>&1 \
 _TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 [ -f "$_TOOLS_DIR/bead.py" ] \
   || { echo "NOT-GATED: bead.py missing at $_TOOLS_DIR/bead.py — the parent-child edge cannot be resolved"; exit 2; }
+. "$_TOOLS_DIR/bead-load.sh" 2>/dev/null \
+  || { echo "NOT-GATED: bead-load.sh missing at $_TOOLS_DIR/bead-load.sh — the parent-child edge cannot be resolved"; exit 2; }
 
 # The program lives in its own file, never a heredoc attached to `python3 -`: a heredoc
 # IS the command's stdin, so a JSON payload piped in on the same command would starve
 # `sys.stdin.read()` of everything but EOF — the payload travels via a temp FILE argument
-# instead. `BEAD_MODULE_PATH` is the same test-only override bead-capture-guard.py's own
-# `_load_bead_module()` uses: a nonexistent path drives the crash-path fixture without
-# ever touching the real file in a shared checkout.
+# instead. The loader is bead-load.sh's `bead_python`.
 _IS_CHILD_PY="$(mktemp)"
 trap 'rm -f "$_IS_CHILD_PY"' EXIT
-cat > "$_IS_CHILD_PY" <<'PY'
-import importlib.util, json, os, sys
-
-
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.environ["BEAD_PY_PATH"]
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+{ bead_python; cat <<'PY'
+import json, os, sys
 
 
 def main():
-    bead = _load_bead()
+    bead = load_bead()
     with open(sys.argv[1], "r") as f:
         data = json.load(f)
     is_child, err = bead.is_child_of(data, os.environ["EPIC_ID"])
@@ -109,6 +98,7 @@ if __name__ == "__main__":
         print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
         sys.exit(2)
 PY
+} > "$_IS_CHILD_PY"
 
 # <show-json-text> -> "yes"/"no" on stdout; exit 2 NOT-GATED on a missing/crashing bead.py
 # or an unreadable payload.

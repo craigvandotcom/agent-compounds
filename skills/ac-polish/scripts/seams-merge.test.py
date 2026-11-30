@@ -14,8 +14,10 @@ and count readers · --validate drops an edge no command reproduces · the front
 an object row whose file names no term (a same-named column on another table), a flow or
 boundary row sharing no word with a declared name, is fenced with the reason and never a new
 edge; the far side of a boundary is never fenced; widening the frontmatter re-admits a row;
-a placeholder fence -> NOT-GATED; no fence keys -> fence=none · LENS
-missing / unknown stage / wrong shape / no marker -> NOT-GATED, nothing written · rounds
+a placeholder fence -> NOT-GATED; no fence keys -> fence=none · a row-level fault (cell
+count, pathless row, unknown stage) drops the row and counts it as `malformed=`, never aborts
+the round; a lens does not freeze on a round with malformed rows; a report with no surviving
+row -> NOT-GATED · LENS missing / every row malformed / no marker -> NOT-GATED, nothing written · rounds
 consecutive · no spawn, assurance block present. Exit 0 = all pass.
 """
 import hashlib
@@ -496,6 +498,46 @@ if rc == 2 and "expected 7" in out:
     ok("wrong cell count for the lens -> NOT-GATED with the count")
 else:
     fail("cells", out)
+# --- 6b. a row-level fault drops the row and is counted, never aborts the round -----------------
+S12, ART12 = f"{W}/s12", f"{W}/plan12.md"; write(ART12, f"---\nstatus: findings\n{FENCE11}---\n\n{MARKER}\n")
+GOOD_O = "| read | `lib/foods.ts:1` | reads it | — | — | none | `true` |\n"
+BAD_ROWS = ("| read | `lib/foods.ts:2` | only five | — | — |\n"                                   # cell count
+            "| read | no path here | role | — | — | none | `true` |\n"                      # pathless
+            "| upload | `lib/foods.ts:3` | role | — | — | none | `true` |\n")              # unknown stage
+write(f"{W}/m1/o.md", rep("object", OH, GOOD_O + BAD_ROWS))
+rc, out = run("round", "--state", S12, "--artifact", ART12, "--round", "1", "--repo", REPO, f"{W}/m1/o.md")
+if rc == 0 and "malformed=3" in out and "new_edges=1" in out and out.count("! malformed:") == 3 \
+   and len(json.load(open(f"{S12}/ledger.json"))["edges"]["object"]) == 1:
+    ok("three bad rows beside one good row: the good row merges, malformed=3 on the round line, each bad row named")
+else:
+    fail("malformed rows", out)
+write(f"{W}/m1/h.md", f"LENS: object\nTARGET RESOLVED TO: x\n\nMAP:\n| stage | path |\n|---|---|\n{GOOD_O}\nDIAGNOSIS:\n{DH}\n")
+S12b = f"{W}/s12b"
+rc, out = run("round", "--state", S12b, "--artifact", ART12, "--round", "1", "--repo", REPO, f"{W}/m1/h.md")
+if rc == 0 and "malformed=1" in out and "new_edges=1" in out:
+    ok("a header with the wrong column count is counted, and the rows under it still merge")
+else:
+    fail("malformed header", out)
+write(f"{W}/m1/all.md", rep("object", OH, BAD_ROWS))
+rc, out = run("round", "--state", f"{W}/s12c", "--artifact", ART12, "--round", "1", f"{W}/m1/all.md")
+if rc == 2 and "none survived" in out and not os.path.exists(f"{W}/s12c/ledger.json"):
+    ok("every row malformed and none survived -> NOT-GATED, nothing written")
+else:
+    fail("all malformed", out)
+# a lens never freezes on a round that lost rows: coverage unchanged, but malformed>0 is not clean
+S13, ART13 = f"{W}/s13", f"{W}/plan13.md"; write(ART13, f"---\nstatus: findings\n{FENCE11}---\n\n{MARKER}\n")
+write(f"{W}/m2/o.md", rep("object", OH, O11)); write(f"{W}/m2/f.md", rep("flow", FH, F11)); write(f"{W}/m2/b.md", rep("boundary", BH, B11))
+write(f"{W}/m2/ox.md", rep("object", OH, O11 + BAD_ROWS))
+reps_clean, reps_lossy = (f"{W}/m2/o.md", f"{W}/m2/f.md", f"{W}/m2/b.md"), (f"{W}/m2/ox.md", f"{W}/m2/f.md", f"{W}/m2/b.md")
+seq = [(1, reps_clean), (2, reps_clean), (3, reps_lossy), (4, reps_clean), (5, reps_clean)]
+res = {}
+for rnd, files in seq:
+    res[rnd] = run("round", "--state", S13, "--artifact", ART13, "--round", str(rnd), "--repo", REPO, *files)[1]
+if "frozen=none" in res[2] and "malformed=3" in res[3] and "frozen=flow,boundary" in res[3] \
+   and "frozen=flow,boundary" in res[4] and "frozen=object,flow,boundary" in res[5]:
+    ok("a round with malformed rows never freezes that lens; it freezes again after two clean rounds")
+else:
+    fail("malformed blocks freeze", "\n".join(f"r{k}: {v.splitlines()[0]}" for k, v in res.items()))
 write(f"{W}/plan4.md", "no marker\n")
 rc, out = run("round", "--state", S3, "--artifact", f"{W}/plan4.md", "--round", "1", f"{W}/r1/o.md")
 if rc == 2 and "marker" in out:

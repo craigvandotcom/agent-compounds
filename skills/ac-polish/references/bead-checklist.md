@@ -27,14 +27,14 @@ is the reader doing its job; reaching for a finding to justify the round is not.
 
 ## 2. probe-presence
 
-- Settle WHICH SHAPE APPLIES before grading a single AC. `skills/_tools/element4-check.sh`
+- Settle WHICH SHAPE APPLIES before grading a single AC. `bead.py check`
   decides it: `## Declared RED` present -> the legacy Declared-RED shape decides ALONE and
   per-AC probes are not required; absent -> the ac2 schema applies.
 - Under the ac2 shape: does EVERY AC name an executable probe in the schema's form, with a tier?
 - Under the ac-* shape: does every AC name an observable of ANY kind — a command, an exit, a
   named assertion? An AC with no observable at all is a finding; an informally worded one is not.
 - Grading a bead against the other shape's rule manufactures findings it cannot act on. A
-  finding against a bead `element4-check.sh` PASSes is a finding against this file.
+  finding against a bead `bead.py check` passes is a finding against this file.
 - Runs, RED-at-HEAD and banned-shape are now MECHANICAL — `bead.py check` extracts every
   probe and runs it; the reader's job is judgment (does the probe actually test what the AC
   claims?), not re-executing what the gate already measures.

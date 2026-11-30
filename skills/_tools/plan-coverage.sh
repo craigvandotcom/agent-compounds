@@ -35,33 +35,23 @@ PLAN="${1:-}"; EPIC="${2:-}"
 _TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 [ -f "$_TOOLS_DIR/bead.py" ] \
   || { echo "NOT-GATED: bead.py missing at $_TOOLS_DIR/bead.py — the epic's children cannot be resolved"; exit 2; }
+. "$_TOOLS_DIR/bead-load.sh" 2>/dev/null \
+  || { echo "NOT-GATED: bead-load.sh missing at $_TOOLS_DIR/bead-load.sh — the epic's children cannot be resolved"; exit 2; }
 
 SHOW=$(br_call show "$EPIC" --json) || { echo "NOT-GATED: br show refused for $EPIC"; exit 2; }
 LIST=$(br_call list --all --limit 0 --json) || { echo "NOT-GATED: br list refused"; exit 2; }
 
 # bead.py is the one bead reader (ac-m9y4.1): the epic's own parent-child children are
 # read through its `parent_child_children` (ac-m9y4.9), never a second inline edge select.
-# `BEAD_MODULE_PATH` is the same test-only override bead-capture-guard.py's own
-# `_load_bead_module()` uses: a nonexistent path drives the crash-path fixture without
-# ever touching the real file in a shared checkout.
-printf '%s' "$LIST" | PLAN="$PLAN" EPIC="$EPIC" SHOW="$SHOW" TOOLS_DIR="$_TOOLS_DIR" python3 -c '
-import importlib.util, json, os, re, sys
+# The loader is bead-load.sh's `bead_python`.
+printf '%s' "$LIST" | PLAN="$PLAN" EPIC="$EPIC" SHOW="$SHOW" BEAD_PY_PATH="$_TOOLS_DIR/bead.py" python3 -c "$(bead_python)"'
+import json, os, re, sys
 norm = lambda s: " ".join(s.split())
 rows = lambda v: v if isinstance(v, list) else v.get("issues", [])
 epic = os.environ["EPIC"]
 
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.path.join(os.environ["TOOLS_DIR"], "bead.py")
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
 try:
-    bead = _load_bead()
+    bead = load_bead()
     show = json.loads(os.environ["SHOW"])
     ids, err = bead.parent_child_children(show)
     if err:

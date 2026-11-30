@@ -62,6 +62,8 @@ TOOLS_DIR="$(cd "$HERE/../../_tools" 2>/dev/null && pwd)"
 _BEAD_PY_HOME="${TOOLS_DIR:+$TOOLS_DIR/bead.py}"
 [ -n "$TOOLS_DIR" ] && [ -f "$_BEAD_PY_HOME" ] \
   || { echo "NOT-GATED: bead.py missing at ${_BEAD_PY_HOME:-<unresolved _tools dir>} — Delivers paths cannot be read" >&2; exit 2; }
+. "$TOOLS_DIR/bead-load.sh" 2>/dev/null \
+  || { echo "NOT-GATED: bead-load.sh missing at $TOOLS_DIR/bead-load.sh — Delivers paths cannot be read" >&2; exit 2; }
 command -v br >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 \
   || { echo "NOT-GATED: br/jq/python3 are not on PATH — stamped beads cannot be re-checked" >&2; exit 2; }
 
@@ -75,27 +77,14 @@ command -v br >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && command -v pyt
 # The program lives in its own file, never a heredoc attached to `python3 -`: a heredoc IS
 # the command's stdin, so a text argument piped in on the same command would starve
 # `sys.stdin.read()` of everything but EOF (needs-device-gate.sh's own write_device_paths_py
-# already paid for this lesson). `BEAD_MODULE_PATH` is the same test-only override
-# bead-capture-guard.py's own `_load_bead_module()` uses: a nonexistent path drives the
-# broken-reader fixture without ever touching the real bead.py in a shared checkout.
+# already paid for this lesson). The loader is bead-load.sh's `bead_python`.
 _write_delivers_py() {
-  cat > "$1" <<'PY'
-import importlib.util, os, sys
-
-
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.environ["BEAD_PY_PATH"]
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+  { bead_python; cat <<'PY'
+import os, sys
 
 
 def main():
-    bead = _load_bead()
+    bead = load_bead()
     with open(sys.argv[1], "r") as f:
         desc = f.read()
     paths = []
@@ -112,6 +101,7 @@ if __name__ == "__main__":
         print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
         sys.exit(2)
 PY
+  } > "$1"
 }
 
 # <body-file> -> the first 3 ## Delivers paths, space-joined, via bead.py's own extractor —

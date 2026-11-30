@@ -714,6 +714,37 @@ expect_seen=$(printf '%s' "$OUT" | grep -c 'NOT-GATED')
 CASES=$((CASES + 1))
 expect "$(grep -c '^status: draft$' "$W/badbead.md")" 1 "crashing bead.py leaves the plan unstamped"
 
+# --- approve collects every independent refusal and prints them together -----------------
+
+# 42 — two independent refusals (an open Decision card AND a Deliverables path with no Seams
+# row) are both printed in one run, exit 1, and nothing is stamped.
+mk_plan "$W/multi.md" "- **D1 \`$REAL_PATH\`** — a thing." "$OPEN_CARD" "| object | finding | disposition |
+| --- | --- | --- |
+| \`unrelated-name\` | x | -> D1 |"
+cap "$SCRIPT" approve "$W/multi.md" "Alex"
+expect "$RC" 1 "two independent refusals -> exit 1"
+expect "$(grep -c 'REFUSED needs-human' <<<"$OUT")" 1 "two independent refusals -> needs-human printed"
+expect "$(grep -c 'REFUSED seams-incomplete' <<<"$OUT")" 1 "two independent refusals -> seams-incomplete printed in the same run"
+expect "$(grep -c '^status: draft$' "$W/multi.md")" 1 "two independent refusals -> plan left unstamped"
+
+# 43 — a plan with no ## Seams prints ONE no-seams line and none of the seams-incomplete
+# lines it implies (every Deliverables path would otherwise be listed as lacking a row).
+{
+  printf -- '---\nstatus: draft\n---\n# Plan\n\n## Vision\n\nv\n\n## Deliverables\n\n- **D1 `%s`** — a thing.\n  Done when: it exists.\n\n## Decisions\n\n%s\n\n## Out of scope\n\nn\n\n## Success criterion\n\ns\n' "$REAL_PATH" "$SETTLED_CARD"
+} > "$W/noseams-path.md"
+cap "$SCRIPT" approve "$W/noseams-path.md" "Alex"
+expect "$RC" 1 "no ## Seams beside a Deliverables path -> exit 1"
+expect "$(grep -c 'REFUSED no-seams' <<<"$OUT")" 1 "no ## Seams beside a Deliverables path -> one no-seams line"
+expect "$(grep -c 'REFUSED seams-incomplete' <<<"$OUT")" 0 "no ## Seams beside a Deliverables path -> no seams-incomplete lines"
+
+# 44 — a cannot-check (bead.py crash) after a refusal was collected prints that refusal,
+# then NOT-GATED, and still exits 2.
+mk_plan "$W/multi-ng.md" "- D1 x" "$OPEN_CARD" "a"
+OUT=$(BEAD_MODULE_PATH="$W/no-such-bead.py" "$SCRIPT" approve "$W/multi-ng.md" "Alex" 2>&1); RC=$?
+expect "$RC" 2 "cannot-check after a collected refusal -> exit 2"
+expect "$(grep -c 'REFUSED needs-human' <<<"$OUT")" 1 "cannot-check after a collected refusal -> the refusal so far is printed"
+expect "$(grep -q 'NOT-GATED' <<<"$OUT" && echo seen)" seen "cannot-check after a collected refusal -> NOT-GATED printed"
+
 rm -rf "$W"
 printf 'plan-approve.test: %s cases, %s failures\n' "$CASES" "$FAILURES"
 [ "$FAILURES" -eq 0 ]

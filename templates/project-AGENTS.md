@@ -5,6 +5,8 @@
 #
 # Usage: cp templates/project-AGENTS.md ../my-project/AGENTS.md
 
+Agent Mail project key: `<repo-name>`
+
 ## Project Overview
 
 | Field | Value |

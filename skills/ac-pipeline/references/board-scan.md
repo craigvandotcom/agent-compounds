@@ -49,13 +49,6 @@ Both pipe through the row-shape idiom fenced below — never read either one's r
 failure envelopes (a non-zero exit and a zero-exit `.error` payload) so a dead read never
 reads as empty data.
 
-> **`br` JSON shape differs by subcommand — don't conflate them:**
-> - `br list --json` returns a **paginated object** (no default limit — `limit: 0` on
->   `br` 0.5.12, truncation disclosed via `has_more`). Iterate **`.issues[]`**, not `.[]`.
-> - `br ready --json` returns a **bare array** — iterate **`.[]`**.
-> Getting this wrong fails silently-ish (`jq: Cannot index array with string …`, or
-> a truncated list you never noticed).
-
 **The one row-shape idiom, fenced HERE — every Scan A read pipes through it, never a second
 copy:**
 

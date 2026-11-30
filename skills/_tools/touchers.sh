@@ -63,6 +63,7 @@ fi
 _TOUCHERS_TOOLS_DIR="$(cd "$(dirname "$_TOUCHERS_SELF")" && pwd)"
 _BEAD_PY_HOME="$_TOUCHERS_TOOLS_DIR/bead.py"
 [ -f "$_BEAD_PY_HOME" ] || { printf 'touchers: NOT-GATED — bead.py missing at %s — the Delivers-path extraction pattern cannot be resolved\n' "$_BEAD_PY_HOME" >&2; return 2 2>/dev/null || exit 2; }
+. "$_TOUCHERS_TOOLS_DIR/bead-load.sh" 2>/dev/null || { printf 'touchers: NOT-GATED — bead-load.sh missing at %s — the Delivers-path extraction pattern cannot be resolved\n' "$_TOUCHERS_TOOLS_DIR/bead-load.sh" >&2; return 2 2>/dev/null || exit 2; }
 command -v python3 >/dev/null 2>&1 || { printf 'touchers: NOT-GATED — python3 not on PATH — bead.py cannot be run\n' >&2; return 2 2>/dev/null || exit 2; }
 # The one br read shape. Sourced, so it sets no shell option (br-call.sh's own contract).
 [ -f "$_TOUCHERS_TOOLS_DIR/br-call.sh" ] || { printf 'touchers: NOT-GATED — br-call.sh missing at %s — an owner id cannot be resolved\n' "$_TOUCHERS_TOOLS_DIR/br-call.sh" >&2; return 2 2>/dev/null || exit 2; }
@@ -76,27 +77,14 @@ command -v python3 >/dev/null 2>&1 || { printf 'touchers: NOT-GATED — python3 
 # into other scripts (stamp-refined.sh), so a trap set here would stomp — or be stomped
 # by — the caller's own (same reasoning plan-approve.sh's `_write_bead_extract_py` /
 # `_extract_paths_via_bead` pair already carries; this is that shape, scoped to touchers.sh).
-# `BEAD_MODULE_PATH` is the same test-only override bead-capture-guard.py's own
-# `_load_bead_module()` uses: a nonexistent path drives the crash-path fixture without
-# ever touching the real file in a shared checkout.
+# The loader is bead-load.sh's `bead_python`.
 _touchers_write_extract_py() {
-  cat > "$1" <<'PY'
-import importlib.util, os, sys
-
-
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.environ["BEAD_PY_PATH"]
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+  { bead_python; cat <<'PY'
+import os, sys
 
 
 def main():
-    bead = _load_bead()
+    bead = load_bead()
     with open(sys.argv[1], "r") as f:
         text = f.read()
     for p in bead.extract_paths(text):
@@ -111,6 +99,7 @@ if __name__ == "__main__":
         print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
         sys.exit(2)
 PY
+  } > "$1"
 }
 
 # _touchers_extract_paths [body] (else stdin) -> sorted unique path tokens, via bead.py's

@@ -22,6 +22,7 @@ AC_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 EVIDENCE_SRC="$AC_ROOT/skills/ac-pipeline/scripts/close-evidence-check.sh"
 BR_CALL_SRC="$AC_ROOT/skills/_tools/br-call.sh"
 BEAD_PY_SRC="$AC_ROOT/skills/_tools/bead.py"
+BEAD_LOAD_SRC="$AC_ROOT/skills/_tools/bead-load.sh"
 CASES=0
 FAILURES=0
 
@@ -161,6 +162,7 @@ mkcase() {
   cp "$EVIDENCE_SRC" "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
+  cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
   chmod +x "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   printf 'subject v1\n' >"$root/subject.txt"
   cat >"$root/body.md" <<'BODY'
@@ -207,6 +209,7 @@ mkcase_prose() {
   cp "$EVIDENCE_SRC" "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
+  cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
   chmod +x "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   printf 'a doc with no token yet\n' >"$root/doc.md"
   cat >"$root/body.md" <<'BODY'
@@ -239,6 +242,7 @@ mkcase_decision() {
   cp "$EVIDENCE_SRC" "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
+  cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
   chmod +x "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   printf 'humans: Alice, Alice Smith\n' >"$root/.beads/config.yaml"
   printf 'Pick between option A and option B.\n' >"$root/body.md"
@@ -310,6 +314,7 @@ mk_gate_copy() { # <name> -> prints the copied close-gate.sh's path
   chmod +x "$root/skills/ac-implement/scripts/close-gate.sh"
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
+  cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
   echo "$root/skills/ac-implement/scripts/close-gate.sh"
 }
 
@@ -1037,6 +1042,7 @@ mk_gitcase() {
   cp "$EVIDENCE_SRC" "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
+  cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
   chmod +x "$root/skills/ac-pipeline/scripts/close-evidence-check.sh"
   printf 'subject v1\n' >"$root/subject.txt"
   cat >"$root/body.md" <<BODY

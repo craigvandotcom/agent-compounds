@@ -11,9 +11,8 @@ Enforced here:
   - a `Probe:` line on every IMPLEMENTABLE bead (`bug` / `task` / `feature`) — born
     probe-bearing; `epic` / `decision` / `investigation` are exempt, and so is any
     `human-gate` card (an `ACTION:` card is a `task`). The probe itself
-    must MEASURE: `probe_shape_violation` refuses three shapes that pass `no probe, no
-    bead` while proving nothing (`pnpm <script> -- <file>`, a bare `vitest run <file>`,
-    `grep -c` as pass/fail).
+    must MEASURE: every `Probe:` line goes through bead.py's `probe_shape_violation` (the
+    one list of banned shapes) and ALL violations are reported in one refusal.
   - exactly one `origin:<skill>` label — two is corrupt data, not two provenances.
   - a subagent files NOTHING — every `br create` is refused and returned to the
     coordinator as a PROPOSED-BEAD block; a human-gate fork is a proposal too, never a
@@ -134,45 +133,17 @@ REFINED_LABEL = "refined"
 # name one routes by KIND (PROBE_MESSAGE) — `investigation` admits only an open question.
 IMPLEMENTABLE_TYPES = {"bug", "task", "feature"}
 PROBE_EXEMPT_TYPES = {"epic", "decision", "investigation"}
-PROBE = re.compile(r"Probe:\s*`([^`]+)`[^\n]*\btier:")
+# The tier: must belong to THIS Probe: line — never reached across a following one, or a body
+# whose newlines arrive as a literal backslash-n would swallow its second probe unseen.
+PROBE = re.compile(r"Probe:\s*`([^`]+)`(?:(?!Probe:)[^\n])*?\btier:")
 
-# Probe-shape predicates (moved here from lint/checks/19-bead-template-conformance.py,
-# ac-review ruling 5, 2026-09-24: the population that actually bit — six app-repo beads
-# carrying these shapes — was bead bodies at CREATE time, not skill docs, so the
-# predicate lives where the shapes are born. 19 imports it, so the two enforcers cannot
-# drift.
-VITEST_RUN = re.compile(r"\b(pnpm|npx)\s+vitest\s+run\b")
-GREP_C = re.compile(r"\bgrep\b(?:\s+-[A-Za-z]+\b)*\s+(-[A-Za-z]*c[A-Za-z]*\b|--count\b)")
-
-
+# Probe-shape rules live in ONE place: skills/_tools/bead.py `probe_shape_violation`, the
+# union of the shapes this guard and bead.py once each banned on its own. This is a thin
+# alias — lint checks 19 and 35 import the name from here. `bead` is resolved at call
+# time, so a failed bead.py load still fails CLOSED in main().
 def probe_shape_violation(cmd):
-    """Reason string when `cmd` — a `Probe:` line's captured command text — is one of
-    three shapes that pass `no probe, no bead` (a runnable command with no syntax error)
-    while measuring nothing, else None:
-      1. `pnpm <script> -- <file>` — pnpm forwards the literal `--` to the script, so a
-         bare test-runner script sees `-- <file>` as its OWN args and runs its default
-         (whole-suite) target instead of the named file.
-      2. a bare `pnpm|npx vitest run <file>` — the vitest-affected plugin can silently
-         drop the named file on a busy trunk; VITEST_AFFECTED_DISABLED=1 or an explicit
-         --config (the integration lane) makes the run reliable.
-      3. `grep -c` read as pass/fail — it exits 1 when the count is 0, so a probe built
-         on "returns 0" reads green in the unfixed state; `grep -q` / `! grep -q` do not
-         have this failure mode.
-    """
-    seen_pnpm = False
-    for tok in cmd.split():
-        if tok.rsplit("/", 1)[-1] == "pnpm":
-            seen_pnpm = True
-        elif seen_pnpm and tok == "--":
-            return ("uses `pnpm <script> -- <file>` — pnpm forwards the literal `--`, so "
-                    "this does not scope to <file>; use `pnpm test:one <file>`")
-    if VITEST_RUN.search(cmd) and "VITEST_AFFECTED_DISABLED=1" not in cmd and "--config" not in cmd:
-        return ("uses a bare vitest run that vitest-affected can silently drop — set "
-                "VITEST_AFFECTED_DISABLED=1, add --config <integration config>, or use "
-                "`pnpm test:one <file>`")
-    if GREP_C.search(cmd):
-        return "uses `grep -c` as a pass/fail check — exits 1 on a zero count; use `grep -q` / `! grep -q`"
-    return None
+    return bead.probe_shape_violation(cmd)
+
 
 REFINED_MESSAGE = """\
 BLOCKED: `br {sub}` carries the `refined` label at creation.
@@ -232,8 +203,9 @@ Criteria` carries at least one bullet of the shape
 
 so pickup has something runnable to verify against — and the probe itself must
 MEASURE: `pnpm <script> -- <file>` (pnpm forwards the literal `--`), a bare
-`pnpm|npx vitest run <file>` (vitest-affected can silently drop it), and `grep -c`
-read as pass/fail all pass `no probe, no bead` while proving nothing. `epic`,
+`pnpm|npx vitest run <file>` (vitest-affected can silently drop it), `grep -c` read as
+pass/fail, a whole-suite run and the other shapes the reason names all pass `no probe,
+no bead` while proving nothing. `epic`,
 `decision`, `investigation` and any `human-gate` card are exempt.
 
 Cannot name a probe? Route by why — never a probe-less task:
@@ -510,6 +482,10 @@ _CAT_SUB = re.compile(r"^\$\(\s*cat\s+(?:--\s+)?(.+?)\s*\)$", re.DOTALL)
 _BODY_CAP = 1_048_576
 
 
+# Sentinel from `probe_body`: the body path is `$`-expanded, so the guard cannot read it.
+NONLITERAL = object()
+
+
 def _template_token(val):
     return val.startswith("<") or bool(_VAR.match(val) or _BRACE_VAR.match(val))
 
@@ -554,16 +530,20 @@ def probe_body(cmd):
 
     True  — unsubstituted template; skip, same doctrine as `bead_type`.
     str   — the body, whether it came from `-d` or from a file.
+    NONLITERAL — the body path is `$`-expanded (`--description-file $D/x.md`, `$(cat $F)`):
+            the guard reads the file before the command runs and cannot expand it.
     None  — no body, an unreadable file, stdin (`--description-file -`), or a `$...`
             value this guard cannot reduce to a file. All of those refuse.
     """
     file_flag = flag_value(cmd, {"--description-file"}, ("--description-file=",))
     if file_flag is not None:
-        if _template_token(file_flag):
+        if file_flag.startswith("<"):
             return True
-        # A command-substituted path, or `-` (stdin). The hook's stdin is the tool
-        # payload, not the description, so neither form can be verified.
-        if file_flag.startswith("$") or file_flag == "-":
+        # A `$`-expanded path cannot be read; `-` (stdin) cannot be verified — the hook's
+        # stdin is the tool payload, not the description.
+        if file_flag.startswith("$"):
+            return NONLITERAL
+        if file_flag == "-":
             return None
         return _read_body_file(file_flag)
 
@@ -583,7 +563,7 @@ def probe_body(cmd):
             return True
         path = _plain_path(cat.group(1))
         if path is None:
-            return None
+            return NONLITERAL
         return _read_body_file(path)
     if d.startswith("$"):
         return None
@@ -591,11 +571,10 @@ def probe_body(cmd):
 
 
 def probe_reason(cmd):
-    """None when the body carries at least one SOUND `Probe: `<command>`` ... tier: line,
-    else the reason it does not: no Probe: line at all, or every Probe: line present is
-    one of the three lying shapes `probe_shape_violation` catches. A body with several
-    Probe: lines where only some lie still passes — "at least one runnable acceptance
-    probe" is the bar, not "every line is perfect".
+    """None when the body carries a `Probe: `<command>`` ... tier: line and EVERY such line
+    is sound, else the reason it does not: no Probe: line at all, a `$`-expanded body path,
+    or the banned shape of each offending Probe: line (`bead.probe_shape_violation`), all
+    named together — one refusal, not one per retry.
 
     An absent description BLOCKS (a probe-less create is exactly what this axis exists
     to refuse). An unsubstituted template placeholder skips, the same doctrine as
@@ -611,6 +590,9 @@ def probe_reason(cmd):
     body = probe_body(cmd)
     if body is True:
         return None
+    if body is NONLITERAL:
+        return ("the body path must be literal — the guard reads the file before the command "
+                "runs and cannot expand `$`; write one literal path per `br create`")
     if not body:
         missing = _missing_body_file(cmd)
         if missing is not None:
@@ -620,9 +602,10 @@ def probe_reason(cmd):
     matches = list(PROBE.finditer(body))
     if not matches:
         return "no `Probe:` line in the body"
-    reasons = [probe_shape_violation(m.group(1)) for m in matches]
-    if all(reasons):
-        return "the `Probe:` line " + reasons[0]
+    bad = [(m.group(1), probe_shape_violation(m.group(1))) for m in matches]
+    bad = [(c, r) for c, r in bad if r]
+    if bad:
+        return "; ".join(f"banned probe `{c}`: {r}" for c, r in bad)
     return None
 
 

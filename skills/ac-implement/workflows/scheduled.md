@@ -27,13 +27,7 @@ ceiling, then a stall report), and only then run Phase 2 and § 4 onward.
 Run Phase 0 of `ac-implement/SKILL.md` (register with Agent Mail, roster and claim snapshot,
 agent-staleness check, `refly.sh`, `pick.sh --count`). Anything UNKNOWN or stale, or any gate
 reporting `NEXT: handback`, is not a prompt: send the line
-`slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 6) with `degraded` set, exit 0.
-
-Then turn every skipped protected bead into a gate card, never a silent skip:
-
-    bash <scripts>/pick.sh --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
-
-For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopilot-protected" --actor <conductor>`.
+`slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 5) with `degraded` set, exit 0.
 
 ## 2 — Polish
 
@@ -42,12 +36,19 @@ At most TWO epics that have unrefined open children, via `ac-polish/SKILL.md` wi
 is the ceiling. A bead that fails to converge twice in a row (`REFUSED` or `ENDED`
 twice) gets an `ACTION:` card with the reader's open findings; it stays unrefined.
 
+Then turn every skipped protected bead into a gate card, never a silent skip — after polish, so a
+bead whose files polish just corrected is not held on its old scope:
+
+    bash <scripts>/pick.sh --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
+
+For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopilot-protected" --actor <conductor>`.
+
 ## 3 — Implement
 
 Skipped while `autopilot.sh get implement` prints `false`. Otherwise run `ac-implement/SKILL.md`
 Phases 1 and 2 with `--width` and `--cap` from `autopilot.sh get width` / `get cap` (an absent key
 means the skill default). The swarm's own `push.sh` outcome is the push of record. A worker
-`autopilot-protected` refusal is a hold: `return-hold.sh` as above, then continue.
+`autopilot-protected` refusal is a hold: `return-hold.sh` as in § 2 (the protected sweep), then continue.
 
 ## 4 — Ledger and push
 
@@ -58,19 +59,7 @@ from origin loses an uncommitted ledger. Commit it through the coordinator's lan
 `[no-bead]`), then `bash <scripts>/../../ac-pipeline/scripts/push.sh`. A dirty tracked file never
 holds the push (push.sh checks a clean export of what it pushes). Exit 1 is a failure — report it.
 
-## 5 — Release card
-
-Exactly one open `release`-labelled P1 `ACTION:` card, template in the human-gate file above.
-Find the last tag with `git describe --tags --abbrev=0 --match 'v*'`, then list app code since it:
-
-    git log --format='%h %s' <tag>..HEAD -- . ':(exclude).beads' ':(exclude)_plans' ':(exclude)_docs' ':(exclude).claude'
-
-Commits listed and no open card: create it (`Gate-reason: authorization — a release is human-authorized`,
-the commits in its body, `best-done-when: at the Mac, via ac-publish`). Commits listed and a card
-open: update its body with the current list. No commits and a card open: close it. The run never
-publishes, versions or tags.
-
-## 6 — Report
+## 5 — Report
 
 Write `$AC2_AUTOPILOT_STATE/last-run.json` as ONE JSON object, even when degraded — the gate
 treats a missing file as a failed run:

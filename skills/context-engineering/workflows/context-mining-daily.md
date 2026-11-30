@@ -83,6 +83,8 @@ For genuinely new lessons:
 - Write the note into its live memory home and add its `MEMORY.md` index line in the same
   step: `global`/`personal` → the global home · `org` →
   the org home · `app-local` → the app's own memory home, committed inside that repo.
+- Commit each home's notes inside its own repo, pathspec-scoped, then `git push`: an unpushed
+  commit is invisible to the next job that reads origin, and a later pull can overwrite it.
 - Never write a lesson to `<your-deployment>/context-mining/daily/<YYYY-MM-DD>/`. Nothing reads
   it — retrieval queries the memory + wiki lobes, so a note left there never injects
   (memory `context-mining-staging-dir-is-write-only`). That dir holds `INDEX.md` only.

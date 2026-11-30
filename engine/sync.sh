@@ -728,7 +728,7 @@ $dr
 
 ## Memory digest (pointer index — refreshed daily by infra-sync)
 
-One line per high-value memory in the substrate. This is the FLOOR, not the
+One line per memory rule in the substrate. This is the FLOOR, not the
 substrate: pull full detail with the qmd MCP tools (or \`qmd search\`/\`qmd query\`)
 before acting on anything listed here.
 
@@ -1215,7 +1215,7 @@ $(floor_body)
 
 ## Memory digest (pointer index — refreshed daily by infra-sync)
 
-One line per high-value memory in the substrate. This is the FLOOR, not the
+One line per memory rule in the substrate. This is the FLOOR, not the
 substrate: pull full detail with the qmd MCP tools (or \`qmd search\`/\`qmd query\`)
 before acting on anything listed here.
 

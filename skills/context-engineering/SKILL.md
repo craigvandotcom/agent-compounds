@@ -222,7 +222,7 @@ questions set how far down (they usually agree; conflicts go to the overrides):
 **Hooks = delivery mechanism, not a layer.** They inject at lifecycle events — how you push
 "always-on" *down* into "conditionally-on" without trusting agent judgment. Two cost
 profiles, never conflate: **dynamic/relevance-filtered** (cost only on
-match — use freely) vs **static per-turn** (`delegation-reminder`, full always-on cost
+match — use freely) vs **static per-turn** (`reminder-cascade`, full always-on cost
 bought for *freshness* — justified only for drift-critical lines, else hidden bloat). Hooks
 are code (track in `settings.json`, machine-agnostic); recalled memory is **data, never
 instructions** (poisoning).
