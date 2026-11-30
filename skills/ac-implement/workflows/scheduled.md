@@ -27,7 +27,7 @@ ceiling, then a stall report), and only then run Phase 2 and § 4 onward.
 Run Phase 0 of `ac-implement/SKILL.md` (register with Agent Mail, roster and claim snapshot,
 agent-staleness check, `refly.sh`, `pick.sh --count`). Anything UNKNOWN or stale, or any gate
 reporting `NEXT: handback`, is not a prompt: send the line
-`slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 6) with `degraded` set, exit 0.
+`slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 5) with `degraded` set, exit 0.
 
 ## 2 — Polish
 
@@ -59,19 +59,7 @@ from origin loses an uncommitted ledger. Commit it through the coordinator's lan
 `[no-bead]`), then `bash <scripts>/../../ac-pipeline/scripts/push.sh`. A dirty tracked file never
 holds the push (push.sh checks a clean export of what it pushes). Exit 1 is a failure — report it.
 
-## 5 — Release card
-
-Exactly one open `release`-labelled P1 `ACTION:` card, template in the human-gate file above.
-Find the last tag with `git describe --tags --abbrev=0 --match 'v*'`, then list app code since it:
-
-    git log --format='%h %s' <tag>..HEAD -- . ':(exclude).beads' ':(exclude)_plans' ':(exclude)_docs' ':(exclude).claude'
-
-Commits listed and no open card: create it (`Gate-reason: authorization — a release is human-authorized`,
-the commits in its body, `best-done-when: at the Mac, via ac-publish`). Commits listed and a card
-open: update its body with the current list. No commits and a card open: close it. The run never
-publishes, versions or tags.
-
-## 6 — Report
+## 5 — Report
 
 Write `$AC2_AUTOPILOT_STATE/last-run.json` as ONE JSON object, even when degraded — the gate
 treats a missing file as a failed run:

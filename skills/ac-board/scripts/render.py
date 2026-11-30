@@ -177,6 +177,7 @@ if M["prs"] is None: flow += kv("PRs", "?")
 else:
     red = sum(1 for p in M["prs"] if p["ci"].startswith("CI ✗"))
     flow += kv("PRs", f"{len(M['prs'])} open" + (f" · {red} red" if red else ""))
+if M["commits_since"]: flow += kv("unreleased", f"{M['commits_since']['n']} commits since {M['commits_since']['tag']}")
 block("📈 FLOW", *flow)
 
 # MACHINE — who is running it and whether its probes are healthy

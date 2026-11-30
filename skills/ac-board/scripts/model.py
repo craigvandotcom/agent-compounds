@@ -286,6 +286,9 @@ def build(T, ROOT, COMPACT):
     tr, ok = lines_of("truth", "board-truth.sh")
     m = re.search(r"board-truth:\s*(\d+)", tr[0]) if ok and tr else None
     truth = int(m.group(1)) if m else None
+    cs = next((re.match(r"commits-since-tag:\s*(\d+)\s+(\S+)", l) for l in tr
+               if l.startswith("commits-since-tag:")), None) if ok else None
+    commits_since = {"n": int(cs.group(1)), "tag": cs.group(2)} if cs else None
 
     tg, tg_ok = lines_of("triage", "triage-gate.sh --status")  # empty = the repo declares no gate
     triage_value = tg[0].split(":", 1)[-1].strip() if tg else None
@@ -458,7 +461,7 @@ def build(T, ROOT, COMPACT):
         "telemetry": telemetry,
         "waves": waves,
         "prs": None if prs is None else [{"number": p.get("number"), "ci": pr_ci(p)} for p in prs],
-        "ci": ci_s, "truth": truth,
+        "ci": ci_s, "truth": truth, "commits_since": commits_since,
         "docket": {"reason_less": docket("reason-less"), "gate_incomplete": docket("gate-incomplete"),
                    "plan_gap": docket("plan-gap")},
         "triage": {"ok": tg_ok, "value": triage_value},
