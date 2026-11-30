@@ -49,15 +49,15 @@ has yet to create keeps the guarded form `test -x <path> && bash <path>`, honest
       settle appends a `needs-human` card to `## Decisions` per the one card grammar in `skills/ac-plan/references/decisions.md`, sets `status: refined`,
      prints `beadify-refusal: needs-human` on its own line and stops — a plan defect surfaced
      to the docket, never a bead, never a human gate.
-3. **Write each bead to the four-section schema, exactly.** `## Intent` · `## Acceptance
-   Criteria` · `## Delivers` · `## Consumes` — first header per type: `bug` → `## Steps to
+3. **Create the epic first, then write each bead to the schema, exactly.** The epic passes the refusal and step 6's Header fields before any child exists, so a child names its parent at once.
+   Render each child's four sections: `## Intent` · `## Acceptance Criteria` · `## Delivers` · `## Consumes` — first header per type: `bug` → `## Steps to
    Reproduce`, `epic` → `## Success Criteria` (`br lint` compiles those in). Nothing else.
    **Line numbers are banned in Intent.** The epic's AC is the plan's silver bullet verbatim,
    and `## Success Criteria` still opens with the plan's `## Vision` verbatim. Every child AC
    quotes its plan "Done when:" verbatim and adds only the probe; a split deliverable has each
    child quote the parent line and add its own slice's values. "a test named X passes" is not an AC.
-4. **Apply the refusal** (§ above) to every bead before any of them is created. Refuse the
-   bead, not the batch — but do not create a partial graph around a refused node.
+4. **Apply the refusal** (§ above) to the epic before step 3 creates it, and to every child before any child is created.
+   Refuse the bead, not the batch — but do not create a partial graph around a refused node.
 5. **Wire Delivers/Consumes as the graph.** `## Delivers` names artifacts; a dependent's
    `## Consumes` cites `<blocker-id> -> <artifact>` that the blocker's Delivers promises, or
    `none`; a `<…>` placeholder is REFUSED (it reads as a premise). Then create the edges and
@@ -72,7 +72,7 @@ has yet to create keeps the guarded form `test -x <path> && bash <path>`, honest
       bead>`` — else `out-of-scope: <why>`.
 5b. **Emit the closeout bead** — D3: every plan-derived epic gets one even with no one-shots
     (keyed off `beadified:` absent); emit the closeout bead per `beads-standards/reference/bead-schema.md` § Closeout (D8 shape, edges + readback, one-shot refusal D4, `Detect:` lift D7).
-6. **Create the beads** per the schema's Header fields (an epic off `<Name> — <what it implements>` is REFUSED) — bodies go `-d "$(cat <file>)"` (`br create` REJECTS `-f` with a title); bead text stays dcg-safe.
+6. **Create the children** (the epic exists) per the schema's Header fields (an epic off `<Name> — <what it implements>` is REFUSED) — bodies go `-d "$(cat <file>)"` (`br create` REJECTS `-f` with a title); bead text stays dcg-safe.
 7. **Retire the plan** (§ below) — only once `skills/_tools/plan-coverage.sh <plan> <epic>` prints `COVERED`; a `COVERAGE GAP` line is a dropped or reworded deliverable: bead it, then re-run.
 
 ## Plan retirement — the seams chain, and the one case that refuses it
