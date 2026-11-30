@@ -27,7 +27,7 @@ Read the board per `ac-pipeline/references/board-scan.md` (closed beads: Scan A'
 `br_call list --all --status closed --json`, never a raw `br list`). Print the docket-health line,
 then `post-merge-tail: <n>` — open beads still labelled `post-merge` (`beads-standards/reference/bead-conventions.md`
 § Claim semantics; a failed read is an error, never a `0`); reclaiming one is judgment: step 4.
-Then run `scripts/tidy-scan.sh` — read-only; its rows are the baseline for steps 3–4: decide each yourself, record skips and additions in step 5.
+Then run `$APP_ROOT/.claude/skills/ac-tidy/scripts/tidy-scan.sh` — read-only; its rows are the baseline for steps 3–4: decide each yourself, record skips and additions in step 5.
 
 ### 2b. Surviving-gate verify
 

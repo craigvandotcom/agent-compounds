@@ -197,10 +197,10 @@ Each generates 5 improvement ideas scored against design rubric.
 
 ```bash
 # Text-only (most reliable)
-openrouter --file prompt.txt --model google/gemini-3.1-pro-preview --raw -o /tmp/output.md
+openrouter --file prompt.txt --model google/gemini-3.1-pro-preview --raw > /tmp/output.md
 
 # With vision (if supported by model)
-openrouter --file prompt.txt --image screenshot.png --model google/gemini-3.1-pro-preview --raw -o /tmp/output.md
+openrouter --file prompt.txt --image screenshot.png --model google/gemini-3.1-pro-preview --raw > /tmp/output.md
 ```
 
 **Retired:** Kimi K2.5 (`moonshotai/kimi-k2.5`) was retired — it was unreliable and frequently returned empty responses.

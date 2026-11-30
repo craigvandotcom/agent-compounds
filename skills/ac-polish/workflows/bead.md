@@ -8,7 +8,7 @@ what bead mode binds, and it is a MANDATORY load for a bead run.
 | knob | bead mode |
 | --- | --- |
 | **TARGET** | the epic id |
-| **ARTIFACT** | the epic plus its OPEN children, exported to one file by `scripts/bead-artifact.py export --ids <epic>,<open children>` — export runs `bead.py check` on each id; a REFUSED verdict still exports and is printed to stderr (polish is the repair lane; VALIDATE gives the live verdict each round) — only NOT-GATED aborts. Never a closed bead: a closed description is the record of what shipped, and export REFUSES a closed id (see § Scope). Export ends with the seams sweep (§ Seams sweep at export) over every plan-less bead the `seams-missing` rule covers |
+| **ARTIFACT** | the epic plus its OPEN children, exported to one file by `scripts/bead-artifact.py export --ids <ids> --out <dir>` (`<ids>` = the epic plus its open children, comma-separated) — export runs `bead.py check` on each id; a REFUSED verdict still exports and is printed to stderr (polish is the repair lane; VALIDATE gives the live verdict each round) — only NOT-GATED aborts. Never a closed bead: a closed description is the record of what shipped, and export REFUSES a closed id (see § Scope). Export ends with the seams sweep (§ Seams sweep at export) over every plan-less bead the `seams-missing` rule covers |
 | **CHECKLIST** | `references/bead-checklist.md` |
 | **VALIDATE** | `python3 <scripts>/bead-artifact.py validate --artifact <artifact>` — one verdict per bead (exit 1 on any RED, 2 on any CANNOT-CHECK, never a pass), read-only. It runs `skills/_tools/bead.py check` on each block's own meta-header line plus its description (a scratch file, so type and labels come off that bead's own artifact-block header) — the same rules the restamp gate's final `bead.py check` runs, element 4 included, in one call; `bead.py check` names on one line whichever board-only leg it cannot run without a live id, never silent. Either RED blocks the round from recording. ONE entry point for both readers, so a bead VALIDATE passes never gets downgraded at restamp for a content reason `bead.py check` could have caught. A `seams-missing` RED (a round added a `## Delivers` path to a plan-less bead) is repaired in the same round by running the sweep's steps 1 to 3 on that bead, never by hand-writing `## Seams` |
 | **READERS** | ONE `coordinator` per round — it applies its own edits and must fix a VALIDATE RED itself, so it needs judgment tier AND the Edit tool; `references/reader-prompt.md` verbatim |
@@ -67,7 +67,7 @@ Export once, at the start. The loop edits the ARTIFACT; the board is not touched
 ends. A mid-run writeback changes what the next round's reader sees, and the round that follows
 measures churn instead of defects.
 
-Land it with `scripts/bead-artifact.py writeback --apply` AFTER the verdict, in one pass.
+Land it with `scripts/bead-artifact.py writeback --apply --artifact <file>` AFTER the verdict, in one pass.
 Every exported block carries `base:`, the digest of that bead's live title+body at export.
 Writeback checks it FIRST and REFUSES the whole set, writing nothing, if any bead moved or
 closed since — another session edited it. Re-export and re-run; never overwrite. (Measured
@@ -86,7 +86,7 @@ REFUSES any description carrying no executable `Probe:` line — a stamp that ce
 a gate can execute is a labeling defect — and requires a conforming fixpoint receipt at
 rounds >= 2 from EVERY origin, no family exemption.
 
-The restamp is a MECHANISM, not a remembering exercise: `bead-artifact.py writeback --apply`
+The restamp is a MECHANISM, not a remembering exercise: `bead-artifact.py writeback --apply --artifact <file>`
 ends with a RESTAMP SWEEP that re-gates every implementable bead in the artifact through
 `stamp-refined.sh`, SKIPPING a human-gate bead outright (it never carries `refined`). A
 conforming bead is restamped under the current contract; a stale one (a pre-floor stamp, a

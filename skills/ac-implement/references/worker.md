@@ -38,7 +38,7 @@ your own commit under a fallback. **If registration fails or returns no token, h
 not invent a fallback actor, do not claim. Write the receipt so the failure is a file, then go to §9:
 
     d="$(git rev-parse --git-common-dir)/ac-flight/"
-    mkdir -p "$d" && printf 'HAND-BACK: mint failed; claiming nothing\n' > "${d}hand-back"
+    mkdir -p "$d" && printf 'HAND-BACK: mint failed; claiming nothing\n' | tee "${d}hand-back" >/dev/null
 
 Missing Agent Mail tools is a mint failure, not a license to keep going. Read the epic and the
 constitution (`<scripts>/../../ac-pipeline/SKILL.md`) once — do not re-read them per bead.

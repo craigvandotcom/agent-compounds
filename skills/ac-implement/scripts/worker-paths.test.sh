@@ -88,6 +88,18 @@ grep -q '`agent-mail` skill' "$WORKER" && grep -q 'session-procedure.md' "$WORKE
   && ok "worker.md points at the agent-mail skill's session-procedure.md by name for the mint" \
   || bad "worker.md does not point at the agent-mail skill's session-procedure.md (registration_token)"
 
+# --- worker.md: the hand-back receipt runs verbatim (dcg refuses a redirect to a variable path) ---
+
+grep -qF 'tee "${d}hand-back"' "$WORKER" && ! grep -qF '> "${d}hand-back"' "$WORKER" \
+  && ok "worker.md writes the hand-back receipt through tee, not a bare dynamic redirect" \
+  || bad "worker.md's hand-back receipt is not a tee write (dcg refuses the bare redirect)"
+
+if command -v dcg >/dev/null 2>&1; then
+  dcg test "$(grep -m1 'tee .*hand-back' "$WORKER")" >/dev/null 2>&1 \
+    && ok "dcg allows worker.md's hand-back receipt command as written" \
+    || bad "dcg refuses worker.md's hand-back receipt command as written"
+fi
+
 # --- SKILL.md: <scripts> is defined, and the appended SCRIPTS= line is named --------------
 
 grep -qE '`<scripts>`.*=|`<scripts>` is its' "$SKILL" \

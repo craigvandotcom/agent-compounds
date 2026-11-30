@@ -61,8 +61,12 @@ holds the push (push.sh checks a clean export of what it pushes). Exit 1 is a fa
 
 ## 5 — Report
 
-Write `$AC2_AUTOPILOT_STATE/last-run.json` as ONE JSON object, even when degraded — the gate
-treats a missing file as a failed run:
+Write the report as ONE JSON object, even when degraded — the gate treats a missing file as a
+failed run. Write it through `tee`, since dcg refuses a redirect to a variable path:
+
+    printf '%s\n' '<the object below, on one line>' | tee "$AC2_AUTOPILOT_STATE/last-run.json" >/dev/null
+
+The object:
 
     {"polished": N, "closed": N, "protected": N, "pushed": ["<head sha>"], "push_pending": "<file>"|null,
      "gates": N, "outside": ["<repo>@<sha>"], "degraded": "<reason>"|null}

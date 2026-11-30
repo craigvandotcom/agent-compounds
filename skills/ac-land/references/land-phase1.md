@@ -65,7 +65,7 @@ If any fail:
 **Repo-wide format sweep (separate commit).** Run it here:
 
 ```bash
-{ git diff --name-only; git diff --cached --name-only; } | sort -u > /tmp/pre-sweep-dirty-${RUN_ID}.txt   # foreign WIP inventory (one path per line — no porcelain column-parsing: renames list their NEW path, spaces survive) — NEVER commit these
+{ git diff --name-only; git diff --cached --name-only; } | sort -u | tee /tmp/pre-sweep-dirty-${RUN_ID}.txt >/dev/null   # foreign WIP inventory (one path per line — no porcelain column-parsing: renames list their NEW path, spaces survive) — NEVER commit these
 pnpm format   # or equivalent repo-wide prettier --write .
 git diff --stat
 ```
@@ -77,7 +77,7 @@ Files that were already dirty before the sweep belong to other sessions — the 
 reformatted them, but they are theirs to commit:
 
 ```bash
-git diff --name-only | sort | comm -23 - /tmp/pre-sweep-dirty-${RUN_ID}.txt > /tmp/fmt-pathspec-${RUN_ID}.txt
+git diff --name-only | sort | comm -23 - /tmp/pre-sweep-dirty-${RUN_ID}.txt | tee /tmp/fmt-pathspec-${RUN_ID}.txt >/dev/null
 [ -s /tmp/fmt-pathspec-${RUN_ID}.txt ] && git commit --pathspec-from-file=/tmp/fmt-pathspec-${RUN_ID}.txt -m "chore: format sweep (prettier)
 
 Co-Authored-By: Claude <noreply@anthropic.com>"
