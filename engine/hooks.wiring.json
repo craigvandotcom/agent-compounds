@@ -4,13 +4,13 @@
     {
       "id": "pre-prompt-reminder",
       "assurance": {
-        "PROBE": "test -s hooks/delegation-reminder.md (the payload the cat emits)",
+        "PROBE": "bash hooks/reminder-cascade.test.sh (layer order, labels, dedupe, symlinks, empty-when-none, exit 0 always); live: run hooks/reminder-cascade.sh from a session folder and see each .agents/reminder.md on the path from $HOME",
         "SCHEDULE": "UserPromptSubmit - every prompt",
         "MODE": "advisory",
         "ON-FAILURE": "open"
       },
       "event": "UserPromptSubmit",
-      "command": "{HOOKS}/defer-to-project.sh delegation-reminder.md",
+      "command": "{HOOKS}/defer-to-project.sh reminder-cascade.sh",
       "harnesses": [
         "claude",
         "codex",
@@ -22,7 +22,7 @@
         "app",
         "machine"
       ],
-      "_doc": "Full push variant everywhere since codex/droid gained stdout injection (2026-07-12; previously delegation-reminder.manual-recall.md — that payload now sources the Grok rules projection). App scope added 2026-07-30 (Claude-only there — no other harness has functioning app-scope hooks): app sessions previously got NO reminder, so the ASD-STE100 operator-voice rule and the cross-repo git-boundary guard never reached them. This replaced the outbound-comms skill, which was retired the same day as never-invoked (0 loads in 17 days) — the hook is the reliable channel because voice has no trigger an agent can detect."
+      "_doc": "The per-prompt reminder is a CASCADE of layer files, not a payload this registry ships. hooks/reminder-cascade.sh walks from $HOME down to the session folder (CLAUDE_PROJECT_DIR, else $PWD), reads <dir>/.agents/reminder.md at every level, and emits each file found, outermost first, in one <reminder> block, each layer headed by `# <label>` (`machine` for $HOME, the directory name otherwise). Missing or empty layers are skipped, a file reached twice is emitted once, nothing found prints nothing, a session outside $HOME gets only the $HOME layer; always exit 0 (advisory, fail-open). The registry inserts no text of its own: an instance owns its layers (format: hooks/reminder.example.md). This replaced the single registry-shipped payload file and the `app-local-reminders` entry (an app's own overlay is now just its own layer, .agents/reminder.md). Full push variant everywhere since codex/droid gained stdout injection (2026-07-12; hooks/delegation-reminder.manual-recall.md still sources the Grok rules projection). App scope added 2026-07-30 (Claude-only there — no other harness has functioning app-scope hooks): app sessions previously got NO reminder. Voice has no trigger an agent can detect, so the hook is the reliable channel."
     },
     {
       "id": "skill-edit-guard",
@@ -212,24 +212,6 @@
         "app"
       ],
       "_doc": "App-scope companion to `activity-logger`, added 2026-07-30 (bd-klyfr). A SEPARATE entry, not an `app` added to that one, because `matcher` is a per-ENTRY field: putting a matcher on activity-logger would also narrow the org render and lose its full tool_calls coverage, which `activity-report` consumes. Why app coverage is needed: the `memory_reads` table is the ONLY table with automated consumers — telemetry.py View 3b and, critically, memory-lint.py Check F (the decay sensor that proposes which memory facts are dead; decay_lint.py was retired into it 2026-09-09). org scope reaches only <repos>-rooted sessions and machine only Grok, so every read done in an APP session was invisible to memory decay — measured 72 rows over 34 paths against 458 fleet-wide memory files. Why the matcher: activity-logger is matcher-less, so app-scoping it as-is would spawn python3 on EVERY tool call in every app session (plan 2026-07-12 decision 2 rejected exactly that latency). Rows are only ever written for mcp__qmd__get / mcp__qmd__multi_get / a Bash command containing `qmd get|multi_get`, so this matcher is the complete set of signal-producing tools. Deliberately does NOT backfill tool_calls/subagent_completions from app sessions — those feed only the manual activity-report CLI and are not worth a per-call spawn. claude-only because app scope is Claude-only (no other harness has functioning app-scope hooks)."
-    },
-    {
-      "id": "app-local-reminders",
-      "assurance": {
-        "PROBE": "with an app-local .claude/hooks/project-reminder.md present its content reaches the prompt; silent no-op when absent (the trailing exit 0)",
-        "SCHEDULE": "UserPromptSubmit - every prompt (app scope, claude only)",
-        "MODE": "advisory",
-        "ON-FAILURE": "open"
-      },
-      "event": "UserPromptSubmit",
-      "command": "for f in \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/project-reminder.md \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/workflow-reminder.md; do [ -f \"$f\" ] && cat \"$f\"; done; exit 0",
-      "harnesses": [
-        "claude"
-      ],
-      "scope": [
-        "app"
-      ],
-      "_doc": "App-local overlay slot for the per-prompt lane: an app MAY carry its own .claude/hooks/project-reminder.md and/or workflow-reminder.md (named apart from the canon delegation-reminder.md on purpose: a same-named overlay makes defer-to-project.sh silence the canon, so the app lost the global reminder — renamed 2026-11-30) (content files, tracked in the app repo); they are injected after the canon `pre-prompt-reminder`. Silent no-op when the files are absent, so the entry is safe fleet-wide. Exists because the stamped `hooks` block is re-rendered from this manifest on every sync — a cat hand-added to an app's settings.json is removed on the next sync — and one app had been carrying these two cats in untracked settings.local.json. Keep overlays small: the same hot-lane cost rule as the canon file applies. claude-only because app scope is Claude-only."
     }
   ]
 }
