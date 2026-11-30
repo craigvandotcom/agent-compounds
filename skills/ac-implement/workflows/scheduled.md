@@ -29,12 +29,6 @@ agent-staleness check, `refly.sh`, `pick.sh --count`). Anything UNKNOWN or stale
 reporting `NEXT: handback`, is not a prompt: send the line
 `slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 6) with `degraded` set, exit 0.
 
-Then turn every skipped protected bead into a gate card, never a silent skip:
-
-    bash <scripts>/pick.sh --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
-
-For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopilot-protected" --actor <conductor>`.
-
 ## 2 — Polish
 
 At most TWO epics that have unrefined open children, via `ac-polish/SKILL.md` with
@@ -42,12 +36,19 @@ At most TWO epics that have unrefined open children, via `ac-polish/SKILL.md` wi
 is the ceiling. A bead that fails to converge twice in a row (`REFUSED` or `ENDED`
 twice) gets an `ACTION:` card with the reader's open findings; it stays unrefined.
 
+Then turn every skipped protected bead into a gate card, never a silent skip — after polish, so a
+bead whose files polish just corrected is not held on its old scope:
+
+    bash <scripts>/pick.sh --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
+
+For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopilot-protected" --actor <conductor>`.
+
 ## 3 — Implement
 
 Skipped while `autopilot.sh get implement` prints `false`. Otherwise run `ac-implement/SKILL.md`
 Phases 1 and 2 with `--width` and `--cap` from `autopilot.sh get width` / `get cap` (an absent key
 means the skill default). The swarm's own `push.sh` outcome is the push of record. A worker
-`autopilot-protected` refusal is a hold: `return-hold.sh` as above, then continue.
+`autopilot-protected` refusal is a hold: `return-hold.sh` as in § 2 (the protected sweep), then continue.
 
 ## 4 — Ledger and push
 

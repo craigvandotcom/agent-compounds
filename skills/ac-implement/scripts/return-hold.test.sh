@@ -85,6 +85,8 @@ else FAIL=$((FAIL + 1)); echo "FAIL claim released with open+empty-assignee"; fi
 if grep -qF "<empty>" "$FIX/calls.log" && grep -q "^update h-task --description" "$FIX/calls.log"; then PASS=$((PASS + 1))
 else FAIL=$((FAIL + 1)); echo "FAIL body update recorded"; fi
 
+expect_log "first hold sets P1" "--status open .*--priority 1"
+
 # 2 — re-run is a no-op: label and marker already present, still exit 0.
 reset
 show h-task '["refined","human-gate"]' 'Gate-reason: authorization — returned by w0\n\n## Intent'
@@ -93,6 +95,7 @@ check "re-run exits 0" "return-hold: h-task held (human-gate + 'Gate-reason: aut
   bash "$HOLD" h-task --reason authorization --actor w1
 refute_log "label not re-added" "add-label"
 refute_log "marker not re-written" "--description"
+expect_log "re-hold sets P1 again" "--priority 1"
 
 # 3 — THE hole, closed: a held bead is absent from pick.sh's claimable set.
 # The held bead is served by the REAL pick.sh filter, never a copy of it.
