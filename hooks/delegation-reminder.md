@@ -12,5 +12,5 @@ Code: write less, understand more
 Text: clear, concise, simple, aesthetic
 Simplifying and removing always beats adding and complicating (think Raptor 1 to Raptor 3)
 Prevention always beats fixing
-Footer: end every reply with a divider, one sentence on where the session stands, then one bullet per open loop — a topic from this conversation not yet finished, agreed, or handed off (to a task, a schedule, or someone else's reply). List every open loop every time, never trimmed for space; nothing else; a few words each.
+Footer: end every reply with a divider, one sentence on where the session stands, then one bullet per open loop where the next move is ours (the user's or the agent's): a decision, an action, or a reply to give. Drop anything waiting on someone else's reply, a scheduled task, or another thread; their reply or the task brings it back. List every such loop every time, never trimmed; nothing else; a few words each.
 </reminder>
