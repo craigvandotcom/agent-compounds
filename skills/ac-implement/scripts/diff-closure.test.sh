@@ -82,6 +82,34 @@ run "$R5"
 [ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:old-module  <- lib/consumer.ts" \
   && ok "deleted file with a live importer -> REFUSED (the stamp-refined.sh class)" || fail "deleted file" "rc=$rc $out"
 
+# --- 5a-5d. a deleted file's stem is its basename minus the FINAL extension only -------------
+# Deleting x.test.ts stems to x.test, so a live `./x` import of the surviving x.ts is not its caller.
+mkdotted() {  # <dir> <importer-specifier> — x.ts, x.test.ts, x.d.ts and one importer of <specifier>
+  local R="$1"; mkrepo "$R"
+  printf 'export const x = 1\n' > "$R/lib/x.ts"
+  printf 'import { x } from "./x"\ntest("x", () => x)\n' > "$R/lib/x.test.ts"
+  printf 'export declare const x: number\n' > "$R/lib/x.d.ts"
+  printf 'import "%s"\nexport const cli = 1\n' "$2" > "$R/lib/cli.ts"
+  git -C "$R" add -A >/dev/null
+  git -C "$R" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m dotted >/dev/null
+}
+R5A="$W/r5a"; mkdotted "$R5A" ./x; rm -f "$R5A/lib/x.test.ts"
+run "$R5A"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS" \
+  && ok "deleting x.test.ts while a survivor imports ./x -> PASS (stem is x.test, not x)" || fail "dotted test delete" "rc=$rc $out"
+R5B="$W/r5b"; mkdotted "$R5B" ./x; rm -f "$R5B/lib/x.ts"
+run "$R5B"
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
+  && ok "deleting x.ts with a live ./x importer still -> REFUSED" || fail "plain delete beside dotted siblings" "rc=$rc $out"
+R5C="$W/r5c"; mkdotted "$R5C" ./x.test; rm -f "$R5C/lib/x.test.ts"
+run "$R5C"
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x.test  <- lib/cli.ts" \
+  && ok "deleting x.test.ts with a genuine ./x.test importer -> REFUSED" || fail "importer of x.test" "rc=$rc $out"
+R5D="$W/r5d"; mkdotted "$R5D" ./x; rm -f "$R5D/lib/x.d.ts"
+run "$R5D"
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
+  && ok "deleting x.d.ts stems to x (importers say ./x, never ./x.d) -> REFUSED on a live ./x importer" || fail "d.ts delete" "rc=$rc $out"
+
 # --- 6. a new export nobody calls yet -> PASS ------------------------------------------------
 R6="$W/r6"; mkrepo "$R6"
 printf 'export function brandNew() { return 0 }\n' >> "$R6/lib/db/foods.ts"

@@ -257,7 +257,8 @@ git diff -U0 "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" \
   | awk '{print $NF}' | sort -u >> "$W/symbols" || true
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  b=$(basename "$f"); printf '%s\n' "${b%%.*}"
+  b=$(basename "$f")
+  case "$b" in *.d.ts) printf '%s\n' "${b%.d.ts}" ;; *) printf '%s\n' "${b%.*}" ;; esac
 done < "$W/deleted" | sort -u > "$W/stems"
 
 NSYM=$(grep -c . "$W/symbols" || true); NSTEM=$(grep -c . "$W/stems" || true)
