@@ -11,7 +11,10 @@
 #                         `vision:` quote) · no-approver (empty identity) ·
 #                         planned-layer-undeclared (an overlap with promised work —
 #                         `planned-layer.sh check <plan>` exit 1 — is not named in the
-#                         plan's own ## Planned layer section). Writes
+#                         plan's own ## Planned layer section). Every independent refusal is
+#                         collected and printed together, one per line (no-seams suppresses the
+#                         seams-incomplete lines it implies); a cannot-check (exit 2) prints the
+#                         refusals collected so far, then NOT-GATED. Writes
 #                         status: approved, approved_by, approved_at, approved_sha256 —
 #                         plus approved_section_digest, an internal per-section ledger this
 #                         script alone reads to name WHICH section moved on a later `ready`.
@@ -71,7 +74,12 @@
 #        plan-approve.sh check --approved <plan-path>
 set -u
 
-die_notgated() { printf 'NOT-GATED: %s\n' "$*"; exit 2; }
+# approve collects its independent refusals (`_refuse`) and prints them together; a
+# cannot-check mid-way (any die_notgated) prints the refusals collected so far, then its own
+# NOT-GATED line, and still exits 2.
+COLLECTED=""
+_refuse() { local line; printf -v line "$@"; COLLECTED="${COLLECTED}${line}"$'\n'; }
+die_notgated() { printf '%s' "$COLLECTED"; printf 'NOT-GATED: %s\n' "$*"; exit 2; }
 
 # bead.py is the one bead reader (ac-m9y4.1): a plan's own ## Deliverables reads through
 # the SAME plain-text extractor a bead's ## Delivers uses, never a second hand-rolled
@@ -346,21 +354,20 @@ mode_approve() {
   done
 
   if [ "$open_needs_human" -gt 0 ]; then
-    printf 'REFUSED needs-human %s: Decision card(s) still need a human ruling\n' "$open_needs_human"
-    exit 1
+    _refuse 'REFUSED needs-human %s: Decision card(s) still need a human ruling\n' "$open_needs_human"
   fi
 
   if ! _unfenced "$plan" | grep -q '^## Decisions'; then
-    printf 'REFUSED no-decisions: %s carries no ## Decisions section\n' "$plan"
-    exit 1
+    _refuse 'REFUSED no-decisions: %s carries no ## Decisions section\n' "$plan"
   fi
 
   # Exact match only — a look-alike header (e.g. a seams-mode hand-off's
   # "## Seams — seen by more than one lens" reader evidence) must never satisfy
   # this refusal or be digested as the plan's own Seams table (ac-4y7l.3).
+  local has_seams=1
   if ! _unfenced "$plan" | grep -q '^## Seams$'; then
-    printf 'REFUSED no-seams: %s carries no ## Seams section\n' "$plan"
-    exit 1
+    has_seams=0
+    _refuse 'REFUSED no-seams: %s carries no ## Seams section\n' "$plan"
   fi
 
   # seams-incomplete <path> — every path extracted from the whole ## Deliverables
@@ -373,8 +380,7 @@ mode_approve() {
   local missing_done_when
   missing_done_when=$(_missing_done_when "$plan")
   if [ "$missing_done_when" -gt 0 ]; then
-    printf 'REFUSED no-done-when %s: every deliverable needs a non-empty Done when observable\n' "$missing_done_when"
-    exit 1
+    _refuse 'REFUSED no-done-when %s: every deliverable needs a non-empty Done when observable\n' "$missing_done_when"
   fi
   local paths incomplete="" p paths_rc
   paths=$(_extract_paths_via_bead "$deliv_body"); paths_rc=$?
@@ -386,14 +392,14 @@ mode_approve() {
   done <<EOF
 $paths
 EOF
-  if [ -n "$incomplete" ]; then
-    printf 'REFUSED seams-incomplete %s\n' "$incomplete"
-    exit 1
+  # no-seams already says every Deliverables path lacks a row; its seams-incomplete lines
+  # would only repeat it, so they are suppressed.
+  if [ -n "$incomplete" ] && [ "$has_seams" -eq 1 ]; then
+    _refuse 'REFUSED seams-incomplete %s\n' "$incomplete"
   fi
 
   if [ "$settled_no_vision" -gt 0 ]; then
-    printf 'REFUSED uncited-decision %s: settled Decision card(s) carry no vision: quote\n' "$settled_no_vision"
-    exit 1
+    _refuse 'REFUSED uncited-decision %s: settled Decision card(s) carry no vision: quote\n' "$settled_no_vision"
   fi
 
   # Approver: an explicit (possibly empty) second arg overrides; omitted defaults to
@@ -404,8 +410,7 @@ EOF
     who=$(git config user.name 2>/dev/null || true)
   fi
   if [ -z "$who" ]; then
-    printf 'REFUSED no-approver: no approver identity (pass one, or set git config user.name)\n'
-    exit 1
+    _refuse 'REFUSED no-approver: no approver identity (pass one, or set git config user.name)\n'
   fi
 
   # planned-layer-undeclared — approval is where a human commits to a plan, so an
@@ -417,10 +422,15 @@ EOF
   local pl_out pl_rc
   pl_out=$(bash "$_PL_HOME" check "$plan" 2>&1); pl_rc=$?
   if [ "$pl_rc" -eq 1 ]; then
-    printf 'REFUSED planned-layer-undeclared: %s\n' "$pl_out"
-    exit 1
+    _refuse 'REFUSED planned-layer-undeclared: %s\n' "$pl_out"
   elif [ "$pl_rc" -ne 0 ]; then
     die_notgated "planned-layer.sh check failed for $plan: $pl_out"
+  fi
+
+  # Every refusal above is printed together, once; one or more means no write.
+  if [ -n "$COLLECTED" ]; then
+    printf '%s' "$COLLECTED"
+    exit 1
   fi
 
   local ts; ts=$(date -u +%Y-%m-%d)
