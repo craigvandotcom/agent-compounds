@@ -541,6 +541,24 @@ check(bead.probe_shape_violation('pnpm exec vitest run') is not None,
       "probe_shape_violation: bare pnpm exec vitest run (whole suite) is banned")
 check(bead.probe_shape_violation('pnpm exec vitest run src/x.test.ts') is None,
       "probe_shape_violation: pnpm exec vitest run scoped to a file is NOT banned")
+# The shapes the capture guard banned before the two lists were merged (ac-if4i): one
+# union lives here, the guard only calls it.
+check(bead.probe_shape_violation('pnpm test:integration:local -- __tests__/x.test.ts') is not None,
+      "probe_shape_violation: `pnpm <script> -- <file>` (the literal -- is forwarded) is banned")
+check(bead.probe_shape_violation('npx vitest run x.test.ts') is not None,
+      "probe_shape_violation: a bare `npx vitest run <file>` (vitest-affected can drop it) is banned")
+check(bead.probe_shape_violation('pnpm vitest run x.test.ts') is not None,
+      "probe_shape_violation: a bare `pnpm vitest run <file>` is banned")
+check(bead.probe_shape_violation('VITEST_AFFECTED_DISABLED=1 npx vitest run x.test.ts') is None,
+      "probe_shape_violation: vitest run with VITEST_AFFECTED_DISABLED=1 is NOT banned")
+check(bead.probe_shape_violation('npx vitest run --config vitest.integration.config.mts x.test.ts') is None,
+      "probe_shape_violation: vitest run with an explicit --config is NOT banned")
+check(bead.probe_shape_violation('pnpm test:one x.test.ts') is None,
+      "probe_shape_violation: `pnpm test:one <file>` is NOT banned")
+check(bead.probe_shape_violation('pnpm test') is not None,
+      "probe_shape_violation: bare `pnpm test` is banned")
+check(bead.probe_shape_violation('echo hi') is not None,
+      "probe_shape_violation: an echo-only probe is banned")
 check(bead.probe_shape_violation('bash scripts/run-all-proofs.sh') is not None,
       "probe_shape_violation: run-all-proofs.sh is banned (the whole-suite CI script)")
 check(bead.probe_shape_violation('./scripts/run-all-proofs.sh') is not None,

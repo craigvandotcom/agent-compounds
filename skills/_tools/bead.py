@@ -869,14 +869,40 @@ def _is_echo_only(cmd):
     return all(re.match(r"^echo(\s|$)", c) for c in clauses)
 
 
+_VITEST_AFFECTED_RE = re.compile(r"\b(pnpm|npx)\s+vitest\s+run\b")
+
+
+def _has_pnpm_passthrough(cmd):
+    """`pnpm <script> -- <file>`: pnpm forwards the literal `--`, so a bare test-runner
+    script sees `-- <file>` as its OWN args and runs its whole-suite default instead."""
+    seen_pnpm = False
+    for tok in (cmd or "").split():
+        if tok.rsplit("/", 1)[-1] == "pnpm":
+            seen_pnpm = True
+        elif seen_pnpm and tok == "--":
+            return True
+    return False
+
+
 def probe_shape_violation(cmd):
-    """The refused-shape reason for `cmd`, or `None` when it is clean. bead-schema.md
-    § The probe rule / the plan's D2 refused-shapes list: `grep -c`, a bare whole-suite
-    script (`pnpm exec vitest run` unscoped, `pnpm test`/`pnpm test:all` bare,
-    `run-all-proofs.sh`), a destructive/whole-environment invocation (`supabase`,
-    `db:reset`, `db:verify`), or every clause being an echo."""
+    """The refused-shape reason for `cmd`, or `None` when it is clean. THE one list of
+    banned probe shapes — the capture guard (hooks/bead-capture-guard.py) calls this and
+    keeps no second copy. bead-schema.md § The probe rule / the plan's D2 refused-shapes
+    list: `grep -c`, a bare whole-suite script (`pnpm exec vitest run` unscoped,
+    `pnpm test`/`pnpm test:all` bare, `run-all-proofs.sh`), `pnpm <script> -- <file>`, a
+    bare `pnpm|npx vitest run <file>` (vitest-affected can silently drop the file unless
+    VITEST_AFFECTED_DISABLED=1 or --config is set), a destructive/whole-environment
+    invocation (`supabase`, `db:reset`, `db:verify`), or every clause being an echo."""
     if not (cmd or "").strip():
         return None
+    if _has_pnpm_passthrough(cmd):
+        return ("uses `pnpm <script> -- <file>` — pnpm forwards the literal `--`, so this does "
+                "not scope to <file>; use `pnpm test:one <file>`")
+    if (_VITEST_AFFECTED_RE.search(cmd) and "VITEST_AFFECTED_DISABLED=1" not in cmd
+            and "--config" not in cmd):
+        return ("uses a bare vitest run that vitest-affected can silently drop — set "
+                "VITEST_AFFECTED_DISABLED=1, add --config <integration config>, or use "
+                "`pnpm test:one <file>`")
     if _has_grep_dash_c(cmd):
         return ("bare `grep -c`/`--count` always exits 0 on any match count > 0; "
                 "compare the count explicitly instead of naming the bare count")

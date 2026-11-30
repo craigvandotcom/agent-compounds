@@ -121,7 +121,7 @@ EOF
 cat >"$WORK/d-vitest.md" <<'EOF'
 ## Acceptance Criteria
 - The module is proven by a text match and a run.
-  Probe: `grep -q foo lib/x.ts && npx vitest run lib/x.test.ts` — tier: none
+  Probe: `grep -q foo lib/x.ts && VITEST_AFFECTED_DISABLED=1 npx vitest run lib/x.test.ts` — tier: none
 
 ## Delivers
 - module: lib/x.ts
