@@ -125,8 +125,8 @@ exit 0
 EOF
 chmod +x "$MOCK/br"
 
-# An ac-schema description: four sections, every AC naming an executable probe. element4-check
-# accepts this shape (ac-4y92), so anything refused below is refused by the RECEIPT gate.
+# An ac-schema description: four sections, every AC naming an executable probe. The element-4
+# rule accepts this shape (ac-4y92), so anything refused below is refused by the RECEIPT gate.
 # `&& true` is what survives the runs-something leg (grep / rg / test -e|-f|-x are stripped).
 # Without it these fixtures never reach the receipt or touchers case they exist to pin.
 SCHEMA_DESC='## Intent
@@ -466,14 +466,10 @@ fi
 # a one-element array. Every filter in stamp-refined.sh is `.[0]`, which dies "Cannot index
 # object with number" on that shape — and a dead filter reads as "no labels, no description",
 # so the bead is refused for a defect the READER invented, not one the bead has.
-# element4-check.sh is STUBBED here on purpose: it maps a non-array to `[]` and exits 2
-# (its own NOT-GATED leg), so without the stub this case would measure that gate instead of
-# this script's meta reader. The verdict below is the normaliser's alone. Uses
-# bd-external-receipted (carries the receipt every origin now owes, ac-m9y4.7) so the ONLY
-# thing standing between it and a stamp is the shape normaliser under test.
-E4STUB="$WORK/e4-pass.sh"; printf '#!/usr/bin/env bash\nexit 0\n' >"$E4STUB"; chmod +x "$E4STUB"
+# Uses bd-external-receipted (carries the receipt every origin now owes, ac-m9y4.7) so the
+# ONLY thing standing between it and a stamp is the shape normaliser under test.
 : >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 ELEMENT4_CHECK="$E4STUB" bash "$STAMP" bd-external-receipted 2>&1); RC=$?
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 bash "$STAMP" bd-external-receipted 2>&1); RC=$?
 if [ "$RC" -eq 0 ] && [ "$(stamped_count bd-external-receipted)" -eq 1 ]; then
   pass "Case 18a: an object-shaped 'br show --json' answer is normalised — the bead still stamps"
 else
@@ -489,7 +485,7 @@ else
   fail "Case 18b-i: mutation did not apply — the normaliser moved; Case 18b-ii is vacuous"
 fi
 : >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 ELEMENT4_CHECK="$E4STUB" TOUCHERS_TOOL="$DIR/touchers.sh" \
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 TOUCHERS_TOOL="$DIR/touchers.sh" \
       bash "$MUTDIR/stamp-refined.sh" bd-external-receipted 2>&1); RC=$?
 if [ "$RC" -ne 0 ] && [ "$(stamped_count bd-external-receipted)" -eq 0 ]; then
   pass "Case 18b-ii: NEGATIVE CONTROL — without the normaliser the object shape refuses a conforming bead"
@@ -585,12 +581,12 @@ fi
 # --- (or a board that cannot be re-read) is WRITE-FAILED, never a silent STAMPED -----
 # The stamp leg and the downgrade leg each RE-READ the board after writing and assert
 # the label set they meant to produce. Exit codes are never trusted: the sensor is the
-# read-back. bd-clean's flow (Case 23) makes FOUR show reads before the read-back (the
-# origin-label gate + element4 + the meta read + bead.py's own decision-blocks-count read,
-# ac-m9y4.7) — BR_SHOW_BUDGET is set one higher than that read count so the dead read lands
-# on the read-back, not an earlier leg. bd-legacy-stale (Case 24) is refused at the
+# read-back. bd-clean's flow (Case 23) makes THREE show reads before the read-back (the
+# origin-label gate + the meta read + bead.py's own decision-blocks-count read,
+# ac-m9y4.7) — BR_SHOW_BUDGET equals that read count so the dead read lands on the
+# read-back, not an earlier leg. bd-legacy-stale (Case 24) is refused at the
 # probe-presence leg, before ever reaching the decision-blocks-count read, so its own count
-# (three) and budget are unchanged.
+# (two) and budget are lower.
 
 # Case 22: a FAILED `br label add` — the board is not updated, the read-back refuses.
 # bd-clean is a never-stamped bead, so the read-back cannot find an earlier refined.
@@ -606,7 +602,7 @@ fi
 # Case 23: a DEAD READ after the write — the read-back cannot verify the stamp.
 : >"$BR_LOG"
 : >"$BR_SHOW_COUNT"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=4 bash "$STAMP" bd-clean 2>&1); RC=$?
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=3 bash "$STAMP" bd-clean 2>&1); RC=$?
 if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "WRITE-FAILED bd-clean"; then
   pass "Case 23: a dead read after the write is WRITE-FAILED — the stamp is not trusted on exit codes"
 else
@@ -616,7 +612,7 @@ fi
 # Case 24: a DEAD READ during the downgrade — a cannot-check, never "no stale stamp held".
 : >"$BR_LOG"
 : >"$BR_SHOW_COUNT"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=3 bash "$STAMP" bd-legacy-stale 2>&1); RC=$?
+OUT=$(PATH="$MOCK:$PATH" BR_SHOW_BUDGET=2 bash "$STAMP" bd-legacy-stale 2>&1); RC=$?
 if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "WRITE-FAILED bd-legacy-stale"; then
   pass "Case 24: a dead read during the downgrade is WRITE-FAILED (rc 2), never 'no stale stamp held'"
 else

@@ -927,7 +927,8 @@ check(cli_missing.returncode == 2,
 
 _fd1, _body_ok = _tf.mkstemp(suffix=".md")
 with os.fdopen(_fd1, "w") as _fh:
-    _fh.write("## Acceptance Criteria\n- something.\n  Probe: `test -f /definitely/not/here.xyz`\n")
+    _fh.write("## Acceptance Criteria\n- something.\n  Probe: `test -f /definitely/not/here.xyz`\n"
+              "\n## Delivers\n- docs/x.md\n")
 cli_ok = _run_check([_body_ok])
 check(cli_ok.returncode == 0,
       "cmd_check CLI: a clean body with one currently-red probe passes",
@@ -1018,18 +1019,98 @@ os.unlink(_body_meta_clean)
 
 _fd7, _body_no_meta = _tf.mkstemp(suffix=".md")
 with os.fdopen(_fd7, "w") as _fh:
-    _fh.write("## Acceptance Criteria\n- x.\n  Probe: `test -f /nope.xyz`\n")
+    _fh.write("## Acceptance Criteria\n- x.\n  Probe: `test -f /nope.xyz`\n\n## Delivers\n- docs/x.md\n")
 cli_no_meta = _run_check([_body_no_meta])
 check(cli_no_meta.returncode == 0,
-      "cmd_check CLI: file mode with NO meta header still passes clean (origin/Delivers "
-      "legs are skipped, never guessed at)",
+      "cmd_check CLI: file mode with NO meta header passes clean when graded as a task "
+      "(the label legs are skipped, never guessed at)",
       (cli_no_meta.returncode, cli_no_meta.stdout, cli_no_meta.stderr))
 check("file mode skipped: origin/refined-human-gate" in cli_no_meta.stdout
-      and "task/feature NO-DELIVERS" in cli_no_meta.stdout
+      and "seams-missing" in cli_no_meta.stdout
       and "sensitive-prod" in cli_no_meta.stdout,
       "cmd_check CLI: file mode with no meta header names ALL three skipped legs on one line",
       cli_no_meta.stdout)
 os.unlink(_body_no_meta)
+
+_fd8, _body_no_ac = _tf.mkstemp(suffix=".md")
+with os.fdopen(_fd8, "w") as _fh:
+    _fh.write("## Intent\nx\n\n## Delivers\n- nothing\n\n## Consumes\nnone\n")
+cli_no_ac = _run_check([_body_no_ac])
+check(cli_no_ac.returncode == 1 and "element-4" in cli_no_ac.stderr,
+      "cmd_check CLI: a header-less file with no acceptance criteria is refused (file mode "
+      "grades it as a task, element 4 included)",
+      (cli_no_ac.returncode, cli_no_ac.stderr))
+os.unlink(_body_no_ac)
+
+# =====================================================================================
+# element4_violation — the assertion is declared (both polarities of every branch)
+# =====================================================================================
+
+E4_COMMON = ("## Anchors\n- `lib/x.ts` :: unique string `foo`\n\n## Baselines\n    $ grep -c foo lib/x.ts\n"
+             "    1\n\n## Acceptance Criteria\n- [ ] foo is bar.\n")
+E4_RED = "## Declared RED\nTest `x` must FAIL before the fix, with approximately: assert `violations` equals 1.\n"
+
+
+def _e4(issue_type, desc, human_gate=False):
+    return bead.element4_violation(issue_type, human_gate, desc)
+
+
+check(_e4("task", E4_COMMON)[0] and "no executable probe" in _e4("task", E4_COMMON)[0],
+      "element4: a prose AC with no Declared RED and no probe is refused", _e4("task", E4_COMMON))
+check(_e4("task", E4_COMMON + "\n" + E4_RED) == (None, None),
+      "element4: a populated Declared RED is accepted", _e4("task", E4_COMMON + "\n" + E4_RED))
+check(_e4("task", E4_COMMON + "\n## Declared RED\nRED: n/a \u2014 comment-only delivery.\n") == (None, None),
+      "element4: 'RED: n/a \u2014 <why>' is accepted, never pushing authors to fabricate a RED")
+check("is EMPTY" in (_e4("task", "## Declared RED\n\n## Sequence + risk\n1 of 1.\n")[0] or ""),
+      "element4: a Declared RED header over an EMPTY section is refused")
+check("no reason" in (_e4("task", "## Declared RED\nRED: n/a\n")[0] or ""),
+      "element4: a bare 'RED: n/a' with no reason is refused")
+e4_warn = _e4("task", "## Declared RED\nthe test is named `x` and that is all\n")
+check(e4_warn[0] is None and e4_warn[1] and "no observable" in e4_warn[1],
+      "element4: a Declared RED naming no observable only WARNS, never refuses", e4_warn)
+
+E4_PROBED = ("## Intent\nWhy.\n\n## Acceptance Criteria\n- The thing ships.\n"
+             "  Probe: `test -x skills/ac-implement/scripts/close-gate.sh` \u2014 tier: none\n")
+check(_e4("epic", E4_PROBED) == (None, None),
+      "element4: an epic with probe-carrying ACs is graded and accepted")
+check(_e4("epic", E4_COMMON)[0] is not None,
+      "element4: a probe-less epic is REFUSED \u2014 epics are graded, not skipped")
+check(_e4("decision", E4_COMMON) == (None, None) and _e4("investigation", E4_COMMON) == (None, None),
+      "element4: decision and investigation beads are exempt")
+check(_e4("task", E4_COMMON, human_gate=True) == (None, None),
+      "element4: the human-gate label is exempt; the same body without it is not",
+      (_e4("task", E4_COMMON, human_gate=True), _e4("task", E4_COMMON)))
+
+E4_AC2 = ("## Acceptance Criteria\n- The gate ships as an executable script.\n"
+          "  Probe: `test -x skills/ac-implement/scripts/close-gate.sh` \u2014 tier: none\n"
+          "- A close with no receipt is refused.\n"
+          "  Probe: `grep -q 'refusing: no probe receipt' skills/ac-implement/scripts/close-gate.sh`\n")
+check(_e4("task", E4_AC2) == (None, None),
+      "element4: every AC probe-carrying, no Declared RED, is accepted")
+check("no executable probe" in (_e4("task", "## Acceptance Criteria\n- The gate refuses.\n- It is loud.\n")[0] or ""),
+      "element4: ACs naming no probe are refused")
+check("no AC bullets" in (_e4("task", "## Acceptance Criteria\nThe gate should behave well.\n")[0] or ""),
+      "element4: a bulletless AC section is refused, never vacuously accepted")
+E4_PARTIAL = ("## Acceptance Criteria\n- one.\n  Probe: `test -x a.sh` \u2014 tier: none\n"
+              "- two.\n- three.\n- four.\n- five.\n")
+check("4 of 5" in (_e4("task", E4_PARTIAL)[0] or ""),
+      "element4: PARTIAL probe coverage (1 of 5 ACs) is refused and counted")
+check(_e4("task", E4_AC2 + "\n" + E4_RED) == (None, None)
+      and _e4("task", E4_PROBED.replace("## Acceptance", "## Declared RED\n\n## Acceptance"))[0] is not None,
+      "element4: with BOTH shapes present the Declared RED section decides, alone")
+check("no '## Declared RED' header and no '## Acceptance Criteria'" in
+      (_e4("task", "## Intent\nWhy.\n\n## Delivers\n- gate: x.sh\n")[0] or ""),
+      "element4: neither shape is refused")
+
+_SCHEMA = os.path.join(HERE, "..", "beads-standards", "reference", "bead-schema.md")
+with open(_SCHEMA, "r", encoding="utf-8") as _fh:
+    _schema = _fh.read()
+_lines = _schema.splitlines()
+_start = next(i for i, ln in enumerate(_lines) if "ac-example-bead:start" in ln)
+_end = next(i for i, ln in enumerate(_lines) if i > _start and "ac-example-bead:end" in ln)
+_example = "\n".join(_lines[_start:_end + 1])  # the range sed -n '/start/,/end/p' prints
+check(_e4("task", _example) == (None, None),
+      "element4: the example bead shipped in bead-schema.md is accepted", _e4("task", _example))
 
 print("---")
 print(f"PASS={PASS} FAIL={FAIL}")

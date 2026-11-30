@@ -85,7 +85,7 @@ EOF
 chmod +x "$MOCK/br"
 
 # A probed, non-family-origin, task-shaped description whose only Delivers path is the
-# unreferenced fixture file above — clears element4, probe-presence, prod-write, task-Delivers
+# unreferenced fixture file above — clears element 4, probe-presence, prod-write, task-Delivers
 # and touchers cleanly on every fixture, so any refusal below comes from the ruling leg alone.
 DESC='## Declared RED
 Test `x` must FAIL before the fix; assert exit 1.

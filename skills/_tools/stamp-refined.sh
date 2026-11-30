@@ -3,8 +3,8 @@
 #
 # `refined` is the label the worker loop (`ac-implement`) selects on. Writing it with a bare
 # `br label add <id> refined` skips the implementation contract. This wrapper cannot be
-# skimmed past: the label write lives INSIDE the function and the function shells out to
-# element4-check.sh first, unconditionally. Bypassing it takes deleting code.
+# skimmed past: the label write lives INSIDE the function, behind a final `bead.py check`
+# that no earlier leg replaces. Bypassing it takes deleting code.
 #
 # Source it to get the function, or run it to stamp ids directly:
 #   source <path>/stamp-refined.sh ; stamp_refined <bead-id> [<refine-path-label>]
@@ -27,10 +27,9 @@ if [ -n "${ZSH_VERSION:-}" ]; then
 else
   _STAMP_REFINED_SELF="${BASH_SOURCE[0]}"
 fi
-# A failed cd leaves the dir empty, ELEMENT4_CHECK misses, and the FATAL guard below
+# A failed cd leaves the dir empty, BEAD_PY_TOOL misses, and the FATAL guard below
 # refuses. Fail-closed by construction.
 _STAMP_REFINED_DIR="$(cd "$(dirname "$_STAMP_REFINED_SELF")" && pwd)"
-ELEMENT4_CHECK="${ELEMENT4_CHECK:-$_STAMP_REFINED_DIR/element4-check.sh}"
 TOUCHERS_TOOL="${TOUCHERS_TOOL:-$_STAMP_REFINED_DIR/touchers.sh}"
 PROD_WRITE_TRIPWIRE_TOOL="${PROD_WRITE_TRIPWIRE_TOOL:-$_STAMP_REFINED_DIR/prod-write-tripwire.sh}"
 # The one bead reader (ac-m9y4): this script no longer derives a DECISION blocks-edge count
@@ -56,10 +55,6 @@ stamp_refined() {
   local id="$1" path_label="${2:-${REFINE_PATH:-refine-full}}"
   [ -n "$id" ] || { echo "stamp_refined: no bead id given" >&2; return 2; }
 
-  if [ ! -x "$ELEMENT4_CHECK" ] && [ ! -f "$ELEMENT4_CHECK" ]; then
-    echo "stamp_refined: FATAL — element4-check.sh not found at '$ELEMENT4_CHECK'; refusing to stamp $id" >&2
-    return 2
-  fi
   if [ ! -f "$BEAD_PY_TOOL" ]; then
     echo "stamp_refined: FATAL — bead.py not found at '$BEAD_PY_TOOL'; refusing to stamp $id" >&2
     return 2
@@ -71,7 +66,7 @@ stamp_refined() {
   # into the worker pool and each one burned claim cycles at flight-check. "Restamped on
   # sight, never grandfathered" is bidirectional: on a CONTENT refusal, if the bead
   # currently holds `refined`, strip it. Only a content verdict downgrades — a cannot-check
-  # result (element4 rc 2, unreadable bead) mutates nothing.
+  # result (bead.py check exit 2, unreadable bead) mutates nothing.
   # SHAPE NORMALISER (2026-09-06). The br show read answers with a one-element ARRAY
   # normally, but under concurrent readers it sometimes answers with the bare OBJECT.
   # Every filter below is `.[0]`, which dies "Cannot index object with number" on that
@@ -188,15 +183,6 @@ stamp_refined() {
       _downgrade "$id" "DECISION ruling newer than the last fixpoint receipt" || return $?
       return 1
     fi
-  fi
-
-  local out rc
-  out=$(bash "$ELEMENT4_CHECK" "$id" 2>&1); rc=$?
-  if [ "$rc" -ne 0 ]; then
-    printf '%s\n' "$out" >&2
-    echo "stamp_refined: REFUSED $id — element 4 unmet; no label written." >&2
-    if [ "$rc" -eq 1 ]; then _downgrade "$id" "element 4 unmet" || return $?; fi
-    return "$rc"
   fi
 
   # EVERY ORIGIN OWES A FIXPOINT RECEIPT (2026-09-27, ac-m9y4.7 — the old six-label family
@@ -373,8 +359,8 @@ print(n if n is not None else 0)
   # downgraded — evidence bd-pz8md, bd-1s800). The ONE-BEAD CHECK GATE below already
   # carries it: no caller reads a weaker rule than any other.
 
-  # A header alone declares nothing (the rule element4-check applies to `## Declared RED`):
-  # a receipt without a round count and a digest is treated as ABSENT.
+  # A header alone declares nothing: a receipt without a round count and a digest is
+  # treated as ABSENT.
   receipt=$(printf '%s' "$meta" \
     | jq -r '[.[0].comments // [] | .[] | .text // ""] | join("\n")' 2>/dev/null \
     | grep -E '^POLISH-FIXPOINT:[[:space:]].*rounds=[0-9]+.*sha256=[0-9a-f]{8,}' | tail -1)
@@ -506,8 +492,7 @@ print(n if n is not None else 0)
 # runs-leg.sh, check_overlay.py, and an inline Delivers/sensitive-prod/prod-write-tripwire
 # check — evidence this gate needed one real entry point instead of a growing scratch pile).
 #
-# EVERY CONTENT LEG THE STAMP RUNS is `bead.py check`'s own job now (element4-check.sh
-# runs alongside it, the SAME as the restamp's own first leg) — this function is a THIN
+# EVERY CONTENT LEG THE STAMP RUNS is `bead.py check`'s own job now — this function is a THIN
 # WRAPPER, never a second copy: `--type`/`--labels` thread through the SAME meta-header
 # line `bead-artifact.py export`'s own block header already carries
 # (`bead.py`'s `parse_meta_header`), prepended to a scratch copy of the file, never a new
@@ -531,19 +516,11 @@ stamp_refined_check() {
   done
   [ -n "$file" ] || { echo "stamp_refined --check: usage: stamp-refined.sh --check <description-file> [--type <t>] [--labels <csv>]" >&2; return 2; }
   [ -r "$file" ] || { echo "stamp_refined --check: NOT-GATED — no readable file at '$file'" >&2; return 2; }
-  if [ ! -x "$ELEMENT4_CHECK" ] && [ ! -f "$ELEMENT4_CHECK" ]; then
-    echo "stamp_refined --check: FATAL — element4-check.sh not found at '$ELEMENT4_CHECK'" >&2; return 2
-  fi
   if [ ! -f "$BEAD_PY_CHECK_TOOL" ]; then
     echo "stamp_refined --check: FATAL — bead.py not found at '$BEAD_PY_CHECK_TOOL'" >&2; return 2
   fi
 
-  local rc=0 e4_out e4_rc e4_args=(--file "$file")
-  [ -n "$itype" ] && e4_args+=(--type "$itype")
-  [ -n "$labels" ] && e4_args+=(--labels "$labels")
-  e4_out=$(bash "$ELEMENT4_CHECK" "${e4_args[@]}" 2>&1); e4_rc=$?
-  printf '%s\n' "$e4_out"
-  [ "$e4_rc" -ne 0 ] && rc=1
+  local rc=0
 
   # Thread --type/--labels into bead.py check the SAME way a real exported block already
   # does: a leading meta-header line, never a new bead.py CLI flag (least code — one

@@ -57,7 +57,7 @@ else
 fi
 
 # --- Case 3: the SAME content, but the probe actually runs something ('test -x p && bash p')
-# — a clean fixture passes end to end (element4 + bead.py check both clean).
+# — a clean fixture passes end to end (every bead.py check leg clean).
 CODE_RUNS='## Intent
 something.
 
@@ -113,17 +113,16 @@ else
   fail "Case 5: expected a note about --labels without --type. Output: $OUT"
 fi
 
-# --- Case 6: element4 is wired — a body with no AC section at all is refused by that leg,
-# never silently passed through to bead.py check alone.
+# --- Case 6: element 4 is wired — a body with no AC section at all is refused by that leg.
 NO_AC='## Intent
 nothing declared.
 '
 write_fx no-ac.md "$NO_AC"
 OUT=$(bash "$STAMP" --check "$WORK/no-ac.md" 2>&1); RC=$?
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qi 'element4-check'; then
-  pass "Case 6: a body with no Acceptance Criteria section is refused by the element4 leg"
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qi 'element-4'; then
+  pass "Case 6: a body with no Acceptance Criteria section is refused by the element-4 leg"
 else
-  fail "Case 6: expected exit 1 naming element4-check, got $RC. Output: $OUT"
+  fail "Case 6: expected exit 1 naming element-4, got $RC. Output: $OUT"
 fi
 
 # --- Case 7: the board-only skip line is always printed, naming every leg --check cannot
@@ -182,7 +181,7 @@ fi
 # --- Case 10: the type/label exemption — decision/epic/investigation and human-gate keep
 # today's exemption (bead-schema.md § Required axes): zero 'Probe:' lines never refuses
 # those. A decision-typed bead with the same probe-less body as Case 9 passes the no-probe
-# leg clean (it may still be refused elsewhere, e.g. element4 or origin, but never by
+# leg clean (it may still be refused elsewhere, e.g. element-4 or origin, but never by
 # no-probe).
 write_fx zprobeless-decision.md "$NO_PROBE"
 OUT=$(bash "$STAMP" --check "$WORK/zprobeless-decision.md" --type decision --labels origin:ac-beadify 2>&1); RC=$?
@@ -194,8 +193,7 @@ fi
 
 # --- Case 11: the human-gate label exemption — a task-typed, human-gate-labelled bead with
 # zero 'Probe:' lines is never refused by no-probe either, regardless of its type.
-# (element4-check does not thread --labels through --check today — out of scope here — so
-# this case only asserts the no-probe leg itself, via bead.py's own meta-header read, not
+# (This case only asserts the no-probe leg itself, via bead.py's own meta-header read, not
 # the overall exit code.)
 write_fx zprobeless-human-gate.md "$NO_PROBE"
 OUT=$(bash "$STAMP" --check "$WORK/zprobeless-human-gate.md" --type task --labels origin:ac-beadify,human-gate 2>&1); RC=$?

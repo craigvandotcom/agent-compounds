@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # stamp-refined.test.sh — the prod-write and Delivers legs at their integration seam.
 #
-# element4 and touchers are stubbed PASS so every verdict below belongs to the two new legs.
+# touchers is stubbed PASS so every verdict below belongs to the two new legs.
 # The mocked board mutates labels, which makes the downgrade and read-back behaviour real.
 set -uo pipefail
 
@@ -37,15 +37,10 @@ exit 0
 EOF
 chmod +x "$MOCK/br"
 
-cat >"$WORK/e4-pass.sh" <<'EOF'
-#!/usr/bin/env bash
-exit 0
-EOF
 cat >"$WORK/touchers-pass.sh" <<'EOF'
 #!/usr/bin/env bash
 touchers_check() { printf 'touchers: OK test stub\n'; return 0; }
 EOF
-chmod +x "$WORK/e4-pass.sh"
 
 # The ONE-BEAD CHECK GATE (bead.py check <id>, run before every stamp): every case ABOVE
 # this comment exists to prove one of stamp-refined's OWN legs, not bead.py's — a real
@@ -188,7 +183,7 @@ pass() { echo "  PASS: $1"; PASSES=$((PASSES + 1)); }
 fail() { echo "  FAIL: $1"; FAILURES=$((FAILURES + 1)); }
 run_stamp() {
   : >"$BR_LOG"
-  STAMP_OUT=$(PATH="$MOCK:$PATH" ELEMENT4_CHECK="$WORK/e4-pass.sh" TOUCHERS_TOOL="$WORK/touchers-pass.sh" \
+  STAMP_OUT=$(PATH="$MOCK:$PATH" TOUCHERS_TOOL="$WORK/touchers-pass.sh" \
     BEAD_PY_CHECK_TOOL="${BEAD_PY_CHECK_TOOL_OVERRIDE:-$WORK/bead-check-pass.py}" \
     BEAD_PY_CHECK_TIMEOUT="${BEAD_PY_CHECK_TIMEOUT_OVERRIDE:-600}" \
     bash "$STAMP" "$1" 2>&1)
@@ -384,7 +379,7 @@ EOF
 
 CWD_LOG="$WORK/bpc-cwd.log"; : >"$CWD_LOG"
 : >"$BR_LOG"
-STAMP_OUT=$(cd "$OTHERREPO" && PATH="$MOCK:$PATH" ELEMENT4_CHECK="$WORK/e4-pass.sh" \
+STAMP_OUT=$(cd "$OTHERREPO" && PATH="$MOCK:$PATH" \
   TOUCHERS_TOOL="$WORK/touchers-pass.sh" BEAD_PY_CHECK_TOOL="$WORK/bead-check-record-cwd.py" \
   BPC_CWD_LOG="$CWD_LOG" bash "$STAMP" bd-prod-plain 2>&1); STAMP_RC=$?
 RECORDED_CWD=$(tail -1 "$CWD_LOG" 2>/dev/null || true)
@@ -394,6 +389,156 @@ if [ "$STAMP_RC" -eq 0 ] && [ -n "$RECORDED_CWD" ] && [ "$RECORDED_CWD" = "$OTHE
   pass "a call from a different repo root runs bead.py check against THAT repo, not this script's own"
 else
   fail "root resolution" "rc=$STAMP_RC recorded='$RECORDED_CWD' want='$OTHERREPO_ROOT' (not '$THIS_TEST_ROOT', not '$DIR')"
+fi
+
+# ============================================================================
+# The guarded stamp path against the REAL gates (no stub): a refused bead writes no label,
+# a Declared RED without a probe is refused (the probe floor), a runs-something probe
+# stamps, and nothing-left-to-run is refused. Own board and mock: these cases read the
+# whole chain, so they must not share the stubbed board above.
+# ============================================================================
+MOCK2="$WORK/bin2"; mkdir -p "$MOCK2"
+FIXTURE_BEADS="$WORK/beads2.json"; export FIXTURE_BEADS
+cat >"$MOCK2/br" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$BR_LOG"
+if [ "$1" = "show" ]; then
+  shift
+  ids=()
+  while [ $# -gt 0 ]; do case "$1" in --json) shift ;; *) ids+=("$1"); shift ;; esac; done
+  want=$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)
+  out=$(jq --argjson want "$want" '[ .[] | select(.id as $i | $want | index($i)) ]' "$FIXTURE_BEADS")
+  [ "$(printf '%s' "$out" | jq 'length')" -gt 0 ] && { printf '%s\n' "$out"; exit 0; }
+  echo '{"error":{"code":"ISSUE_NOT_FOUND"}}'
+  exit 0
+fi
+if [ "$1" = "label" ]; then
+  op="$2"; id="$3"; name="$4"
+  tmp=$(mktemp)
+  jq --arg id "$id" --arg name "$name" --arg op "$op" '
+    [ .[] | if .id == $id then
+      if $op == "add" then .labels = ((.labels // []) + [$name] | unique)
+      else .labels = ((.labels // []) - [$name]) end
+    else . end ]' "$FIXTURE_BEADS" >"$tmp" && cat "$tmp" >"$FIXTURE_BEADS"
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$MOCK2/br"
+
+RED_OK='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n'
+RED_PROBED='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n\n## Acceptance Criteria\n- The fix lands.\n  Probe: `grep -q "the fix" src/x.ts` — tier: none\n'
+SH_BARE='## Acceptance Criteria\n- The script exists.\n  Probe: `test -x scripts/x.sh` — tier: none\n- The script contains the marker.\n  Probe: `grep -q marker scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n'
+SH_RUNS='## Acceptance Criteria\n- The script is run.\n  Probe: `test -x scripts/x.sh && bash scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n\n## Seams\n- scripts/x.sh · new — no touchers\n'
+RECEIPT2='POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh'
+jq -n --arg red "$(printf "$RED_OK")" --arg redp "$(printf "$RED_PROBED")" \
+      --arg bare "$(printf "$SH_BARE")" --arg runs "$(printf "$SH_RUNS")" --arg receipt "$RECEIPT2" '[
+  {id:"bd-good", issue_type:"bug", description:$red, labels:["origin:ac-triage"]},
+  {id:"bd-good-probed", issue_type:"bug", description:$redp, labels:["origin:ac-triage"], comments:[{text:$receipt}]},
+  {id:"bd-bad", issue_type:"bug", description:"## Anchors\nnone\n", labels:["origin:ac-triage"]},
+  {id:"bd-sh-bare", issue_type:"task", description:$bare, labels:["origin:ac-triage"]},
+  {id:"bd-sh-runs", issue_type:"task", description:$runs, labels:["origin:ac-triage"], comments:[{text:$receipt}]}
+]' >"$FIXTURE_BEADS"
+
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" bash "$STAMP" bd-bad 2>&1); RC=$?
+if [ "$RC" -ne 0 ] && echo "$OUT" | grep -q "REFUSED bd-bad" && ! grep -q 'label add bd-bad refined' "$BR_LOG"; then
+  pass "real gates: a bead with no Declared RED and no probe is REFUSED and no 'refined' label is written"
+else
+  fail "real gates: bd-bad expected a refusal with no label write, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" REFINE_PATH=refine-full bash "$STAMP" bd-good 2>&1); RC=$?
+if [ "$RC" -ne 0 ] && echo "$OUT" | grep -qi "probe" && ! grep -q 'label add bd-good refined' "$BR_LOG"; then
+  pass "probe floor: a Declared RED with no Probe: line is REFUSED, no label written"
+else
+  fail "probe floor: expected a refusal with no label write, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" REFINE_PATH=refine-full bash "$STAMP" bd-good-probed 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && grep -q 'label add bd-good-probed refined' "$BR_LOG" \
+   && grep -q 'label add bd-good-probed refine-full' "$BR_LOG"; then
+  pass "probe floor: a probed Declared-RED bead STAMPS (remove unrefined, add refined and the path label)"
+else
+  fail "probe floor: expected a full stamp, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" bash "$STAMP" bd-sh-bare 2>&1); RC=$?
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "nothing left to run" && ! grep -q 'label add bd-sh-bare refined' "$BR_LOG"; then
+  pass "nothing-left-to-run: .sh tier-none probes (test -x, grep -q) are REFUSED"
+else
+  fail "nothing-left-to-run: expected a refusal with no label, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+: >"$BR_LOG"
+OUT=$(PATH="$MOCK2:$PATH" REFINE_PATH=refine-full bash "$STAMP" bd-sh-runs 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "STAMPED" && grep -q 'label add bd-sh-runs refined' "$BR_LOG"; then
+  pass "nothing-left-to-run: a .sh probe with 'test -x && bash' is STAMPED"
+else
+  fail "nothing-left-to-run: expected a stamp of the runs-something probe, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+fi
+
+# --- self-location under zsh, the fleet's default shell -----------------------------------
+# zsh populates no BASH_SOURCE. A bash-only self-read resolves against $PWD, which refuses
+# every bead when sourced and exits 0 writing nothing when executed. Each case runs both
+# polarities: the fixed script AND a mutant forced onto the bash-only branch, which must fail.
+if ! command -v zsh >/dev/null 2>&1; then
+  fail "self-location: zsh not installed — the zsh contract is UNPROVEN on this host"
+else
+  FIXED="$WORK/fixed"; MUTANT="$WORK/mutant"; mkdir -p "$FIXED" "$MUTANT"
+  for d in "$FIXED" "$MUTANT"; do
+    cp "$DIR/br-call.sh" "$d/br-call.sh"; cp "$DIR/bead.py" "$d/bead.py"
+  done
+  cp "$STAMP" "$FIXED/stamp-refined.sh"
+  sed 's/\[ -n "${ZSH_VERSION:-}" \]/false/g' "$STAMP" >"$MUTANT/stamp-refined.sh"
+
+  if [ "$(grep -c '^if false; then' "$MUTANT/stamp-refined.sh")" -eq 2 ]; then
+    pass "self-location: the negative-control mutation applied (both zsh branches disabled)"
+  else
+    fail "self-location: mutation did not apply — the ZSH_VERSION sentinel moved; the controls below are vacuous"
+  fi
+
+  ask_sourced() {  # $1 = dir holding the script; echoes the resolved BEAD_PY_TOOL
+    zsh -f -c "cd /; unset BEAD_PY_TOOL; . '$1/stamp-refined.sh'; printf '%s' \"\$BEAD_PY_TOOL\""
+  }
+  GOT=$(ask_sourced "$FIXED")
+  if [ "$GOT" = "$FIXED/bead.py" ]; then
+    pass "self-location: zsh-sourced from a foreign cwd resolves BEAD_PY_TOOL to its own sibling"
+  else
+    fail "self-location: expected '$FIXED/bead.py', got '$GOT'"
+  fi
+  GOT=$(ask_sourced "$MUTANT")
+  if [ "$GOT" != "$MUTANT/bead.py" ]; then
+    pass "self-location: NEGATIVE CONTROL — the bash-only read misresolves under zsh (got '$GOT')"
+  else
+    fail "self-location: negative control did not go RED — the mutant resolved correctly"
+  fi
+
+  : >"$BR_LOG"
+  OUT=$(cd / && PATH="$MOCK2:$PATH" zsh -f "$FIXED/stamp-refined.sh" bd-bad 2>&1); RC=$?
+  if [ "$RC" -ne 0 ] && echo "$OUT" | grep -q "REFUSED bd-bad" && ! grep -q 'label add bd-bad refined' "$BR_LOG"; then
+    pass "self-location: 'zsh <script> bd-bad' REFUSES like bash does, writing no label"
+  else
+    fail "self-location: expected a loud refusal under zsh, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
+  fi
+  : >"$BR_LOG"
+  OUT=$(cd / && PATH="$MOCK2:$PATH" zsh -f "$MUTANT/stamp-refined.sh" bd-bad 2>&1); RC=$?
+  if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then
+    pass "self-location: NEGATIVE CONTROL — the bash-only guard exits 0 silently under zsh"
+  else
+    fail "self-location: negative control did not go RED — mutant rc=$RC, output: $OUT"
+  fi
+  for SH in bash zsh; do
+    OUT=$($SH -f -c "cd /; PATH='$MOCK2:\$PATH'; . '$FIXED/stamp-refined.sh' bd-bad" 2>&1 || true)
+    if echo "$OUT" | grep -q "REFUSED bd-bad"; then
+      fail "self-location ($SH): sourcing ran the argument loop — the direct-invocation guard is inverted"
+    else
+      pass "self-location ($SH): sourcing defines the function without consuming its arguments"
+    fi
+  done
 fi
 
 echo
