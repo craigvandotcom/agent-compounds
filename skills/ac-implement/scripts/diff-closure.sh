@@ -45,6 +45,8 @@
 #                worker's uncommitted scope without the batch history or sibling WIP.
 # Symbols: TS/JS `export (function|const|class|interface|type|enum) NAME` lines added or
 # removed; SQL `alter table … (add|drop|alter) column NAME`; deleted files (by import stem).
+# An untracked new file counts as changed, its exports read off disk (the index is never written);
+# callers are searched in hidden folders too, minus .git, _scratch and CHANGELOG*.
 set -euo pipefail
 
 die2() { printf 'diff-closure: NOT-GATED %s\n' "$*" >&2; echo "NEXT: handback" >&2; exit 2; }
@@ -215,15 +217,18 @@ fi
 # Keep the symbol diff's path exclusions identical to the caller search's prose exclusions.
 # In particular, SQL examples under _docs, _plans, and memory are documentation, not changed
 # definitions; letting them seed symbols creates phantom caller closures.
-EXCLUDE_DIRS=(node_modules _plans _backlog _docs docs memory _archive .beads)
+EXCLUDE_DIRS=(node_modules _plans _backlog _docs docs memory _archive _scratch .beads .git)
 EXG=()
 DIFF_EXG=()
 for dir in "${EXCLUDE_DIRS[@]}"; do
   EXG+=("-g" "!$dir/**")
   DIFF_EXG+=(":(exclude,glob)$dir/**")
 done
-EXG+=("-g" "!*.generated.*" "-g" "!*.lock")
-DIFF_EXG+=(":(exclude,glob)**/*.generated.*" ":(exclude,glob)**/*.lock")
+EXG+=("-g" "!*.generated.*" "-g" "!*.lock" "-g" "!CHANGELOG*")
+DIFF_EXG+=(":(exclude,glob)**/*.generated.*" ":(exclude,glob)**/*.lock" ":(exclude,glob)**/CHANGELOG*")
+# The caller search reads hidden folders (a `.github/` script is a real caller); .git, .beads
+# and the rest of EXG stay out. rg still honours .gitignore, so build output stays out too.
+RG=(rg --no-messages --hidden)
 
 # --- 1. what changed: files, deleted files, and the symbols whose DEFINITION lines moved ---
 # The symbol leg shares EXG's prose exclusions with caller search: _docs, _plans, memory,
@@ -233,15 +238,19 @@ if [ "$SCOPE" -eq 1 ]; then
   DIFF_PATHS=()
   for path in "${TERRITORY[@]}"; do DIFF_PATHS+=(":(literal)$path"); done
 fi
-git diff --name-only "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" | sort -u > "$W/changed"
+# An untracked new file is part of the change too, and `git diff` never sees it. Its lines are
+# read straight from disk as added lines, so the index is never written (no intent-to-add).
+git ls-files --others --exclude-standard -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" | sort -u > "$W/untracked"
+{ git diff --name-only "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}"; cat "$W/untracked"; } | sort -u > "$W/changed"
 git diff --name-status "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" | awk '$1=="D"{print $2}' > "$W/deleted"
-git diff -U0 "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" \
-  | grep -E '^[-+][^-+]' \
+{ git diff -U0 "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}"
+  while IFS= read -r f; do [ -f "$f" ] && grep -I '' "$f" | sed 's/^/+/'; done < "$W/untracked"
+} > "$W/difftext" || true
+grep -E '^[-+][^-+]' "$W/difftext" \
   | sed -E 's/^[-+]//' \
   | grep -oE '^\s*export\s+(default\s+)?(async\s+)?(function\*?|const|let|var|class|interface|type|enum)\s+[A-Za-z_$][A-Za-z0-9_$]*' \
   | awk '{print $NF}' | sort -u > "$W/symbols" || true
-git diff -U0 "$BASE" -- "${DIFF_PATHS[@]}" "${DIFF_EXG[@]}" \
-  | grep -E '^[-+][^-+]' \
+grep -E '^[-+][^-+]' "$W/difftext" \
   | grep -ioE 'alter table\s+\S+\s+(add|drop|alter)\s+column\s+[a-z_][a-z0-9_]*' \
   | awk '{print $NF}' | sort -u >> "$W/symbols" || true
 while IFS= read -r f; do
@@ -294,15 +303,15 @@ callers_of() {  # <pattern> <fixed:0|1>
     {
       git_grep_head "$pat" "$fixed"
       if [ "$fixed" = 1 ]; then
-        rg --no-messages -l -w -F -e "$pat" "${EXG[@]}" --type ts --type js --type sql -- "${TERRITORY[@]}" 2>/dev/null || true
+        "${RG[@]}" -l -w -F -e "$pat" "${EXG[@]}" --type ts --type js --type sql -- "${TERRITORY[@]}" 2>/dev/null || true
       else
-        rg --no-messages -l -w -e "$pat" "${EXG[@]}" --type ts --type js -- "${TERRITORY[@]}" 2>/dev/null || true
+        "${RG[@]}" -l -w -e "$pat" "${EXG[@]}" --type ts --type js -- "${TERRITORY[@]}" 2>/dev/null || true
       fi
     } | sed -e 's|^\./||' -e 's|^HEAD:||' | sort -u
   elif [ "$fixed" = 1 ]; then
-    rg --no-messages -l -w -F -e "$pat" "${EXG[@]}" --type ts --type js --type sql -- . 2>/dev/null || true
+    "${RG[@]}" -l -w -F -e "$pat" "${EXG[@]}" --type ts --type js --type sql -- . 2>/dev/null || true
   else
-    rg --no-messages -l -w -e "$pat" "${EXG[@]}" --type ts --type js -- . 2>/dev/null || true
+    "${RG[@]}" -l -w -e "$pat" "${EXG[@]}" --type ts --type js -- . 2>/dev/null || true
   fi | sed 's|^\./||' | sort -u
 }
 : > "$W/refused"; : > "$W/tests"; NCALL=0

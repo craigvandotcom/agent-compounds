@@ -308,6 +308,37 @@ out=$(BR_STUB_JSON="$W/bead-delivers-3.json" PATH="$BINDIR:$PATH" "$SCRIPT" --be
   && ok "an empty ## Delivers stays unscoped, not checked at all, unchanged from today" \
   || fail "delivers-empty stays-unscoped" "rc=$rc $out"
 
+# --- 14. a caller under a hidden folder is found; the excluded folders stay excluded ----------
+R19="$W/r19"; mkdir -p "$R19/lib" "$R19/.github/scripts" "$R19/_scratch"; git -C "$R19" init -q
+printf 'export function hiddenSymbol() { return 1 }\n' > "$R19/lib/source.ts"
+printf 'import { hiddenSymbol } from "../../lib/source"\nexport const call = hiddenSymbol()\n' > "$R19/.github/scripts/caller.ts"
+git -C "$R19" add -A >/dev/null; git -C "$R19" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m hidden-base >/dev/null
+printf 'export function hiddenSymbol() { return 2 }\n' > "$R19/lib/source.ts"
+printf 'import { hiddenSymbol } from "../lib/source"\nexport const call = hiddenSymbol()\n' > "$R19/_scratch/probe.ts"
+printf 'const note = hiddenSymbol\n' > "$R19/CHANGELOG.js"
+run "$R19"
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'hiddenSymbol  <- .github/scripts/caller.ts' \
+  && ok "a .ts caller under .github/ is found (hidden folders are searched)" || fail "hidden caller" "rc=$rc $out"
+! printf '%s' "$out" | grep -qE '_scratch|CHANGELOG' \
+  && ok "_scratch and CHANGELOG* callers stay excluded" || fail "scratch exclusion" "rc=$rc $out"
+
+# --- 15. an untracked new module with exports is measured, the index stays empty -------------
+R20="$W/r20"; mkdir -p "$R20/lib"; git -C "$R20" init -q
+printf 'export const keep = 1\n' > "$R20/lib/keep.ts"
+printf 'import { freshExport } from "./fresh"\nexport const use = freshExport()\n' > "$R20/lib/user.ts"
+git -C "$R20" add -A >/dev/null; git -C "$R20" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m untracked-base >/dev/null
+printf 'export function freshExport() { return 1 }\n' > "$R20/lib/fresh.ts"
+run "$R20" --territory lib/fresh.ts
+if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'freshExport  <- lib/user.ts' && ! printf '%s' "$out" | grep -q 'symbols=0'; then
+  ok "an untracked new module's exports are measured (not symbols=0 PASS)"
+else fail "untracked module measured" "rc=$rc $out"; fi
+[ -z "$(git -C "$R20" diff --cached --name-only)" ] && [ -z "$(git -C "$R20" ls-files lib/fresh.ts)" ] \
+  && ok "measuring it leaves the index untouched" || fail "index touched" "$(git -C "$R20" diff --cached --name-only)"
+printf 'rg -l -w freshExport lib\n' > "$W/decl20"
+run "$R20" --territory lib/fresh.ts --declared "$W/decl20"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=1 declared=' \
+  && ok "an untracked module's caller can be declared, like any changed export's" || fail "untracked declared" "rc=$rc $out"
+
 # --- 13. spawns nothing; assurance declared ---------------------------------------------------
 if grep -nE '(^|[^[:alnum:]_-])(claude|codex|droid)[[:space:]]|subagent' "$SCRIPT" >/dev/null; then fail "script invokes an agent"; else ok "diff-closure spawns nothing"; fi
 miss=""; for f in PROBE: SCHEDULE: MODE: ON-FAILURE:; do grep -q "$f" "$SCRIPT" || miss="$miss $f"; done
