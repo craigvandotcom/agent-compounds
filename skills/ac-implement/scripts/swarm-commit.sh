@@ -549,9 +549,25 @@ if [ "$LEDGER_IN_PATHS" -eq 1 ]; then
   fi
 fi
 
-git add -- "${PATHS[@]}" || { echo "swarm-commit: git add failed; nothing committed" >&2; echo "NEXT: handback" >&2; exit 5; }
+# `git commit -- <paths>` takes every TRACKED path (edits and deletions) straight from disk, so
+# only files git has never seen are added. Adding the whole list would leave a rejected commit's
+# files staged in the shared index for the next writer; an entry the caller already staged is
+# never listed here, so the reset below can never touch it.
+untracked_in_paths() {
+  local f
+  NEW_FILES=()
+  while IFS= read -r -d '' f; do NEW_FILES+=("$f"); done \
+    < <(git ls-files --others --exclude-standard -z -- "${PATHS[@]}")
+}
+untracked_in_paths
+if [ "${#NEW_FILES[@]}" -gt 0 ]; then
+  git add -- "${NEW_FILES[@]}" || {
+    git rm -q --cached --ignore-unmatch -- "${NEW_FILES[@]}" >/dev/null 2>&1
+    echo "swarm-commit: git add failed; nothing committed" >&2; echo "NEXT: handback" >&2; exit 5; }
+fi
 
 if ! git commit -F "$MSGFILE" -- "${PATHS[@]}"; then
+  [ "${#NEW_FILES[@]}" -eq 0 ] || git rm -q --cached --ignore-unmatch -- "${NEW_FILES[@]}" >/dev/null 2>&1
   echo "swarm-commit: commit REJECTED (hook or guard); nothing was committed" >&2
   echo "NEXT: repair hook" >&2
   exit 5
@@ -567,7 +583,10 @@ DIVERGED="$(git diff --name-only HEAD -- "${PATHS[@]}")"
 if [ -n "$DIVERGED" ]; then
   echo "swarm-commit: lint-staged divergence, re-adding post-lint bytes:"
   echo "$DIVERGED" | sed 's/^/  /'
-  git add -- "${PATHS[@]}" || { echo "swarm-commit: re-add failed" >&2; echo "NEXT: handback" >&2; exit 5; }
+  untracked_in_paths
+  if [ "${#NEW_FILES[@]}" -gt 0 ]; then
+    git add -- "${NEW_FILES[@]}" || { echo "swarm-commit: re-add failed" >&2; echo "NEXT: handback" >&2; exit 5; }
+  fi
   # --no-verify on the AMEND only: the hook already ran and produced these exact bytes;
   # re-running it here would rewrite and diverge again, forever. Pathspec still scopes it.
   git commit --amend --no-edit --no-verify -- "${PATHS[@]}" >/dev/null \

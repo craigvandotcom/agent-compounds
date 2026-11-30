@@ -232,6 +232,42 @@ if [ "$rc" -eq 5 ] && [ "$(git -C "$R" rev-parse HEAD)" = "$before_head" ]; then
   pass "a guard-rejected commit exits 5 and NOTHING landed locally"
 else fail "commit-rejected fell through: rc=$rc head-moved out=$out"; fi
 
+# --- 10b. a rejecting hook leaves the shared index clean ---------------------------------------
+# The lane adds only files git has never seen, so a rejection must unstage exactly those: not the
+# tracked edit (never staged by the lane) and never an entry the caller had already staged.
+R="$(new_repo rejecting-hook)"
+mkdir -p "$R/.git/hooks"
+printf '#!/bin/sh\necho "guard: foreign reservation" >&2\nexit 1\n' >"$R/.git/hooks/pre-commit"
+chmod +x "$R/.git/hooks/pre-commit"
+printf 'brand new\n' >"$R/new.txt"
+out="$(cd "$R" && "$LANE" --identity t --message-file msg.txt --path mine.txt --path new.txt 2>&1)"; rc=$?
+if [ "$rc" -eq 5 ] && [ -z "$(git -C "$R" diff --cached --name-only)" ] && [ -f "$R/new.txt" ]; then
+  pass "a rejecting hook leaves 'git diff --cached --name-only' empty and the new file on disk"
+else fail "rejecting hook left the index dirty: rc=$rc cached='$(git -C "$R" diff --cached --name-only)' out=$out"; fi
+R="$(new_repo rejecting-prestaged)"
+mkdir -p "$R/.git/hooks"
+printf '#!/bin/sh\nexit 1\n' >"$R/.git/hooks/pre-commit"; chmod +x "$R/.git/hooks/pre-commit"
+printf 'mine\n' >"$R/new.txt"; printf 'theirs\n' >"$R/staged.txt"
+git -C "$R" add -- staged.txt
+out="$(cd "$R" && "$LANE" --identity t --message-file msg.txt --path new.txt --path staged.txt 2>&1)"; rc=$?
+if [ "$rc" -eq 5 ] && [ "$(git -C "$R" diff --cached --name-only)" = "staged.txt" ]; then
+  pass "a rejecting hook unstages only what the lane added; the caller's own staged entry survives"
+else fail "rejecting hook touched a caller-staged entry: rc=$rc cached='$(git -C "$R" diff --cached --name-only)'"; fi
+
+# --- 10c. deletions commit with no special case: rm and git rm -----------------------------------
+R="$(new_repo rm-deletion)"
+rm "$R/mine.txt"
+out="$(cd "$R" && "$LANE" --identity t --message-file msg.txt --path mine.txt 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && ! git -C "$R" cat-file -e HEAD:mine.txt 2>/dev/null && [ -z "$(git -C "$R" diff --cached --name-only)" ]; then
+  pass "a plain rm deletion commits through the lane"
+else fail "rm deletion: rc=$rc out=$out"; fi
+R="$(new_repo git-rm-deletion)"
+git -C "$R" rm -qf -- mine.txt
+out="$(cd "$R" && "$LANE" --identity t --message-file msg.txt --path mine.txt 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && ! git -C "$R" cat-file -e HEAD:mine.txt 2>/dev/null; then
+  pass "a git rm deletion commits through the lane"
+else fail "git rm deletion: rc=$rc out=$out"; fi
+
 # --- 11. NON-WORKER writer: no worker context at all -----------------------------------------
 # A scheduled job invokes the lane directly. No AGENT_NAME, no reservation, no swarm run id,
 # no worker environment of any kind — env -i strips the lot. The lane must still work.
