@@ -8,7 +8,7 @@ what bead mode binds, and it is a MANDATORY load for a bead run.
 | knob | bead mode |
 | --- | --- |
 | **TARGET** | the epic id |
-| **ARTIFACT** | the epic plus its OPEN children, exported to one file by `scripts/bead-artifact.py export --ids <epic>,<open children>` — export runs `bead.py check` on each id; a REFUSED verdict still exports, as `CHECK:` lines (polish is the repair lane) — only NOT-GATED aborts. Never a closed bead: a closed description is the record of what shipped, and export REFUSES a closed id (see § Scope). Export ends with the seams sweep (§ Seams sweep at export) over every plan-less bead the `seams-missing` rule covers |
+| **ARTIFACT** | the epic plus its OPEN children, exported to one file by `scripts/bead-artifact.py export --ids <epic>,<open children>` — export runs `bead.py check` on each id; a REFUSED verdict still exports and is printed to stderr (polish is the repair lane; VALIDATE gives the live verdict each round) — only NOT-GATED aborts. Never a closed bead: a closed description is the record of what shipped, and export REFUSES a closed id (see § Scope). Export ends with the seams sweep (§ Seams sweep at export) over every plan-less bead the `seams-missing` rule covers |
 | **CHECKLIST** | `references/bead-checklist.md` |
 | **VALIDATE** | `python3 <scripts>/bead-artifact.py validate --artifact <artifact>` — one verdict per bead (exit 1 on any RED, 2 on any CANNOT-CHECK, never a pass), read-only. It runs `skills/_tools/bead.py check` on each block's own meta-header line plus its description (a scratch file, so type and labels come off that bead's own artifact-block header) — the same rules the restamp gate's final `bead.py check` runs, element 4 included, in one call; `bead.py check` names on one line whichever board-only leg it cannot run without a live id, never silent. Either RED blocks the round from recording. ONE entry point for both readers, so a bead VALIDATE passes never gets downgraded at restamp for a content reason `bead.py check` could have caught. A `seams-missing` RED (a round added a `## Delivers` path to a plan-less bead) is repaired in the same round by running the sweep's steps 1 to 3 on that bead, never by hand-writing `## Seams` |
 | **READERS** | ONE `coordinator` per round — it applies its own edits and must fix a VALIDATE RED itself, so it needs judgment tier AND the Edit tool; `references/reader-prompt.md` verbatim |
@@ -22,7 +22,7 @@ Read child status BEFORE scoping. The ids are the epic plus every child still op
 request for "all open beads" resolves to the epics that HAVE open children. An epic whose
 children are all closed is not polished — it is done-checked (`bead-checklist.md` §
 epic done-check): run its own probes, and each red one is a finding that blocks the
-close, never a decline.
+close.
 A bead with no epic is its own TARGET and a one-bead artifact; several open standalones may
 share one artifact to share the round cost, and a closed one is refused like any other.
 Measured 2026-09-15: "all open beads" run as "all open epics" rewrote 52 closed descriptions
@@ -43,7 +43,7 @@ untouched until writeback.
 2. **One reader per object with a command**, sent `skills/ac-plan/references/plan-seams-reader.md`
    verbatim, spawned by this session in parallel (the same prompt `ac-plan` step 4 sends, not
    a second copy). `<DELIVERABLES>` is the bead's `## Delivers` plus its ACs. `<FILES>` is the
-   command's output tagged SOURCE, plus the test globs `**/*<stem>*.test.*` and, when
+   command's output tagged SOURCE, plus the test globs `**/*<stem>*.test.*` (the stem minus any trailing `.test`) and, when
    `factory.json` sets `journeys_dir`, that directory. The test globs are never empty, so
    `no-test-globs` cannot fire.
 3. **Write `## Seams`** into the bead's artifact block from the reports: the SEAMS rows, the

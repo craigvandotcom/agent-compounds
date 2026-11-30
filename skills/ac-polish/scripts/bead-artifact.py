@@ -30,10 +30,10 @@ never miscounting it as a refusal. Any OTHER sweep refusal now fails the whole w
 
 Export runs `skills/_tools/bead.py check` on every id — the one refusing command for every
 measurable bead rule — but polish is the repair lane: a REFUSED verdict no longer blocks the
-export. The bead is written anyway, and its refusal lines land as `<!-- CHECK: ... -->`
-comments in the block's header, ignored by writeback and never landed into the description
-(ac-m9y4.8 gated the whole set; a repair lane cannot be refused into the one tool that repairs
-it). Fail-closed still holds for a check that could not RUN: bead.py missing, unrunnable, or
+export. The bead is written anyway and the refusal is printed to stderr in full, never into
+the artifact: a stored verdict goes stale the moment round 1 repairs the body, and `validate`
+gives the live one each round (ac-m9y4.8 gated the whole set; a repair lane cannot be refused
+into the one tool that repairs it). Fail-closed still holds for a check that could not RUN: bead.py missing, unrunnable, or
 crashing is NOT-GATED and aborts the whole export, writing nothing.
 
 The dry run walks the same branches as the write and withholds only the `br` call. A dry run
@@ -84,9 +84,8 @@ BEAD_PY = os.path.join(_TOOLS_DIR, "bead.py")
 
 DELIM = re.compile(r"<!-- BEAD:([^ ]+) -->\n(.*?)\n<!-- /BEAD:\1 -->", re.S)
 
-# A `bead.py check` REFUSED verdict lands in the block's header as one or more of these —
-# never in the description, and never counted toward `base:` (computed from the live bead,
-# not the artifact). `parse()` strips them on the way back in.
+# Export no longer writes these header lines; an artifact exported before that still carries
+# them, so `parse()` keeps stripping them on the way back in — they never reach a description.
 CHECK_LINE = re.compile(r"^<!--\s*CHECK:.*-->\s*$")
 
 # `## Consumes` is one `- <blocker-id> -> <artifact>` per line or the single word `none`
@@ -193,7 +192,7 @@ def certify(bead_id, timeout=600):
     if r.returncode not in (0, 1, 2) or "Traceback (most recent call last)" in out:
         return 2, f"bead.py check crashed (exit {r.returncode}): {out.strip()[:300]}"
     if r.returncode != 0:
-        return r.returncode, out.strip()[:300]
+        return r.returncode, out.strip()
     return 0, None
 
 
@@ -226,9 +225,8 @@ def cmd_export(args):
             die(2, f"NOT-GATED — bead.py could not certify {bead_id}: {msg}")
         # A REFUSED (code 1) verdict is NOT a reason to withhold the bead — polish is the
         # repair lane, and the beads `bead.py check` refuses are exactly the ones a repair
-        # round must be able to take. Record the refusal in the block header (never the
-        # description, never `base:`) and write the bead anyway; only NOT-GATED (above)
-        # still aborts the whole export.
+        # round must be able to take. Say it on stderr and write the bead anyway; only
+        # NOT-GATED (above) still aborts the whole export.
         labels = ",".join(d.get("labels") or []) or "none"
         header = [
             f"<!-- BEAD:{bead_id} -->",
@@ -238,8 +236,6 @@ def cmd_export(args):
         ]
         if code == 1:
             print(f"bead-artifact: CHECK REFUSED {bead_id} — {msg}", file=sys.stderr)
-            header.append("<!-- CHECK: REFUSED -->")
-            header += [f"<!-- CHECK: {line} -->" for line in (msg or "").splitlines() or [""]]
         blocks += header + [
             "",
             (d.get("description") or "").rstrip(),
@@ -275,7 +271,7 @@ def parse(path):
         head = lines[0][2:]
         title = head.split(" — ", 1)[1] if " — " in head else head
         rest = lines[2:]
-        # A REFUSED export leaves `<!-- CHECK: ... -->` lines directly after the meta line
+        # An older export left `<!-- CHECK: ... -->` lines directly after the meta line
         # (header area, before the blank line + description) — writeback ignores them; they
         # must never land in the description it writes back.
         i = 0

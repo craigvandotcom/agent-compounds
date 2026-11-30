@@ -354,9 +354,9 @@ else:
 # Polish is the repair lane: a `bead.py check` REFUSED (a bead whose Consumes names an
 # artifact absent from the tree and unpromised by its blocker's own Delivers) must still be
 # EXPORTED — those are exactly the beads a repair round has to take (ac-m9y4.8 gated the
-# whole set; that refused the repair lane out of its own tool). The refusal lands as
-# `<!-- CHECK: ... -->` header comments, never in the description (ac-t1 above already
-# exercises the OK leg of the same certify() call, with no CHECK lines at all).
+# whole set; that refused the repair lane out of its own tool). The refusal is printed to
+# stderr and no `<!-- CHECK: ... -->` header line is written: VALIDATE gives the live verdict
+# each round, so a stored one is stale noise (ac-t1 above already exercises the OK leg).
 BADCONSUMES = bead("ac-t10", "tenth", [])
 BADCONSUMES["description"] = "## Consumes\n- ac-t1 -> `nonexistent/path/that/does/not/exist.md`\n"
 write(os.path.join(FIX, "ac-t10.json"), json.dumps(BADCONSUMES))
@@ -365,19 +365,16 @@ r = subprocess.run([sys.executable, SCRIPT, "export", "--out", OUTDIR4, "--ids",
                    capture_output=True, text=True, cwd=W, env=ENV)
 ARTIFACT4_PATH = os.path.join(OUTDIR4, "artifact.md")
 artifact4 = read(ARTIFACT4_PATH) if os.path.exists(ARTIFACT4_PATH) else ""
-if r.returncode == 0 and "CHECK REFUSED ac-t10" in (r.stdout + r.stderr) \
-        and "<!-- CHECK: REFUSED -->" in artifact4 \
-        and "<!-- CHECK: bead.py check: REFUSED ac-t10" in artifact4 \
-        and "<!-- BEAD:ac-t10 -->" in artifact4:
-    ok("export: bead.py check REFUSED still exports the bead, with CHECK lines recording "
-       "the refusal in the block header")
+if r.returncode == 0 and "CHECK REFUSED ac-t10" in r.stderr \
+        and "<!-- BEAD:ac-t10 -->" in artifact4 and "## Consumes" in artifact4:
+    ok("export: bead.py check REFUSED still exports the bead, the refusal printed to stderr")
 else:
-    fail("export certify refused -> CHECK lines",
+    fail("export certify refused -> stderr",
          f"rc={r.returncode}\n{r.stdout}{r.stderr}\n{artifact4[:500]}")
-if "## Consumes" in artifact4 and "<!-- CHECK:" not in artifact4.split("## Consumes", 1)[1]:
-    ok("export: the CHECK lines sit in the header, never inside the description body")
+if "CHECK:" not in artifact4:
+    ok("export: a fresh artifact carries no CHECK header line")
 else:
-    fail("CHECK lines leaked into description", artifact4[:500])
+    fail("CHECK line written by export", artifact4[:500])
 
 # NOT-GATED (bead.py missing/crashing) is the ONLY check outcome that still aborts export
 # whole — writing nothing, even for the first (otherwise clean) id in the set. Exercised
@@ -407,10 +404,13 @@ finally:
     os.environ.clear()
     os.environ.update(_ENV_BEFORE)
 
-# writeback round-trip: a REFUSED bead's CHECK lines must be stripped on the way back in —
-# they must never land in the description br update writes.
+# writeback round-trip: an artifact exported BEFORE the CHECK lines were dropped still carries
+# them, so they must be stripped on the way back in — never landing in the description br
+# update writes.
 ART10 = os.path.join(W, "artifact-refused-roundtrip.md")
-write(ART10, artifact4)
+_old_meta = next(ln for ln in artifact4.split("\n") if ln.startswith("type: "))
+write(ART10, artifact4.replace(_old_meta, _old_meta + "\n<!-- CHECK: REFUSED -->\n"
+                               "<!-- CHECK: bead.py check: REFUSED ac-t10 -->", 1))
 rc, out, log = run_writeback("--apply", artifact=ART10)
 upd10 = [ln for ln in log if ln.startswith("update ac-t10 ")]
 if rc == 0 and upd10 and "WROTE ac-t10" in out:

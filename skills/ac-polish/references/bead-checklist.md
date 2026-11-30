@@ -131,7 +131,7 @@ is the reader doing its job; reaching for a finding to justify the round is not.
 
 - An epic with no open children has nothing left to polish — its beads are records. Run
   the epic's OWN `Probe:` lines at HEAD and report each exit.
-- Every red probe is a finding with a disposition, never DECLINED: name what blocks the
+- Every red probe is a finding with a disposition: name what blocks the
   close — a renamed path the probe cites (refine the probe), a sibling that never landed
   its piece (a bead), a baseline failure outside the epic (name the owner). Never "drift".
 - Does `## Delivers` name a real path, present at HEAD? A child bead id or prose is not one.
@@ -142,7 +142,7 @@ is the reader doing its job; reaching for a finding to justify the round is not.
 
 Grade the quote the schema requires (`bead-schema.md`: a child AC quotes its plan
 "Done when:" verbatim and adds only the probe; the epic's AC is the silver bullet
-verbatim). A NO below is a correctness finding — never DECLINED.
+verbatim). A NO below is a correctness finding.
 
 - Does every child AC quote a plan "Done when:" verbatim, and add only the probe?
   An AC that quotes no plan "Done when:" did not carry the approved line.
