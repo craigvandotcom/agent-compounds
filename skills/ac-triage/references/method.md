@@ -185,11 +185,22 @@ One-line intent, synthesized from {N} reports.
 
 ## Phase 3c — group + file (before the report)
 
-**Per-run epic:** if this run created 2+ finding-beads (Phase 3a), group them under one
-epic (`br create -t epic "Triage <date> — findings" -l origin:ac-triage`, children linked via parent-child
-deps) so the batch ships to refinement and the loop as one cohesive
-unit — read the parent-child edge back (`br show` on both ends). 0–1 beads → no epic (don't inflate). Backlog candidates (Phase 3b) aren't beads —
-they don't count toward this threshold and aren't epic children.
+**Per-run epic:** if this run created 2+ finding-beads (Phase 3a), group them under one epic so the
+batch ships to refinement and the loop as one cohesive unit. Create it from the block below
+(`br create -t epic "<the title: line, <date> filled>" -l origin:ac-triage -d "$(cat <body-file>)"`, the
+body being everything after the title line), link each finding as a parent-child child, and read the edge
+back (`br show` on both ends). 0–1 beads → no epic (don't inflate). Backlog candidates (Phase 3b) aren't
+beads — they don't count toward this threshold and aren't epic children.
+
+<!-- epic-body:start -->
+title: Triage <date> — every finding this run filed ships to refinement as one batch
+## Success Criteria
+Every finding this triage run filed hangs under this one epic, so the batch moves to refinement and the loop as a single unit.
+
+## Acceptance Criteria
+- Done when: every child of this epic is closed.
+  Probe: `br epic status --json | jq -e '.[] | select(.epic.title == "<the title: line>") | .eligible_for_close'` — tier: none
+<!-- epic-body:end -->
 
 Beads ship `unrefined` — there is no in-session refine step. Refinement happens through
 `ac-polish` (bead mode), the only sanctioned path to the `refined` label via
