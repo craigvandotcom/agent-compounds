@@ -3,8 +3,10 @@
 #
 # Eligibility is the whole filter: status `open` · label `refined` · type not `decision` · none
 # of the labels epic / human-gate / device / unrefined · assignee unset or --actor · title not
-# prefixed `PREMISE-FAILED:`. Order: bugs, then other work, then epics — an epic surfaces only
-# when no child is left, so it is the terminal pick — each by priority, then age.
+# prefixed `PREMISE-FAILED:` · no `## Delivers` path shared with an in_progress bead (OVERLAP —
+# held, never picked nor counted; one `br list --status in_progress` read).
+# Order: bugs, then other work, then epics — an epic surfaces only when no child is left, so it
+# is the terminal pick — each by priority, then age.
 #
 # The prod-write gate is claim-time eligibility: a bead labelled `sensitive-prod` (ac-polish's
 # stamp for beads-standards' prod-write predicate) is eligible only with a CLOSED `blocks` edge
@@ -14,7 +16,7 @@
 #
 # Usage:  pick.sh [--actor NAME] [--burned "id id …"]   → `<id>`, `EPIC <id>`, or `DRY`
 #         pick.sh --count [--actor NAME]               → the eligible pool size
-# Stderr: `GATED <id>` / `MALFORMED <id>: no DECISION blocks edge` / `PROTECTED <id>`, one per skipped bead.
+# Stderr: `GATED <id>` / `MALFORMED <id>: no DECISION blocks edge` / `PROTECTED <id>` / `OVERLAP <id>`, one per skipped bead.
 # Autopilot: with AC2_AUTOPILOT=1 and an enabled factory.json autopilot block (autopilot.sh), a priority
 #         above max_priority is never offered and a bead delivering a protect-matched path is PROTECTED;
 #         pick and --count agree. A misconfigured block exits 2 NOT-GATED.
@@ -98,10 +100,47 @@ rows=$(printf '%s' "$ready" | jq -r --arg me "$ACTOR" --argjson cap "$CAP" '
   | .[] | [.id, .issue_type, ((.labels // []) | index("sensitive-prod") != null)] | @tsv') \
   || { echo "NOT-GATED: ready rows unparseable" >&2; echo "NEXT: handback" >&2; exit 2; }
 
+# Overlap: a candidate whose `## Delivers` shares a path with an in_progress bead is held back
+# (one `br list --status in_progress` read), so two workers never edit one file at once. Held
+# beads are neither picked nor counted; the holder's close frees them on a later pick.
+inprog=$(br_call list --status in_progress --json --limit 0) \
+  || { echo "NOT-GATED: br list --status in_progress failed" >&2; echo "NEXT: handback" >&2; exit 2; }
+OVERLAP_IDS=$(printf '%s\n%s\n' "$inprog" "$ready" | python3 -c '
+import json, os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import bead
+
+def rows(d):
+    return d["issues"] if isinstance(d, dict) else d
+
+def norm(p):
+    return p[2:] if p.startswith("./") else p
+
+def paths(r):
+    return {norm(p) for d in bead.delivers(r.get("description") or "") for p in d["paths"]}
+
+# two JSON documents on stdin (in_progress, then ready) — piped, never argv (128 KB per-arg cap)
+dec, text, pos, docs = json.JSONDecoder(), sys.stdin.read(), 0, []
+while len(docs) < 2:
+    while text[pos].isspace():
+        pos += 1
+    d, pos = dec.raw_decode(text, pos)
+    docs.append(rows(d))
+held = set()
+for r in docs[0]:
+    if r.get("status") == "in_progress":
+        held |= paths(r)
+for r in docs[1]:
+    if held & paths(r):
+        print(r["id"])
+' "$BEAD_PY_TOOL") \
+  || { echo "NOT-GATED: bead Delivers overlap unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
+
 n=0
 while IFS=$'\t' read -r id type prod; do
   [ -n "$id" ] || continue
   case " $BURNED " in *" $id "*) continue ;; esac
+  case $'\n'"$OVERLAP_IDS"$'\n' in *$'\n'"$id"$'\n'*) echo "OVERLAP $id" >&2; continue ;; esac
   case "$PROTECTED_IDS" in *" $id "*) echo "PROTECTED $id" >&2; continue ;; esac
   if [ "$prod" = true ]; then
     # DECISION edge via bead.py: total/closed counts of this bead's `blocks` edges onto a

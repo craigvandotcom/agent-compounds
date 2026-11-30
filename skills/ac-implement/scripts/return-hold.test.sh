@@ -42,6 +42,7 @@ case $cmd in
     record "$@"
     for a in "$@"; do case "$a" in human-gate) printf 'human-gate\n' >>"$labels_f" ;; esac; done ;;
   ready) cat "$FIX/ready.json" ;;
+  list)  echo "[]" ;;
   *) exit 9 ;;
 esac
 STUB

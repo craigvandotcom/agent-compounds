@@ -24,6 +24,8 @@ case $1 in
   ready) [ -f "$FIX/ready.fail" ] && { echo '{"error":{"message":"database locked"}}'; exit 1; }
          [ -f "$FIX/ready.envelope" ] && { echo '{"error":{"message":"schema mismatch"}}'; exit 0; }
          cat "$FIX/ready.json" ;;
+  list)  [ -f "$FIX/list.fail" ] && exit 1
+         if [ -f "$FIX/inprogress.json" ]; then cat "$FIX/inprogress.json"; else echo '[]'; fi ;;
   show)  shift
          id=""
          for a in "$@"; do case "$a" in --json) ;; *) id="$a" ;; esac; done
@@ -169,6 +171,25 @@ done
 want=$(AC2_AUTOPILOT=1 bash "$PICK" --count 2>/dev/null)
 if [ "$picks" = "$want" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL drain vs --count: drained $picks, counted $want"; fi
 cd "$SELF_DIR" || exit 1
+
+# 9 — overlap: a candidate sharing a Delivers path with an in_progress bead is held back — never
+# picked, never counted — and a failed in_progress read is NOT-GATED, never a pick.
+reset
+ready "$(dbead ov-held 0 2025-01-01 skills/shared.sh)" \
+      "$(dbead ov-free 1 2025-01-02 skills/free.sh)"
+printf '[%s]' "$(dbead ov-busy 0 2025-01-01 skills/shared.sh | jq -c '.status = "in_progress" | .assignee = "w1"')" > "$FIX/inprogress.json"
+check "overlap: the bead sharing a path with an in_progress bead is skipped" ov-free 0
+check_err "overlap: the held bead is reported" "^OVERLAP ov-held$"
+check "overlap: held beads are not counted" 1 0 --count
+check "overlap: only the held bead left is DRY" DRY 1 --burned ov-free
+printf '{"issues":[%s]}' "$(dbead ov-busy 0 2025-01-01 ./skills/shared.sh | jq -c '.status = "in_progress"')" > "$FIX/inprogress.json"
+check "overlap: an object-shaped list and a ./ prefix still overlap" ov-free 0
+printf '[%s]' "$(dbead ov-busy 0 2025-01-01 skills/shared.sh | jq -c '.status = "in_progress"')" > "$FIX/inprogress.json"
+: > "$FIX/list.fail"
+check "overlap: a failed in_progress read is NOT-GATED" "" 2
+check_err "overlap: the failed read tells the worker what to do next (NEXT: handback)" "NEXT: handback"
+rm -f "$FIX/list.fail" "$FIX/inprogress.json"
+check "overlap: no in_progress bead holds nothing back" ov-held 0
 
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = 0 ]
