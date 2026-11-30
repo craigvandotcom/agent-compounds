@@ -10,7 +10,7 @@
 #
 # The states this suite pins:
 #   lanes present      — MISSION_ROOT + a MEMORY_HOOK_APPS_LIST fixture resolve per-lane
-#                        lines, ordered domain rules > app rules > domain facts
+#                        lines, ordered domain rules > app rules; a fact is never listed
 #   list ABSENT        — the DOMAIN lane still renders, and one line says no apps list is
 #                        there, naming the path it looked for
 #   list EMPTY         — the domain lane still renders, and the disclosure says the list
@@ -74,20 +74,23 @@ if [ "$rc" = 0 ]; then
   for expect in \
     "- **fixture-domain-rule** (mission)" \
     "- **fixture-app-rule** (app-one)" \
-    "- **fixture-other-rule** (app-two)" \
-    "- **fixture-domain-fact** (mission)"; do
+    "- **fixture-other-rule** (app-two)"; do
     printf '%s\n' "$out" | grep -qF -- "$expect" \
       && ok "lanes: emitted '$expect'" \
       || { bad "lanes: missing '$expect'"; printf '%s\n' "$out"; }
   done
+  if printf '%s\n' "$out" | grep -qF -- 'fixture-domain-fact'; then
+    bad "rules only: a fact note was listed"; printf '%s\n' "$out"
+  else
+    ok "rules only: the fact note is not listed"
+  fi
   printf '%s\n' "$out" > "$W/out1"
   d=$(grep -nF -- 'fixture-domain-rule' "$W/out1" | cut -d: -f1)
   a=$(grep -nF -- 'fixture-app-rule' "$W/out1" | cut -d: -f1)
-  f=$(grep -nF -- 'fixture-domain-fact' "$W/out1" | cut -d: -f1)
-  if [ -n "$d" ] && [ -n "$a" ] && [ -n "$f" ] && [ "$d" -lt "$a" ] && [ "$a" -lt "$f" ]; then
-    ok "lanes: ordered domain rules > app rules > domain facts"
+  if [ -n "$d" ] && [ -n "$a" ] && [ "$d" -lt "$a" ]; then
+    ok "lanes: ordered domain rules > app rules"
   else
-    bad "lanes: order wrong (domain=$d app=$a fact=$f)"; printf '%s\n' "$out"
+    bad "lanes: order wrong (domain=$d app=$a)"; printf '%s\n' "$out"
   fi
   if printf '%s\n' "$out" | grep -q 'no memory lanes are configured'; then
     bad "lanes: a configured list still printed the no-lanes disclosure"
@@ -106,6 +109,27 @@ else
   bad "determinism: two runs differ"
 fi
 
+# --- fact saved between two runs: the digest is byte-identical ------------------------
+memory "$W/mission/memory/auto/late-fact.md" fixture-late-fact fact "Saved after the first run."
+run_digest "$W/infra/apps.list" > "$W/out3"
+if cmp -s "$W/out1" "$W/out3"; then
+  ok "rules only: saving a fact note leaves the digest byte-identical"
+else
+  bad "rules only: a saved fact note changed the digest"
+fi
+
+# --- cap: overflow says rules, names no count ------------------------------------------
+mkdir -p "$W/big/memory/auto"
+for i in $(seq 1 61); do memory "$W/big/memory/auto/r$i.md" "big-rule-$i" rule "Rule $i."; done
+out="$(MISSION_ROOT="$W/big" INFRA_ROOT="$W/infra" MEMORY_HOOK_APPS_LIST="$W/missing.list" \
+       python3 "$DIGEST" 2>/dev/null)"
+if printf '%s\n' "$out" | grep -qF -- '- *(more rules not shown — search qmd)*' \
+   && ! printf '%s\n' "$out" | grep -q 'more memories not shown'; then
+  ok "cap: overflow line says rules and names no count"
+else
+  bad "cap: overflow line wrong"; printf '%s\n' "$out" | tail -2
+fi
+
 # --- transition: the old caller's arguments are ignored ------------------------------
 out="$(run_digest "$W/infra/apps.list" "$W/mission" "$W/mission/software/app-one")"; rc=$?
 if [ "$rc" = 0 ] && [ "$out" = "$(cat "$W/out1")" ]; then
@@ -118,7 +142,6 @@ fi
 out="$(run_digest "$W/missing.list")"; rc=$?
 if [ "$rc" = 0 ] \
    && printf '%s\n' "$out" | grep -qF -- '- **fixture-domain-rule** (mission)' \
-   && printf '%s\n' "$out" | grep -qF -- '- **fixture-domain-fact** (mission)' \
    && printf '%s\n' "$out" | grep -q 'no memory lanes are configured' \
    && printf '%s\n' "$out" | grep -qF "no apps list at $W/missing.list" \
    && ! printf '%s\n' "$out" | grep -qF -- '**fixture-app-rule**'; then
