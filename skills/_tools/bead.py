@@ -999,8 +999,13 @@ def probe_red_violations(probe_list, human_gate_exempt, timeout=60):
         if not probe_is_executable(p):
             not_executed.append(p)
             continue
+        rc = run_probe(p, timeout=timeout)
+        if rc in (124, 127):
+            # a timeout or a command-not-found measured nothing — never RED, never a verdict
+            not_executed.append(p)
+            continue
         executed.append(p)
-        if run_probe(p, timeout=timeout) == 0:
+        if rc == 0:
             green.append(p)
     if not_executed:
         info.append("NOT-EXECUTED: " + "; ".join(f"`{p}`" for p in not_executed))
@@ -1182,7 +1187,8 @@ def refined_human_gate_violation(labels):
 
 
 def task_feature_delivers_violation(issue_type, desc):
-    """A `task`/`feature` bead whose `## Delivers` is empty (NO-DELIVERS) or prose-only —
+    """A `task`/`feature`/`bug` bead (a bug may be FILED without files; it cannot be `refined`
+    until polish names them) whose `## Delivers` is empty (NO-DELIVERS) or prose-only —
     no path-shaped artifact once each bullet's own `touchers:` line is excluded
     (UNVERIFIABLE-DELIVERS) — can never carry a closable claim: close-evidence-check.sh
     already refuses these closes, so passing either through VALIDATE or a restamp sends a
@@ -1192,17 +1198,17 @@ def task_feature_delivers_violation(issue_type, desc):
     bd-pz8md, bd-1s800). The caller exempts a human-gate bead (a decision/action for a
     human, routinely typed `task`, never expected to carry an artifact) — never checked
     here, since this function has no label to read."""
-    if issue_type not in ("task", "feature"):
+    if issue_type not in ("task", "feature", "bug"):
         return None
     body = section(desc, "Delivers")
     if not body.strip():
-        return ("NO-DELIVERS: task/feature bead has no populated '## Delivers' section, "
+        return ("NO-DELIVERS: task/feature/bug bead has no populated '## Delivers' section, "
                  "so no close can carry evidence")
     non_touchers = "\n".join(
         ln for ln in body.splitlines() if not _TOUCHERS_LINE_RE.match(ln)
     )
     if not extract_paths(non_touchers):
-        return ("UNVERIFIABLE-DELIVERS: task/feature bead's '## Delivers' is prose-only; "
+        return ("UNVERIFIABLE-DELIVERS: task/feature/bug bead's '## Delivers' is prose-only; "
                  "add a path-shaped artifact")
     return None
 

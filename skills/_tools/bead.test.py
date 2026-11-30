@@ -688,6 +688,16 @@ check(r_notexec[0] == [] and any("NOT-EXECUTED" in m for m in r_notexec[2]),
       "probe_red_violations: an unresolvable interpreter goes on the NOT-EXECUTED list, "
       "never a silent skip and never forced into a refusal", r_notexec)
 
+# A probe that exits 127 (command not found inside it) or 124 (timed out) measured nothing:
+# NOT-EXECUTED, never RED, and never counted green either.
+for _code in (127, 124):
+    r_code = bead.probe_red_violations(['sh -c "exit %d"' % _code], False)
+    check(r_code[0] == [] and any("NOT-EXECUTED" in m for m in r_code[2]),
+          "probe_red_violations: a probe exiting %d is NOT-EXECUTED, never a verdict" % _code, r_code)
+r_127_red = bead.probe_red_violations(['sh -c "exit 127"', "false"], False)
+check(r_127_red[0] == [] and any("exit 127" in m for m in r_127_red[2]),
+      "probe_red_violations: a 127 probe beside a real RED probe leaves the RED one standing", r_127_red)
+
 # --- consumes_violations: on-disk existence, or promised by the blocker's Delivers -----
 
 _ctmp = _tf.mkdtemp()
@@ -831,9 +841,13 @@ check(r_touchers_only is not None and r_touchers_only.startswith("UNVERIFIABLE-D
 REAL_DELIVERS_DESC = "## Intent\nsomething.\n\n## Delivers\n- lib/parser.sh\n\n## Consumes\n- none\n"
 check(bead.task_feature_delivers_violation("task", REAL_DELIVERS_DESC) is None,
       "task_feature_delivers_violation: a task with a real path-shaped Delivers artifact is clean")
-check(bead.task_feature_delivers_violation("bug", PROSE_DELIVERS_DESC) is None,
-      "task_feature_delivers_violation: the leg stays scoped to task/feature; a bug is exempt "
-      "even with a prose-only Delivers")
+check((bead.task_feature_delivers_violation("bug", PROSE_DELIVERS_DESC) or "").startswith("UNVERIFIABLE-DELIVERS"),
+      "task_feature_delivers_violation: a bug with a prose-only Delivers is refused — a bug may be "
+      "filed without files but cannot be refined until polish names them")
+check((bead.task_feature_delivers_violation("bug", NO_DELIVERS_DESC) or "").startswith("NO-DELIVERS"),
+      "task_feature_delivers_violation: a bug with no Delivers section is NO-DELIVERS")
+check(bead.task_feature_delivers_violation("bug", REAL_DELIVERS_DESC) is None,
+      "task_feature_delivers_violation: a bug with a real path-shaped Delivers artifact is clean")
 
 # --- probe_runs_something / probe_presence_code_violation: PROBE-PRESENCE --------------
 # Moved into bead.py FROM stamp-refined.sh's own inline copy (checker recheck 2026-09-28,

@@ -572,6 +572,25 @@ if [ "$GATE_RC" -eq 2 ] && printf '%s' "$out" | grep -q 'NOT-CHECKED'; then
   pass "AC3a: a probe that cannot run is NOT-CHECKED (exit 2), never a pass"
 else fail "AC3a: rc=$GATE_RC out=$out"; fi
 
+# --- 3a': a probe whose own command exits 127 (not found) or 124 (timed out) — its lead word
+# resolves, so the lead-word check passes — measured nothing: NOT-CHECKED, never `refuse GREEN`.
+for CODE in 127 124; do
+  R="$(mkcase "probe-exit-$CODE")"; write_harness "$R"; board "$R" in_progress worker
+  fly "$R"; fix_subject "$R"
+  cat >>"$R/body.md" <<EXTRA
+
+## Extra
+- a probe that ends $CODE.
+  Probe: \`sh -c 'exit $CODE'\` — tier: none
+EXTRA
+  board "$R" in_progress worker
+  out="$(gate "$R" --reason "$REASON")"
+  GATE_RC=$(cat "$RCFILE")
+  if [ "$GATE_RC" -eq 2 ] && printf '%s' "$out" | grep -q 'NOT-CHECKED' && ! printf '%s' "$out" | grep -q 'CLOSE-REFUSED'; then
+    pass "AC3a': a probe exiting $CODE is NOT-CHECKED (exit 2), never refuse GREEN"
+  else fail "AC3a' ($CODE): rc=$GATE_RC out=$out"; fi
+done
+
 # --- 3b: green exit code, ZERO assertion results -------------------------------------------------
 R="$(mkcase coverage-silent)"; write_silent_harness "$R"; board "$R" in_progress worker
 # make the silent harness RED for the flight, then GREEN for the close, without editing it:

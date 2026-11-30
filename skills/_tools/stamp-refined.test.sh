@@ -273,7 +273,7 @@ EOF
 chmod +x "$MOCK2/br"
 
 RED_OK='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n'
-RED_PROBED='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n\n## Acceptance Criteria\n- The fix lands.\n  Probe: `grep -q "the fix" src/x.ts` — tier: none\n'
+RED_PROBED='## Declared RED\nTest `x` must FAIL before the fix; assert exit 1.\n\n## Acceptance Criteria\n- The fix lands.\n  Probe: `grep -q "the fix" docs/x.md` — tier: none\n\n## Delivers\n- fix: docs/x.md\n\n## Seams\n- docs/x.md · new — no touchers\n'
 SH_BARE='## Acceptance Criteria\n- The script exists.\n  Probe: `test -x scripts/x.sh` — tier: none\n- The script contains the marker.\n  Probe: `grep -q marker scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n'
 SH_RUNS='## Acceptance Criteria\n- The script is run.\n  Probe: `test -x scripts/x.sh && bash scripts/x.sh` — tier: none\n\n## Delivers\n- script: scripts/x.sh\n\n## Seams\n- scripts/x.sh · new — no touchers\n'
 SH_SEAMS_SQL="$(printf "$SH_RUNS")"$'\n'"- scripts/x.sh reads rows the way \`psql\` does: UPDATE users SET a = 1 is quoted as a caller, never run here."

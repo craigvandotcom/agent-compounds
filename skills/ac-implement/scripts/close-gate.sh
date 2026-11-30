@@ -638,6 +638,12 @@ while IFS= read -r pr; do
     sh -c "$pr" >/dev/null 2>&1 </dev/null
   fi
   rc=$?
+  # A timeout (124) or a command that could not be found (127) is no verdict: the probe
+  # never measured the work, so reading it as red would refuse a close on a fact nobody
+  # observed. Fail-fast stays; only this reading changes.
+  case "$rc" in 124|127)
+    not_checked "GREEN" "probe '$pr' exited $rc (124 = timed out, 127 = a command in it was not found) — it did not run to a verdict, so it is neither green nor red" ;;
+  esac
   PROBE_RUN=$(( PROBE_RUN + 1 ))
   PROBE_RESULTS+=("$pr => exit $rc")
   [ "$rc" -eq 0 ] && PROBE_GREEN=$(( PROBE_GREEN + 1 ))
