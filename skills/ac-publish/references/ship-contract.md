@@ -17,9 +17,9 @@ One command, one ref argument (`prove --ref <SHA>`, or `--ref` omitted for curre
   any intermediate commit (a bump, an evidence write) the input ref is already stale; the
   printed answer is the fact.
 
-### What a trusted proof is made of — freshness, attribution, the green gate
+### What a trusted proof is made of — freshness, attribution, the green gate, the static tier
 
-These three conditions are generic rules for any project's prove step:
+These four conditions are generic rules for any project's prove step:
 
 1. **Freshness** — a freshness check passes for the ref: the latest trusted evidence line is
    an ancestor of the proven SHA, with only evidence commits between it and the ref.
@@ -28,9 +28,12 @@ These three conditions are generic rules for any project's prove step:
 3. **The green gate** — the dispatched run's own conclusion reads success. A run's
    conclusion is the receipt's provenance *and* its pass mark, and a receipt can exist on a
    RED run: existence alone is never proof of green.
+4. **The static tier** — lint, types and format are green at the promoted SHA. A green test
+   run proves behaviour, not that the SHA passes the static checks, so a SHA whose lint,
+   types or format were never checked is not a proven SHA.
 
 Probe-first callers may accept condition 1 alone as a read-only baseline signal — but any
-caller that acts on the answer (ships, tags, promotes) needs all three.
+caller that acts on the answer (ships, tags, promotes) needs all four.
 
 ### Polling is bounded and foreground
 
@@ -44,6 +47,13 @@ If the proof FAILs mid-run, the run stops: do not commit fixes and re-prove with
 ship. A fix is ordinary next work, filed and worked like any other; the next ship run re-runs
 the whole prove step — label/version state from the failed run is **reused, not re-bumped**
 (the untagged version walks into the next attempt). The prove command itself may not commit.
+
+## The preflight — its diff range is anchored
+
+A preflight that inspects what changed reads the range from the **last `v*` tag** to the
+ship ref — never a range nothing anchored, which can be empty and pass vacuously. A repo
+with no `v*` tag has no anchor: the preflight then reads the whole history up to the ship
+ref, never an empty range.
 
 ## Version — one bump, monotonic counters
 
