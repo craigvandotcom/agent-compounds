@@ -90,7 +90,7 @@ channel). This heartbeat is the *run skeleton*; the skill is the *behavior*.
 
 - **Rehydrate the beads DB in the worktree — before any `br create`/`br close`.** `br`'s local
   SQLite DB is gitignored, so a fresh worktree starts with only the committed
-  `.beads/issues.jsonl` and no `.db`. Run `br sync` (or `br list`) once from `$TRIAGE_WT` so br
+  `.beads/issues.jsonl` and no `.db`. Run `br sync --import-only --rebuild` (or `br list`) once from `$TRIAGE_WT` so br
   rebuilds its DB from that JSONL. **The `BEADS_DB` export above is what makes this land in the
   worktree:** without it `br` resolves its DB from the live checkout, so this rehydrate — and
   every later `br create`/`br comments add`/`br close` — mutates `$APP_ROOT/.beads` instead and

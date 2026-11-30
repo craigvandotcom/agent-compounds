@@ -543,7 +543,7 @@ if [ "$LEDGER_IN_PATHS" -eq 1 ]; then
     if command -v br >/dev/null 2>&1 && [ -f .beads/issues.jsonl ]; then
       WITNESS=$(br_call sync --witness --json | jq -r '.witness.root_hash // ""' 2>/dev/null) || WITNESS=""
     fi
-    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — the derived ledger would diverge; remedy: git pull --ff-only, then br sync, then re-run"
+    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — the derived ledger would diverge; remedy: reconcile upstream into the DB (BEADS_JSONL=<scratch copy of upstream ledger> br sync --reconcile --allow-external-jsonl), br sync --flush-only so the ledger is the superset, commit it alone, then git merge the upstream (take the superset on issues.jsonl), then re-run"
     [ -n "$WITNESS" ] && remedy="$remedy. Sync witness root_hash: $WITNESS"
     refuse ledger-behind-upstream "$remedy"
   fi

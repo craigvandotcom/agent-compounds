@@ -108,8 +108,8 @@ out="$(run "$W/r2" --run R --actor A --dry-run)"; rc=$(rc_of "$W/r2" --run R --a
 [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q 'LEDGER-STALE' \
   && ok "an upstream ahead ON THE LEDGER is REFUSED before any flush" \
   || bad "stale upstream was not refused (rc=$rc): $out"
-printf '%s' "$out" | grep -q 'sync --import-only' \
-  && ok "the refusal names the import that fixes it" || bad "refusal does not name the remedy"
+printf '%s' "$out" | grep -q 'sync --reconcile' \
+  && ok "the refusal names the reconcile that fixes it" || bad "refusal does not name the remedy"
 
 # Level with upstream -> the leg passes.
 mkrepo r3

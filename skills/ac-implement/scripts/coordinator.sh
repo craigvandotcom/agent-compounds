@@ -105,7 +105,7 @@ if [ -n "$UPSTREAM" ]; then
   BEHIND=$(git rev-list --count "HEAD..$UPSTREAM" -- "$LEDGER" 2>/dev/null || echo "?")
   [ "$BEHIND" = "?" ] && ungated "cannot compare HEAD against $UPSTREAM; staleness is unknown, so the flush is not safe to authorise"
   [ "$BEHIND" -eq 0 ] || refuse "LEDGER-STALE" \
-    "$UPSTREAM carries $BEHIND commit(s) touching $LEDGER that this checkout has not imported. Flushing now would overwrite them with no error and no trace. Import first: git show $UPSTREAM:$LEDGER > $LEDGER && $BR sync --import-only, verify by arithmetic, then re-run"
+    "$UPSTREAM carries $BEHIND commit(s) touching $LEDGER that this checkout has not imported. Flushing now would overwrite them with no error and no trace. Reconcile first: copy origin's ledger to a scratch file (git show $UPSTREAM:$LEDGER > <scratch>), BEADS_JSONL=<scratch> $BR sync --reconcile --allow-external-jsonl (lossless, newer-wins, never deletes), then $BR sync --flush-only so the file is the superset; verify by arithmetic, commit the ledger alone, merge $UPSTREAM (take the superset on $LEDGER), then re-run"
 else
   echo "coordinator[$RUN] LEDGER-STALE skipped — no upstream configured, so there is nothing to be stale against"
 fi

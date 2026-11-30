@@ -423,7 +423,7 @@ git push
 ```
 
 ⚠️ `br sync --flush-only` refuses after a fast-forward pull ("Export would lose N
-issue(s)" = DB behind JSONL). Run a bare `br sync` (import→export) — **never `--force`**,
+issue(s)" = DB behind JSONL). Run `br sync --import-only`, then `br sync --flush-only` — **never `--force`**,
 which deletes the pulled beads.
 
 **ONE COMMITTER PER SCOPE.** `issues.jsonl` is a DERIVED artifact — the `.db` is the source of
