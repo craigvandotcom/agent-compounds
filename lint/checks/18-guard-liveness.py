@@ -75,7 +75,7 @@ def main(argv=()):
 
     def _is_hook_script(path, name):
         """True for a guard script: `.py`, `.sh`, or an extensionless file with a
-        shebang. `.md` docs (delegation-reminder.md and friends) are never guards."""
+        shebang. `.md` docs (reminder.example.md and friends) are never guards."""
         if name.endswith(".md"):
             return False
         if name.endswith(".py") or name.endswith(".sh"):
