@@ -59,10 +59,13 @@ fi
 rm -rf "$FIXTURE"
 
 # Live check: the repo this test runs in resolves a slash-free key that is its own name.
-REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
+# The repo's name comes from its origin URL, not the checkout folder: a clone or worktree
+# may sit in a folder of any name. No origin falls back to the folder name.
+REPO_ROOT=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)
+REPO_NAME=$(basename "$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || printf '%s' "$REPO_ROOT")" .git)
 if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/AGENTS.md" ] && [ -n "$RESOLVER" ]; then
   GOT=$(cd "$REPO_ROOT" && eval "$RESOLVER" && printf '%s' "$PINNED_KEY")
-  if [ "$GOT" = "$(basename "$REPO_ROOT")" ]; then
+  if [ "$GOT" = "$REPO_NAME" ]; then
     expect 1 "live key equals the repo name ($GOT)"
   else
     expect 0 "live key equals the repo name (got: $GOT)"
