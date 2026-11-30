@@ -44,6 +44,7 @@ EOF
 (`decision` = a fork only the human can resolve — taste, product, money, risk).
 `HUMAN:` is the alternative prefix for a gate that isn't shaped as a decision fork
 (an approval, a credential handoff, a "go/no-go") — same fields, same wiring rule.
+The title and the `decision:` line are a plain-words question a non-engineer can answer; the rule lives in `ac-plan/SKILL.md`.
 
 ## The escalation test
 
