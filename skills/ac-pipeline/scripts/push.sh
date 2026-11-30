@@ -136,7 +136,7 @@ if [ "$CHECK_ONLY" -eq 0 ]; then
   # work. Compare and push HEAD; the local branch ref is left untouched.
   if git symbolic-ref -q HEAD >/dev/null 2>&1; then PUSH_SRC="$BRANCH"; else PUSH_SRC="HEAD"; fi
   LOCAL_SHA=$(git rev-parse "$PUSH_SRC" 2>/dev/null)
-  REMOTE_SHA=$(git rev-parse "$REMOTE/$BRANCH" 2>/dev/null || true)
+  REMOTE_SHA=$(git rev-parse --verify -q "$REMOTE/$BRANCH^{commit}" 2>/dev/null || true)
 fi
 if [ "$CHECK_ONLY" -eq 0 ] && [ -n "$REMOTE_SHA" ] && [ "$LOCAL_SHA" != "$REMOTE_SHA" ] \
    && ! git merge-base --is-ancestor "$REMOTE_SHA" "$LOCAL_SHA" 2>/dev/null; then

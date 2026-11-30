@@ -362,6 +362,16 @@ if [ "$rc" -eq 0 ] && [ "$(git --git-dir="$R.git" rev-parse main)" = "$(git -C "
   pass "pre-push hook (--check-only) with a dirty tree: the plain push exits 0, origin equals HEAD, no export left"
 else fail "hook-dirty: rc=$rc out=$out"; fi
 
+# 8. a branch origin does not have yet is pushed, not refused as a bogus merge conflict.
+R="$(new_repo new-branch)"
+git -C "$R" checkout -q -b feat/new
+printf 'new\n' >"$R/new.txt"; git -C "$R" add -- new.txt; git -C "$R" commit -qm "first commit on a new branch"
+out="$(cd "$R" && "$PUSH" --branch feat/new 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -q 'REFUSED' \
+   && [ "$(git --git-dir="$R.git" rev-parse feat/new 2>/dev/null)" = "$(git -C "$R" rev-parse HEAD)" ]; then
+  pass "a brand-new branch (absent on origin) is pushed, exit 0, origin's new ref equals HEAD"
+else fail "new-branch: rc=$rc out=$out"; fi
+
 echo "---"
 echo "CASES=$CASES FAILURES=$FAILURES"
 exit $([ "$FAILURES" -eq 0 ] && echo 0 || echo 1)
