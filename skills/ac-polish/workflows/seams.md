@@ -46,8 +46,10 @@ scripts/seams-merge.py round --state <STATE> --artifact <STATE>/plan.md --round 
 Each lens merges on its exact key. A named contract beats `none` in the ledger without moving
 the digest; the disagreement is recorded. Reader diagnoses merge on the paths they cite and
 count readers. The round line prints `new_edges=` (the convergence signal), `fenced=` (rows
-outside the frontmatter fence, listed beneath with the reason — never new edges), edges per
-lens, and the derived and cross-lens seam counts. **A `NOT-GATED` merge means the round did
+outside the frontmatter fence, listed beneath with the reason — never new edges),
+`malformed=` (rows dropped for a wrong cell count, no path or an unknown stage, each named
+beneath; a lens whose reader lost a row that round is never clean for freezing; a report with no
+surviving row is NOT-GATED), edges per lens, and the derived and cross-lens seam counts. **A `NOT-GATED` merge means the round did
 not happen** — resume that reader, re-merge, then run the gate; a fence line still holding a
 template placeholder is one such NOT-GATED. Every artifact change is a round to
 `polish-fixpoint.sh`.

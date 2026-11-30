@@ -28,7 +28,7 @@ class-(b) contradiction the plan polish will find.>
 _`scripts/seams-merge.py round` writes the three maps here each round — object (stage × path)
 · flow (flow × path) · boundary (interface × side × path) — first-seen text, exact keys, so the
 digest moves only when an edge is added or dropped in any of them. Rows outside the three
-fence lines above never reach the maps; the round line lists them with the reason. `seams-merge.py handoff`
+fence lines above never reach the maps; the round line lists them with the reason, and counts rows it dropped as `malformed=`. `seams-merge.py handoff`
 replaces them with Maps · Seams seen by more than one lens (first) · Seams derived per lens ·
 Seams from reader diagnosis (by reader count) · Journey (from the flow map, for ac-qa) ·
 Approach (empty, for `ac-plan`)._
