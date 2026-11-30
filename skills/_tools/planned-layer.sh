@@ -67,6 +67,7 @@ _PA="$HERE/plan-approve.sh"
 # once did.
 _BEAD_PY_HOME="$HERE/bead.py"
 [ -f "$_BEAD_PY_HOME" ] || { printf 'NOT-GATED: bead.py missing at %s — Delivers/Deliverables paths and the parent-child edge cannot be resolved\n' "$_BEAD_PY_HOME" >&2; exit 2; }
+. "$HERE/bead-load.sh" 2>/dev/null || { printf 'NOT-GATED: bead-load.sh missing at %s — Delivers/Deliverables paths and the parent-child edge cannot be resolved\n' "$HERE/bead-load.sh" >&2; exit 2; }
 
 command -v jq >/dev/null 2>&1 || { printf 'NOT-GATED: jq not on PATH — cannot read the board\n' >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { printf 'NOT-GATED: python3 not on PATH — bead.py cannot be run\n' >&2; exit 2; }
@@ -79,28 +80,15 @@ _PL_PLANS_DIR="${AC2_PLANS_DIR:-$_PL_ROOT/_plans}"
 # IS the command's stdin, so a text argument piped in on the same command would starve
 # `sys.stdin.read()` of everything but EOF (the lesson needs-device-gate.sh's own
 # write_device_paths_py already paid for) — every call below travels via a temp FILE
-# argument instead. `BEAD_MODULE_PATH` is the same test-only override
-# bead-capture-guard.py's own `_load_bead_module()` uses: a nonexistent path drives the
-# crash-path fixture without ever touching the real file in a shared checkout.
+# argument instead. The loader is bead-load.sh's `bead_python`.
 _PL_BEAD_HELPER="$(mktemp)"
 trap 'rm -f "$_PL_BEAD_HELPER"' EXIT
-cat > "$_PL_BEAD_HELPER" <<'PY'
-import importlib.util, json, os, sys
-
-
-def _load_bead():
-    override = os.environ.get("BEAD_MODULE_PATH")
-    path = override or os.environ["BEAD_PY_PATH"]
-    spec = importlib.util.spec_from_file_location("bead", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load bead.py at {path!r}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+{ bead_python; cat <<'PY'
+import json, os, sys
 
 
 def main():
-    bead = _load_bead()
+    bead = load_bead()
     mode = sys.argv[1]
     if mode == "extract":
         with open(sys.argv[2], "r") as f:
@@ -129,6 +117,7 @@ if __name__ == "__main__":
         print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
         sys.exit(2)
 PY
+} > "$_PL_BEAD_HELPER"
 
 # ---------------------------------------------------------------------------------------
 # shared helpers

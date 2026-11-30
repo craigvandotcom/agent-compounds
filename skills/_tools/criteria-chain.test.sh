@@ -16,6 +16,7 @@ GATE="$ROOT/skills/ac-implement/scripts/close-gate.sh"
 EVIDENCE="$ROOT/skills/ac-pipeline/scripts/close-evidence-check.sh"
 BR_CALL="$HERE/br-call.sh"
 BEAD_PY="$HERE/bead.py"
+BEAD_LOAD="$HERE/bead-load.sh"
 
 passed=0
 failed=0
@@ -180,6 +181,7 @@ mkdir -p "$EPIC/skills/ac-pipeline/scripts" "$EPIC/skills/_tools" "$EPIC/.flight
 cp "$EVIDENCE" "$EPIC/skills/ac-pipeline/scripts/close-evidence-check.sh"
 cp "$BR_CALL" "$EPIC/skills/_tools/br-call.sh"
 cp "$BEAD_PY" "$EPIC/skills/_tools/bead.py"
+cp "$BEAD_LOAD" "$EPIC/skills/_tools/bead-load.sh"
 chmod +x "$EPIC/skills/ac-pipeline/scripts/close-evidence-check.sh"
 cat >"$EPIC/body.md" <<'EOF'
 ## Acceptance Criteria
