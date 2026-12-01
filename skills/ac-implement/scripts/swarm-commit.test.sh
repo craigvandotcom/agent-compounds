@@ -694,8 +694,15 @@ ap_refused "autopilot: a [no-bead] commit staging a protected path is still refu
 printf "lane: a body with an apostrophe — don't truncate me\n" >"$R/msg.txt"
 rm "$R/sib.txt"
 ap_lane "$R" on sib.txt
-ap_refused "autopilot: a deleted tracked file is refused" "$R" "$before"
-printf 'sib v1\n' >"$R/sib.txt"
+if [ "$rc" -eq 0 ] && ! git -C "$R" cat-file -e HEAD:sib.txt 2>/dev/null; then
+  pass "autopilot: deleting an unprotected tracked file commits"
+else fail "autopilot unprotected deletion: rc=$rc out=$out"; fi
+before=$(git -C "$R" rev-parse HEAD)
+
+mv "$R/supabase/x.sql" "$R/x.sql.keep"
+ap_lane "$R" on supabase/x.sql
+ap_refused "autopilot: deleting a protected file is refused" "$R" "$before"
+mv "$R/x.sql.keep" "$R/supabase/x.sql"
 
 ap_lane "$R" on mine.txt
 if [ "$rc" -eq 0 ] && [ "$(git -C "$R" show HEAD:mine.txt)" = "mine v2" ]; then
