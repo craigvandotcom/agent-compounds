@@ -13,8 +13,8 @@
 # caller's `__main__` maps it to exit 2 under its own refusal token (NOT-GATED or
 # NOT-CHECKED), so that mapping stays with the caller.
 #
-# SOURCING GOTCHA: sets NO shell option and NO trap at top level. touchers.sh is sourced into
-# stamp-refined.sh, which sets neither; a leaked option changes its control flow invisibly
+# SOURCING GOTCHA: sets NO shell option and NO trap at top level. this file is sourced into
+# other scripts (diff-closure.sh, swarm-commit.sh), which set their own; a leaked option changes its control flow invisibly
 # (br-call.sh's own contract).
 #
 # Usage: bead_python    # prints the loader source on stdout

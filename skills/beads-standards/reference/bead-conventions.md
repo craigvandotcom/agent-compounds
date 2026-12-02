@@ -190,8 +190,7 @@ Two rules that survive from the old body template because the four sections carr
 - **Falsifiable ACs** — a criterion that both branches of a choice satisfy gates nothing; pick
   the branch or split the criterion. A claim about currently-failing external state (CI red,
   a 404) is stamped `observed: <ISO date> · <run id/URL>` and is advisory, never binding.
-- **`## Delivers` + `## Consumes`** — `## Delivers` names the promised artifacts (and, for a
-  referenced path, its `touchers:` line — `bead-schema.md` § Required axes); `## Consumes`
+- **`## Delivers` + `## Consumes`** — `## Delivers` names the promised artifacts; `## Consumes`
   is one `<blocker-id> → <artifact>` per line or the literal `none`, and every Consumes line
   pairs with a dependency edge.
 

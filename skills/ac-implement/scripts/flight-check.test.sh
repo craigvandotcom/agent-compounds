@@ -486,9 +486,9 @@ echo "flight-check.test: case 8 — a stale \`refined\` stamp is re-gated at cla
 # ---------------------------------------------------------------------------------------
 # A stamp written under an older contract survives every later pass unless something
 # re-checks it where it is spent. The fixture: a scratch repo whose bead delivers an
-# EXISTING, REFERENCED path with no touchers line — stamped `refined` under the
-# pre-touchers contract. flight-check must refuse it with stale-stamp, the stamp gate must
-# strip the label, and after the line is added flight-check must clear the bead.
+# EXISTING path and has no `## Seams` section — stamped `refined` under a looser contract.
+# flight-check must refuse it with stale-stamp, the stamp gate must strip the label, and
+# after the section is added flight-check must clear the bead.
 R2="$WORK/root2"; mkdir -p "$R2"
 mkdir -p "$R2/fix"
 printf 'the re-gate fixture deliverable\n' >"$R2/fix/fixture-deliverable.md"
@@ -524,7 +524,7 @@ chmod +x "$B2/br"
 
 cat >"$WORK/fix-desc1.md" <<'BODY'
 ## Intent
-Re-gate fixture: a deliverable that exists and is referenced owes a touchers line.
+Re-gate fixture: a plan-less deliverable owes a Seams section.
 
 ## Acceptance Criteria
 - The deliverable is present.
@@ -536,16 +536,13 @@ Re-gate fixture: a deliverable that exists and is referenced owes a touchers lin
 
 ## Delivers
 - `fix/fixture-deliverable.md` — the re-gate fixture deliverable
-
-## Seams
-- fix/fixture-deliverable.md · reads — the fixture referrer cites it
 
 ## Consumes
 - none
 BODY
 cat >"$WORK/fix-desc2.md" <<'BODY'
 ## Intent
-Re-gate fixture: a deliverable that exists and is referenced owes a touchers line.
+Re-gate fixture: a plan-less deliverable owes a Seams section.
 
 ## Acceptance Criteria
 - The deliverable is present.
@@ -557,7 +554,6 @@ Re-gate fixture: a deliverable that exists and is referenced owes a touchers lin
 
 ## Delivers
 - `fix/fixture-deliverable.md` — the re-gate fixture deliverable
-  touchers: `rg -l -F "fix/fixture-deliverable" .` · owned by: ac-l7xt-fix | out-of-scope: fixture
 
 ## Seams
 - fix/fixture-deliverable.md · reads — the fixture referrer cites it
@@ -566,8 +562,7 @@ Re-gate fixture: a deliverable that exists and is referenced owes a touchers lin
 - none
 BODY
 # Every origin now owes the fixpoint receipt (ac-m9y4.7): a fixture meant to reach a real
-# STAMP through the touchers gate carries one; the stale-stamp desc1 case is refused earlier
-# (at the touchers leg itself) and needs none.
+# STAMP through the stamp gate carries one.
 FIXTURE_RECEIPT='POLISH-FIXPOINT: mode=bead rounds=2 sha256=deadbeefcafebabe at=2026-08-27T00:00:00Z engine=polish-fixpoint.sh'
 mk_json() { jq -n --arg d "$(cat "$1")" --argjson c "${2:-[]}" \
   '{id:"ac-l7xt-fix",issue_type:"task",labels:["origin:ac-triage","refined","refine-full"],description:$d,comments:$c}'; }
@@ -582,7 +577,7 @@ RUN_RC=$?
   || bad "stale stamp: expected exit 1, got $RUN_RC: $RUN_OUT"
 printf '%s' "$RUN_OUT" | grep -q 'STALE-STAMP' && ok "stale stamp: the refusal names its class" \
   || bad "stale stamp: class not named: $RUN_OUT"
-printf '%s' "$RUN_OUT" | grep -q 'unowned-touchers' && ok "stale stamp: the stamp gate's own refusal surfaced" \
+printf '%s' "$RUN_OUT" | grep -q 'seams-missing' && ok "stale stamp: the stamp gate's own refusal (seams-missing) surfaced" \
   || bad "stale stamp: stamp-gate refusal missing: $RUN_OUT"
 grep -q 'remove ac-l7xt-fix refined' "$WORK/labels1.log" && grep -q 'add ac-l7xt-fix unrefined' "$WORK/labels1.log" \
   && ok "stale stamp: the downgrade leg stripped refined and added unrefined" \
@@ -590,14 +585,14 @@ grep -q 'remove ac-l7xt-fix refined' "$WORK/labels1.log" && grep -q 'add ac-l7xt
 printf '%s' "$RUN_OUT" | grep -q 'ROUTE (dry-run)' && ok "stale stamp: routed as a premise failure" \
   || bad "stale stamp: not routed: $RUN_OUT"
 
-# ...and after the touchers line is added, the same bead clears for flight.
+# ...and after the Seams section is added, the same bead clears for flight.
 : >"$WORK/labels2.log"
 mk_json "$WORK/fix-desc2.md" "[{\"text\":\"$FIXTURE_RECEIPT\"}]" >"$WORK/fix2.json"
 RUN_OUT=$(env AC2_DRY_RUN=1 AC2_FLIGHT_DIR="$WORK/receipts2" PATH="$B2:$PATH" \
   AC_FIXTURE_JSON="$WORK/fix2.json" AC_LABEL_LOG="$WORK/labels2.log" \
   bash "$GATE" ac-l7xt-fix --body-file "$WORK/fix-desc2.md" --root "$R2" 2>&1)
 RUN_RC=$?
-[ "$RUN_RC" -eq 0 ] && ok "stale stamp: with the touchers line, flight-check clears the bead" \
+[ "$RUN_RC" -eq 0 ] && ok "stale stamp: with the Seams section, flight-check clears the bead" \
   || bad "stale stamp: expected exit 0, got $RUN_RC: $RUN_OUT"
 [ -e "$WORK/receipts2/ac-l7xt-fix.flight-receipt" ] && ok "stale stamp: cleared bead wrote its RED receipt" \
   || bad "stale stamp: no receipt after clearing"
@@ -608,7 +603,7 @@ grep -q 'add ac-l7xt-fix refined' "$WORK/labels2.log" && ok "stale stamp: the re
 echo "flight-check.test: case 8b — the refined stamp is re-gated at CLAIM time, not on every re-run"
 # ---------------------------------------------------------------------------------------
 # Reuses case 8's stub br (B2), root (R2) and the stale-contract body (fix-desc1.md, no
-# touchers line — the body that made the stamp gate downgrade in case 8). Each sub-case
+# Seams section — the body that made the stamp gate downgrade in case 8). Each sub-case
 # adds a `comments` array to the fixture JSON and pre-seeds a flight receipt directly, so
 # the skip decision can be driven without a prior flight-check run writing it.
 mk_json_c() { jq -n --arg d "$(cat "$1")" --argjson c "$2" \
@@ -683,12 +678,10 @@ grep -q 'remove ac-l7xt-fix refined' "$WORK/labels8b-c.log" \
 # ---------------------------------------------------------------------------------------
 echo "flight-check.test: case 8c — a predecessor's new referrer does NOT bounce the stamp (ac-ftfz.6)"
 # ---------------------------------------------------------------------------------------
-# The measured failure this bead retires: a predecessor commits a new referrer after a
-# receipt was written, the OLD count comparison read the touchers line as stale (declared
-# N no longer equal to the reproduced count) and downgraded `refined` — polish measured
-# 15/19, 31/48 and 24/42 artifacts downgraded for exactly this. With no stored count to
-# compare, the SAME touchers line survives the predecessor untouched: the command still
-# finds something, so neither check-only nor the claim-time gate bounces.
+# The measured failure this bead retired: a predecessor commits a new referrer after a
+# receipt was written, a stored-count comparison read the bead as stale and downgraded
+# `refined`. Nothing stores a count now, so a predecessor's new file alone never bounces
+# either check-only or the claim-time gate.
 R3="$WORK/root3"; mkdir -p "$R3/fix"
 printf 'the count fixture deliverable\n' >"$R3/fix/fixture-deliverable.md"
 printf 'references fix/fixture-deliverable\n' >"$R3/fix/referrer.txt"
@@ -698,7 +691,7 @@ git -C "$R3" -c user.email=f@f -c user.name=f commit -qm initial
 
 cat >"$WORK/count-desc.md" <<'BODY'
 ## Intent
-A touchers line that must survive a predecessor landing unedited — no count to go stale.
+A bead that must survive a predecessor landing unedited — no count to go stale.
 
 ## Acceptance Criteria
 - The delivered artifact is present.
@@ -708,7 +701,6 @@ A touchers line that must survive a predecessor landing unedited — no count to
 
 ## Delivers
 - `fix/fixture-deliverable.md` — count fixture
-  touchers: `rg -l -F "fix/fixture-deliverable" . -g '!fix/fixture-deliverable.md'` · owned by: ac-l7xt-fix
 
 ## Seams
 - fix/fixture-deliverable.md · reads — the fixture referrer cites it
@@ -742,7 +734,7 @@ RUN_OUT=$(env AC2_DRY_RUN=1 AC2_FLIGHT_DIR="$COUNT_RECEIPTS" PATH="$B2:$PATH" \
   bash "$GATE" ac-l7xt-fix --body-file "$WORK/count-desc.md" --root "$R3" --check-only 2>&1)
 RUN_RC=$?
 [ "$RUN_RC" -eq 0 ] \
-  && ok "8c: check-only survives the predecessor's new referrer — no stored count, nothing stale" \
+  && ok "8c: check-only survives the predecessor's new referrer — nothing stale" \
   || bad "8c: expected exit 0 (no count to go stale), got rc=$RUN_RC: $RUN_OUT"
 
 : >"$WORK/labels8c-gate.log"

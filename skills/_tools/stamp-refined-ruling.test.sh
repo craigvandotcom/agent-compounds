@@ -31,11 +31,9 @@ fail() { echo "  FAIL: $1"; FAILURES=$((FAILURES + 1)); }
 
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 
-# A fixture repo so the TOUCHERS LEG derives from a tree the harness controls. lib/lonely.ts
-# is tracked and referenced by nothing, so every fixture below owes no touchers line — the
-# same shape stamp-refined-fixpoint.test.sh uses for its "referenced by nothing" case. This
-# harness is about the ruling leg, not the touchers leg, so every fixture is built to clear
-# every OTHER leg cleanly.
+# A fixture repo whose tree the harness controls. lib/lonely.ts is tracked and referenced by
+# nothing. This harness is about the ruling leg, so every fixture is built to clear every
+# OTHER leg cleanly.
 FIXREPO="$WORK/repo"; mkdir -p "$FIXREPO/lib"
 printf 'export const lonely = 1\n' >"$FIXREPO/lib/lonely.ts"
 (cd "$FIXREPO" && git init -q && git add lib/lonely.ts)
@@ -86,7 +84,7 @@ chmod +x "$MOCK/br"
 
 # A probed, non-family-origin, task-shaped description whose only Delivers path is the
 # unreferenced fixture file above — clears element 4, probe-presence, prod-write, task-Delivers
-# and touchers cleanly on every fixture, so any refusal below comes from the ruling leg alone.
+# cleanly on every fixture, so any refusal below comes from the ruling leg alone.
 DESC='## Declared RED
 Test `x` must FAIL before the fix; assert exit 1.
 

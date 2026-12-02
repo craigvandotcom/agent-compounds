@@ -399,16 +399,14 @@ fi
 # discovery costs a claim cycle plus a lost fixpoint. This is where it costs nothing — re-run
 # the stamp gate on the bead; its own downgrade leg strips a stale `refined`, and the worker
 # skips the bead with one routing decision. The bare label is never trusted past this point.
-# The mutating stamp leg is not run in --check-only mode; its touchers derivation is run
-# read-only there, so refly can re-ask a mutable count without changing the board. A bead
+# The mutating stamp leg is not run in --check-only mode (it would change the board). A bead
 # that does not currently hold `refined` is not re-gated unless it carries a stale-stamp
 # premise title; a gate that cannot run is NOT-GATED, never a pass.
 #
 # CLAIM-TIME, NOT EVERY-CALL: worker.md §3 tells a bead that delivers its own harness to
 # write that harness, then re-run this script so the receipt anchors the stronger RED. That
 # second run would otherwise re-gate `refined` against a tree that now has one more untracked
-# file (the harness), and a toucher check keyed on "did the referrer set change" bounces
-# STALE-STAMP for obeying the loop. The premise this gate holds is CLAIM-TIME, not call-time:
+# file (the harness) and bounce STALE-STAMP for obeying the loop. The premise this gate holds is CLAIM-TIME, not call-time:
 # the stamp is re-gated once per claim AND only while the receipt's freshness key still names
 # the current tracked tree. "a receipt exists" is the WRONG key on its own — a prior claim's
 # leftover receipt (receipts APPEND and are never cleared) would let a brand new claim skip a
@@ -416,7 +414,6 @@ fi
 FLIGHT_DIR="${AC2_FLIGHT_DIR:-$(git rev-parse --git-common-dir 2>/dev/null || echo .)/ac-flight}"
 RECEIPT_FILE="$FLIGHT_DIR/${BEAD}.flight-receipt"
 STAMP_GATE="${STAMP_GATE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/stamp-refined.sh}"
-TOUCHERS_TOOL="${TOUCHERS_TOOL:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/touchers.sh}"
 STAMP_SKIPPED=0
 CURRENT_TREE=$(git rev-parse HEAD 2>/dev/null || echo no-git)
 TRACKED_TREE_STATE=clean
@@ -425,7 +422,7 @@ if [ "$CURRENT_TREE" != "no-git" ] && ! git diff --quiet --ignore-submodules HEA
 fi
 # The freshness key is derived from the tree, not read from an environment.  A receipt may
 # skip a second flight-check only while it describes this same tracked tree; a predecessor
-# commit or a tracked sibling edit must force the touchers command to be re-run.
+# commit or a tracked sibling edit must force the stamp gate to be re-run.
 STAMP_FRESHNESS_KEY="tree=$CURRENT_TREE;tracked=$TRACKED_TREE_STATE"
 
 # OWN-WIP: a TRACKED file this bead's own `## Delivers` names is modified in the working tree
@@ -473,28 +470,6 @@ own_wip_exit() {
   exit 3
 }
 
-# touchers_check calls touchers.sh derive for every git-tracked Delivers path.  Run that
-# read-only derivation in --check-only as well: refly must be able to re-run a live touchers
-# command without invoking the mutating refined-stamp gate.
-touchers_check_readonly() (
-  [ -f "$TOUCHERS_TOOL" ] || { echo "NOT-GATED: touchers tool not found at '$TOUCHERS_TOOL'"; return 2; }
-  . "$TOUCHERS_TOOL" 2>/dev/null || return 2
-  touchers_check "$BODY" "$BEAD"
-)
-
-if [ "$CHECK_ONLY" -eq 1 ] && [ -z "$FAIL_CLASS" ] \
-   && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  TOUCHERS_OUT=$(touchers_check_readonly 2>&1); TOUCHERS_RC=$?
-  if [ "$TOUCHERS_RC" -eq 2 ]; then
-    printf '%s\n' "$TOUCHERS_OUT" >&2
-    echo "NOT-GATED: the touchers command could not be verified runnable; refusing rather than replaying a cached verdict" >&2
-    exit 2
-  elif [ "$TOUCHERS_RC" -ne 0 ]; then
-    TOUCHERS_WHY=$(printf '%s\n' "$TOUCHERS_OUT" | grep -m1 'touchers: REFUSED' | sed 's/^touchers: REFUSED[^—]*— //')
-    premise_failed STALE-STAMP "the touchers command was re-run live at use and no longer finds what it owns (freshness key: $STAMP_FRESHNESS_KEY) — ${TOUCHERS_WHY:-the declared command is stale}."
-  fi
-fi
-
 if [ -z "$FAIL_CLASS" ] && [ "$CHECK_ONLY" -eq 0 ]; then
   if [ ! -f "$STAMP_GATE" ]; then
     echo "NOT-GATED: stamp gate not found at '$STAMP_GATE' — the refined stamp cannot be re-gated; refusing rather than trusting it" >&2
@@ -540,7 +515,7 @@ if [ -z "$FAIL_CLASS" ] && [ "$CHECK_ONLY" -eq 0 ]; then
       echo "flight-check[$BEAD] STAMP skipped — re-run within this claim (receipt $LAST_AT ≥ claim $CLAIM_TS; freshness $STAMP_FRESHNESS_KEY); gated at claim, never implies fresh"
     else
       [ -n "$LAST_FRESHNESS" ] && [ "$LAST_FRESHNESS" != "$STAMP_FRESHNESS_KEY" ] \
-        && echo "flight-check[$BEAD] STAMP re-derived — freshness key changed ($LAST_FRESHNESS → $STAMP_FRESHNESS_KEY); the touchers command is never replayed from the old receipt"
+        && echo "flight-check[$BEAD] STAMP re-derived — freshness key changed ($LAST_FRESHNESS → $STAMP_FRESHNESS_KEY); the stamp is never replayed from the old receipt"
       STAMP_OUT=$(bash "$STAMP_GATE" "$BEAD" </dev/null 2>&1); STAMP_RC=$?
       if [ "$STAMP_RC" -eq 2 ]; then
         printf '%s\n' "$STAMP_OUT" >&2

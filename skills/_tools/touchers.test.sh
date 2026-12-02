@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
 # touchers.test.sh — fixture tests for skills/_tools/touchers.sh.
 #
-# The tree the counts come from is a FIXTURE, not the live registry: three small files under
+# The tree the referrers come from is a FIXTURE, not the live registry: three small files under
 # skills/_tools/fixtures/touchers/ make "exists in the tree" and "is referenced by another
-# file" true and stable, and every DECLARED command in a fixture description is scoped to
-# that directory. A harness whose expected counts move whenever an unrelated file mentions a
-# path is a flake, and a flake is not evidence.
+# file" true and stable. A harness whose expected counts move whenever an unrelated file
+# mentions a path is a flake, and a flake is not evidence.
 #
-# Both polarities, always: a check that refuses everything satisfies the REFUSED cases alone,
-# and a check that refuses nothing satisfies the OK cases alone. The three defects measured
-# 2026-09-06 each get their own case — the phantom obligation (Case 4), the per-bullet
-# scoping the flat read lost (Cases 5 and 9), plus the NOT-GATED control (Case 10).
+# Derive only: touchers.sh no longer checks beads (no `touchers:` line is required of any
+# bead). Each case asserts what `derive` prints for a fixture or a throwaway repo.
 #
 # Run directly:  bash skills/_tools/touchers.test.sh
 # Discovered automatically by scripts/run-all-proofs.sh (glob over *.test.sh).
@@ -40,111 +37,6 @@ done
 # directly — the sourced form is a documented usage in touchers.sh's own header.
 . "$TOOL"
 
-# A stub board: every owner id a fixture names is on it (one closed, one open), and anything
-# else answers the real binary's error envelope. BR_STUB_DOWN=1 makes the board unreadable.
-cat >"$WORK/br" <<'BR'
-#!/usr/bin/env bash
-# br stub — `show <id> --json` only.
-id=""; for a in "$@"; do case "$a" in show|--json) ;; *) id="$a" ;; esac; done
-if [ "${BR_STUB_DOWN:-}" = 1 ]; then
-  printf '%s' '{"error":{"code":"DB_LOCKED","message":"database is locked","retryable":true}}'; exit 3
-fi
-case "$id" in
-  bd-fixture-refs|ac-qn7h.2) printf '[{"id":"%s","status":"open"}]' "$id"; exit 0 ;;
-  bd-closed-owner)           printf '[{"id":"%s","status":"closed"}]' "$id"; exit 0 ;;
-  *) printf '{"error":{"code":"ISSUE_NOT_FOUND","message":"Issue not found: %s","retryable":false}}' "$id"; exit 3 ;;
-esac
-BR
-chmod +x "$WORK/br"
-export AC2_BR_CMD="$WORK/br"
-
-# The declared commands, scoped to the fixture dir so their counts cannot drift with the
-# registry: the target is referenced by both siblings (2), ref-one by ref-two alone (1).
-CMD_TARGET="rg -l -F \"touchers/tchr-target\" $FIXDIR_REL -g \"!$TARGET\""
-CMD_REFONE="rg -l -F \"touchers/ref-one\" $FIXDIR_REL -g \"!$REFONE\""
-
-write_desc() { printf '%s' "$2" >"$WORK/$1"; printf '%s' "$WORK/$1"; }
-run_check() { OUT=$(bash "$TOOL" check "$1" "${2:-fx}" 2>&1); RC=$?; }
-
-# --- Case 1: a well-formed line whose command reproduces something -> OK ---------------
-D=$(write_desc ok.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-")
-run_check "$D" ok
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 1: a touchers line whose command reproduces its referrers is accepted (touchers: OK, exit 0)"
-else
-  fail "Case 1: expected exit 0 + 'touchers: OK', got $RC. Output: $OUT"
-fi
-
-# --- Case 2: an existing, referenced path with NO line -> REFUSED ----------------------
-D=$(write_desc missing.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-")
-run_check "$D" missing
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "touchers: REFUSED" \
-   && echo "$OUT" | grep -q "unowned-touchers" && echo "$OUT" | grep -q "referenced by"; then
-  pass "Case 2: a referenced Delivers path with no touchers line is REFUSED [unowned-touchers] (exit 1)"
-else
-  fail "Case 2: expected exit 1 + unowned-touchers, got $RC. Output: $OUT"
-fi
-
-# --- Case 3: a command that reproduces ZERO referrers -> REFUSED -----------------------
-# No stored count survives to go stale — the command IS the check, re-run live every time.
-# What still refuses is a command that owns nothing: rotted or mistyped, indistinguishable
-# from an honest zero unless it actually runs.
-D=$(write_desc zero.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`rg -l -F \"no-such-string-xyz\" $FIXDIR_REL\` · owned by: bd-fixture-refs
-")
-run_check "$D" zero
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "reproduces ZERO referrers"; then
-  pass "Case 3: a touchers command that reproduces zero referrers is REFUSED, naming the zero"
-else
-  fail "Case 3: expected exit 1 naming zero referrers, got $RC. Output: $OUT"
-fi
-
-# --- Case 4: a path that appears ONLY inside a touchers disposition owes NOTHING --------
-# The measured defect (2026-09-06): the path regex ran over the whole Delivers section,
-# touchers lines included, so a path named inside a command's -g glob or inside the reason
-# grew a phantom obligation that no bullet could ever satisfy.
-D=$(write_desc phantom.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs (which also owns $REFONE)
-")
-run_check "$D" phantom
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 4: a path named only inside a touchers disposition creates NO obligation (exit 0)"
-else
-  fail "Case 4: expected exit 0 — the disposition's own text is not a delivery, got $RC. Output: $OUT"
-fi
-
-# --- Case 5: TWO existing paths under one bullet -> REFUSED (one path per bullet) -------
-# One touchers line cannot own two paths: the old reader answered for the second path with
-# the FIRST line's count, so the second went silently unchecked. Refuse the shape instead.
-D=$(write_desc multi.md "## Delivers
-- \`$TARGET\` and \`$REFONE\` — two artifacts under one bullet
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-")
-run_check "$D" multi
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "one path per Delivers bullet"; then
-  pass "Case 5: a bullet naming two existing paths is REFUSED by the one-path-per-bullet rule"
-else
-  fail "Case 5: expected exit 1 naming the one-path rule, got $RC. Output: $OUT"
-fi
-
-# --- Case 6: a path that does not exist yet owes nothing --------------------------------
-D=$(write_desc new.md "## Delivers
-- \`$FIXDIR_REL/not-yet-written.md\` — an artifact this bead creates
-")
-run_check "$D" new
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 6: a Delivers path absent from the tree is a NEW artifact and owes no line (exit 0)"
-else
-  fail "Case 6: expected exit 0 for a new artifact, got $RC. Output: $OUT"
-fi
-
 # --- Case 7: derive prints the stem and a verified-runnable command, NO stored count ----
 DER=$(bash "$TOOL" derive "$TARGET" 2>&1); RC=$?
 D_STEM=$(printf '%s' "$DER" | cut -f1)
@@ -167,129 +59,14 @@ else
   fail "Case 8: expected 'new' with exit 0, got rc=$RC output '$DER'"
 fi
 
-# --- Case 9: the SECOND bullet's obligation is judged against its OWN line --------------
-# The per-bullet scoping, stated as a test: bullet 1 carries a valid line, bullet 2 carries
-# none. A reader that searches the whole section finds bullet 1's line for bullet 2 and
-# passes this description — which is exactly the silent hole.
-D=$(write_desc second.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-- \`$REFONE\` — a second delivered file, referenced by its sibling
-")
-run_check "$D" second
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "unowned-touchers" && echo "$OUT" | grep -Fq "$REFONE"; then
-  pass "Case 9: a second bullet with no line of its own is REFUSED — the line is read per bullet, not per section"
-else
-  fail "Case 9: expected exit 1 naming $REFONE, got $RC. Output: $OUT"
-fi
-
-# --- Case 9b: the same two bullets, each with its own line -> OK ------------------------
-# The negative pole of Case 9: per-bullet reading must still ACCEPT a fully-owned pair, or
-# Case 9 would be satisfied by a checker that refuses every multi-bullet Delivers.
-D=$(write_desc secondok.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-- \`$REFONE\` — a second delivered file, referenced by its sibling
-  touchers: \`$CMD_REFONE\` · out-of-scope: ref-two is a fixture and is rewritten wholesale
-")
-run_check "$D" secondok
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 9b: two bullets, each with its own reproducing line, are ACCEPTED (exit 0)"
-else
-  fail "Case 9b: expected exit 0, got $RC. Output: $OUT"
-fi
-
-# --- Case 10: NOT-GATED — when rg cannot run, nothing is read as zero -------------------
-# A missing or broken rg reads as "zero references" only if the tool ignores its exit code.
-# That is the silent pass this case pins shut; the shim lives in its own dir so every other
-# case keeps the real rg.
+# --- Case 10: NOT-GATED — when rg cannot run, derive never reads that as "no referrers" -----
 NORG="$WORK/norg"; mkdir -p "$NORG"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$NORG/rg"; chmod +x "$NORG/rg"
-D=$(write_desc notgated.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-")
-OUT=$(PATH="$NORG:$PATH" bash "$TOOL" check "$D" notgated 2>&1); RC=$?
+OUT=$(PATH="$NORG:$PATH" bash "$TOOL" derive "$TARGET" 2>&1); RC=$?
 if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "NOT-GATED" && echo "$OUT" | grep -q "rg exited 127"; then
-  pass "Case 10: NOT-GATED (exit 2) when rg cannot run — the count is unknown, never zero"
+  pass "Case 10: derive is NOT-GATED (exit 2) when rg cannot run — never an empty derivation"
 else
   fail "Case 10: expected exit 2 + NOT-GATED naming rg's exit code, got $RC. Output: $OUT"
-fi
-
-# --- Case 11: a malformed line (no owned-by / out-of-scope) -> REFUSED ------------------
-D=$(write_desc malformed.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\`
-")
-run_check "$D" malformed
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "malformed"; then
-  pass "Case 11: a touchers line naming no owner and no out-of-scope reason is REFUSED as malformed"
-else
-  fail "Case 11: expected exit 1 + malformed, got $RC. Output: $OUT"
-fi
-
-# --- Case 12: the worked example shipped in bead-schema.md is VALID under this gate -----
-# Case 12 runs against a fixture tree, never the live registry: touchers_check resolves its
-# `root` via `git rev-parse --show-toplevel` from the CURRENT PROCESS's cwd and re-runs each
-# declared command from there, so the only way to stop its verdict drifting with every future
-# referrer anywhere in the registry is a throwaway git repo whose referrer set is fixed at
-# fixture-build time. The example TEXT a human reads in the schema is unchanged — only WHERE
-# Case 12 executes its commands moves. (Measured: ac-4y7l.5 added five hand-close referrers to
-# `scripts/close-gate` and the live count moved from 8 to 13 with no edit to this bead or the
-# schema — a flake, not evidence, exactly what fixture-scoping every other case here avoids.)
-SCHEMA="$ROOT/skills/beads-standards/reference/bead-schema.md"
-if [ ! -f "$SCHEMA" ]; then
-  fail "Case 12: $SCHEMA is missing — the schema whose example this gate judges does not exist"
-else
-  EXFIX="$WORK/schema-example-fixture"
-  mkdir -p "$EXFIX/skills/ac-implement/scripts" "$EXFIX/refs"
-  git -C "$EXFIX" init -q
-  # The three Delivers paths must be TRACKED BY GIT at the same relative location
-  # touchers_derive checks against — existence is a git fact, so an unstaged placeholder
-  # would read as `new` and this case would pass vacuously. Empty placeholders; their own
-  # content is never searched (they are excluded from every command's `-g` glob by
-  # construction, same as the shipped example excludes itself).
-  : >"$EXFIX/skills/ac-implement/scripts/close-gate.sh"
-  : >"$EXFIX/skills/ac-implement/scripts/close-gate.test.sh"
-  : >"$EXFIX/skills/ac-implement/SKILL.md"
-  ( cd "$EXFIX" && git add skills/ac-implement/scripts/close-gate.sh skills/ac-implement/scripts/close-gate.test.sh skills/ac-implement/SKILL.md )
-  # 3 referrers naming "scripts/close-gate" alone, plus 1 naming "scripts/close-gate.test"
-  # (an `-F` substring match on "scripts/close-gate" too — same overlap the live registry's
-  # own count carries) -> gate 4, harness 1. 2 referrers naming "ac-implement/SKILL" -> wiring 2.
-  for i in 1 2 3; do printf 'refers to scripts/close-gate here\n' >"$EXFIX/refs/gate-ref$i.md"; done
-  printf 'refers to scripts/close-gate.test here\n' >"$EXFIX/refs/harness-ref1.md"
-  for i in 1 2; do printf 'refers to ac-implement/SKILL here\n' >"$EXFIX/refs/wiring-ref$i.md"; done
-
-  sed -n '/ac-example-bead:start/,/ac-example-bead:end/p' "$SCHEMA" >"$WORK/schema-example.md"
-  OUT=$(cd "$EXFIX" && bash "$TOOL" check "$WORK/schema-example.md" bead-schema-example 2>&1); RC=$?
-  if [ "$RC" -eq 0 ]; then
-    pass "Case 12: the worked example in bead-schema.md passes touchers_check against a fixture tree (exit 0)"
-  else
-    fail "Case 12: the shipped example bead was REFUSED against the fixture, got $RC. Output: $OUT"
-  fi
-fi
-
-# --- Case 13: a path ON DISK but UNTRACKED is still NEW — git decides existence ----------
-# A bead's own new artifact sits on disk once the worker writes it but before it is committed;
-# reading "on disk" as "exists" makes the stamp re-gate DEMAND a touchers line for the bead's
-# own new file and strip `refined`. Case 6 covers the absent path; this covers the
-# present-but-uncommitted one, which is the one a worker actually hits mid-flight.
-UNTRACKED_FIX="$WORK/untracked-fixture"
-mkdir -p "$UNTRACKED_FIX/skills/_tools"
-git -C "$UNTRACKED_FIX" init -q
-: >"$UNTRACKED_FIX/skills/_tools/still-new.md"
-# A referrer is ON DISK too, so only the git-tracked test can spare this path an obligation:
-# if the reader ever falls back to disk existence, the count becomes 1, a touchers line is
-# demanded, and this case goes red — which is the point.
-printf 'refers to _tools/still-new here\n' >"$UNTRACKED_FIX/skills/_tools/referrer.md"
-D=$(write_desc untracked.md "## Delivers
-- \`skills/_tools/still-new.md\` — an artifact this bead has written but not committed
-")
-OUT=$(cd "$UNTRACKED_FIX" && bash "$TOOL" check "$D" untracked 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 13: a Delivers path on disk but UNTRACKED by git is still NEW and owes no line (exit 0)"
-else
-  fail "Case 13: expected exit 0 — untracked is not existing, got $RC. Output: $OUT"
 fi
 
 # --- Case 14: _touchers_stem widens the container so two packages don't collapse --------
@@ -394,81 +171,6 @@ else
   fail "Case 18: expected _scratch/leak.md excluded from derive's referrer command, rc=$RC. derive cmd: $D_CMD / hits: $D_HITS"
 fi
 
-# --- Case 17: a crashing bead.py is NOT-GATED, never a silent pass (ac-m9y4.10) ----------
-# `BEAD_MODULE_PATH` pointing nowhere drives the crash-path fixture without ever touching
-# the real file in a shared checkout (the same seam plan-approve.test.sh and
-# planned-layer.test.sh already use). A bullet whose Delivers path exists and is
-# referenced must refuse, not silently read the crash as "no paths, nothing owed".
-D=$(write_desc beadcrash.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-")
-OUT=$(BEAD_MODULE_PATH="$WORK/no-such-bead.py" bash "$TOOL" check "$D" beadcrash 2>&1); RC=$?
-if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "NOT-GATED"; then
-  pass "Case 17: a crashing bead.py (BEAD_MODULE_PATH override) is NOT-GATED, never a silent pass"
-else
-  fail "Case 17: expected exit 2 + NOT-GATED, got $RC. Output: $OUT"
-fi
-
-# --- Case 19: an owner id that is not on the board is REFUSED [owner-unknown] ------------
-# A typo or an invented id passed the stamp before: nothing resolved `owned by:`. Open and
-# closed owners both pass (a closed owner already did its work); an unreadable board is
-# NOT-GATED, never a pass and never a false refusal.
-D=$(write_desc owner-unknown.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-no-such-owner
-")
-run_check "$D" owner-unknown
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "owner-unknown" && echo "$OUT" | grep -q "bd-no-such-owner"; then
-  pass "Case 19: owner-unknown — an owned-by id absent from the board is REFUSED, naming the id (exit 1)"
-else
-  fail "Case 19: owner-unknown — expected exit 1 naming bd-no-such-owner, got $RC. Output: $OUT"
-fi
-
-D=$(write_desc owner-closed.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs, bd-closed-owner
-")
-run_check "$D" owner-closed
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 19: owner-unknown — an open and a closed owner both resolve and pass (exit 0)"
-else
-  fail "Case 19: owner-unknown — expected exit 0 for open + closed owners, got $RC. Output: $OUT"
-fi
-
-D=$(write_desc owner-second.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs, bd-second-typo
-")
-run_check "$D" owner-second
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "bd-second-typo"; then
-  pass "Case 19: owner-unknown — every id in a list is resolved, not only the first (exit 1)"
-else
-  fail "Case 19: owner-unknown — expected exit 1 naming bd-second-typo, got $RC. Output: $OUT"
-fi
-
-D=$(write_desc owner-oos.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · out-of-scope: referrers cite the path only
-")
-run_check "$D" owner-oos
-if [ "$RC" -eq 0 ]; then
-  pass "Case 19: owner-unknown — an out-of-scope line names no owner and resolves nothing (exit 0)"
-else
-  fail "Case 19: owner-unknown — expected exit 0 for an out-of-scope line, got $RC. Output: $OUT"
-fi
-
-D=$(write_desc owner-down.md "## Delivers
-- \`$TARGET\` — the fixture artifact
-  touchers: \`$CMD_TARGET\` · owned by: bd-fixture-refs
-")
-OUT=$(BR_STUB_DOWN=1 bash "$TOOL" check "$D" owner-down 2>&1); RC=$?
-if [ "$RC" -eq 2 ] && echo "$OUT" | grep -q "NOT-GATED"; then
-  pass "Case 19: owner-unknown — an unreadable board is NOT-GATED, never a pass (exit 2)"
-else
-  fail "Case 19: owner-unknown — expected exit 2 + NOT-GATED for a dead board, got $RC. Output: $OUT"
-fi
-
 # --- Case 20: a TS/JS target gains a RELATIVE-IMPORT leg ---------------------------------
 # The stem (`components/Widget`) and basename (`Widget.tsx`) never match `from './Widget'` or
 # `from '../components/Widget'`. A throwaway git fixture, never the live registry.
@@ -517,34 +219,20 @@ else
   fail "Case 20: derive output shape changed: $DER"
 fi
 
-# --- Case 21: the relative-import command survives backticks + `bash -c` -----------------
-# A bead stores the command inside backticks under a touchers: line, and the gate re-runs it
-# after extracting it (touchers_check: sed between backticks, then the `\|` rewrite, then
-# `bash -c`; diff-closure: grep -o between backticks, then `bash -c`). A leg that carries a raw
-# quote or `(` / `)` / `?` and is mis-quoted reads as ZERO referrers there. Round-trip through
-# BOTH real extractors, not through the string derive printed.
-RT=$(write_desc roundtrip.md "## Delivers
-- \`components/Widget.tsx\` — the widget
-  touchers: \`$W_CMD\` · out-of-scope: importers are rewritten wholesale
-")
-OUT=$(cd "$IMP_FIX" && bash "$TOOL" check "$RT" roundtrip 2>&1); RC=$?
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "touchers: OK"; then
-  pass "Case 21: touchers_check accepts the stored relative-import command (backtick extraction + bash -c reproduce its referrers)"
-else
-  fail "Case 21: touchers_check refused the stored command, rc=$RC. Output: $OUT"
-fi
-DC_CMD=$(grep -oE 'touchers:[[:space:]]*`[^`]+`' "$RT" | sed -E 's/^touchers:[[:space:]]*`//; s/`$//')
-DC_N=$( (cd "$IMP_FIX" && bash -c "$DC_CMD" 2>/dev/null) | grep -c . )
-if [ "$DC_CMD" = "$W_CMD" ] && [ "$DC_N" -eq 4 ]; then
-  pass "Case 21: diff-closure's extraction (grep -o between backticks, no \\| rewrite) returns the command intact and it finds all 4 importers"
-else
-  fail "Case 21: diff-closure-style extraction mangled the command or lost referrers (n=$DC_N). extracted: $DC_CMD"
-fi
-# The command is also safe through the check's `\|` rewrite: it must carry no `\|` at all.
+# --- Case 21: the relative-import command is safe to paste and re-run ---------------------
+# A pasted command is re-run with `bash -c`. A leg that carries a raw quote or `(` / `)` / `?`
+# and is mis-quoted reads as ZERO referrers there. Re-run the printed string through a
+# fresh `bash -c` and require it carries no backtick and no `\|`.
 case "$W_CMD" in
-  *'\|'*) fail "Case 21: the command carries a '\\|' that touchers_check would rewrite to an alternation" ;;
-  *) pass "Case 21: the command carries no '\\|' for touchers_check's markdown-table rewrite to alter" ;;
+  *'`'*|*'\|'*) fail "Case 21: the command carries a backtick or '\\|' that breaks pasting: $W_CMD" ;;
+  *) pass "Case 21: the command carries no backtick and no '\\|'" ;;
 esac
+DC_N=$( (cd "$IMP_FIX" && bash -c "$W_CMD" 2>/dev/null) | grep -c . )
+if [ "$DC_N" -eq 4 ]; then
+  pass "Case 21: re-running the printed command through a fresh bash -c finds all 4 importers"
+else
+  fail "Case 21: bash -c re-run lost referrers (n=$DC_N). cmd: $W_CMD"
+fi
 
 # --- Case 22: a shared LEAF gets NO relative-import leg ----------------------------------
 # `types`, `index`, `page`: two tracked `types.ts` — a leg keyed on `types` would count every

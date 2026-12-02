@@ -1,51 +1,31 @@
 #!/usr/bin/env bash
-# touchers.sh — the single home of the `touchers:` derivation and its check.
+# touchers.sh — derive the referrers of a path: the rg command that lists every file that names it.
 #
-# Canon: beads-standards/reference/bead-schema.md § Required axes. A `## Delivers` path
-# that git TRACKS and that is REFERENCED by another file owes, beneath its bullet, one
-# line naming who updates those referrers:
-#
-#   touchers: `<command>` → <N> · owned by: <bead ids> | out-of-scope: <reason>
-#
-# The trigger is DERIVED, never declared — a bead cannot opt out by staying quiet. New files
-# and unreferenced files owe nothing. WHY the count is re-run rather than remembered:
-# bead-polish measured a 16.2% repair rate on hand-listed consumer sets, the cutover slate's
-# caller list was short by two, and stamp-refined.sh itself was once archived with four live
-# callers. A stale list is not a smaller claim — the list being stale when used IS the defect.
-#
-# ONE HOME, TWO CALLERS: the writer (`ac-beadify`, which runs `derive` and writes the line)
-# and the gate (`stamp-refined.sh`, which runs `check` before writing `refined`). Two
-# implementations of the same derivation drift, and the drift is invisible: the writer emits
-# a line the gate then refuses.
+# Used by the plan-level seams reader (ac-plan, ac-polish seams) as its SOURCE row. It is NOT a
+# bead gate: beads carry no `touchers:` line any more — a worker reviews diff-closure.sh's
+# caller list at self-review, and type-check + tests are the gate for a broken caller.
 #
 # ASSURANCE (ac-pipeline/references/assurance-declarations.md § The four fields):
-#   PROBE:      skills/_tools/touchers.test.sh — both polarities over every verdict below
-#   SCHEDULE:   every `refined` stamp (stamp-refined.sh sources this file and calls
-#               touchers_check); every ac-beadify Delivers/Consumes wiring step (`derive`);
-#               and on every CI run via scripts/run-all-proofs.sh
-#   MODE:       blocking
-#   ON-FAILURE: closed   (a count that could not be derived is a refusal, never a zero)
+#   PROBE:      skills/_tools/touchers.test.sh — every derive verdict, both polarities
+#   SCHEDULE:   every plan-seams SOURCE derivation (`derive`); and on every CI run via
+#               scripts/run-all-proofs.sh
+#   MODE:       advisory
+#   ON-FAILURE: closed — a command that could not be verified runnable is NOT-GATED, never
+#               read as "no referrers"
 #
 # Usage — sourced, or run:
-#   . <path>/touchers.sh ; touchers_derive <rel-path> ; touchers_check <desc-file> [label]
+#   . <path>/touchers.sh ; touchers_derive <rel-path>
 #   bash <path>/touchers.sh derive <rel-path>
-#   bash <path>/touchers.sh check  <desc-file> [label]
 #
 # `derive <rel-path>` prints one TAB-separated line `<stem>\t<command>`, where the command is
-# the gate's own rg shape written to run from the repo root — paste it into the bead. A path
-# git does not track prints `new` (a new artifact owes nothing). The command is re-run LIVE at
-# every check, never a remembered count: a bead's `touchers:` line names WHO owns keeping its
-# referrers current, not a number that goes stale the moment any other bead lands.
+# an rg shape written to run from the repo root. A path git does not track prints `new`.
 #
 # Exit codes (assurance-declarations § NOT-GATED):
-#   0  touchers: OK        — nothing owed, or every owed line present and its command runs clean
-#   1  touchers: REFUSED   — a content verdict (missing, malformed, zero-referrer, multi-path bullet,
-#                            or an `owned by:` id that is not on the board: [owner-unknown])
-#   2  touchers: NOT-GATED — the command was never verified runnable (no rg, no repo), or the board
-#                            could not be read to resolve an owner; nothing is claimed
+#   0  derived (or `new`)
+#   2  touchers: NOT-GATED — rg absent or broken, or no repo; nothing is claimed
 #
-# Deliberately NO `set -u` / `set -e` / `pipefail` at top level: this file is SOURCED into
-# stamp-refined.sh, and shell options set here would leak into every caller.
+# Deliberately NO `set -u` / `set -e` / `pipefail` at top level: this file may be SOURCED,
+# and shell options set here would leak into every caller.
 
 # Self-location, bash and zsh, sourced or executed (same construction as stamp-refined.sh).
 # zsh does not populate BASH_SOURCE; bash does not set $0 to the file when sourced.
@@ -55,70 +35,7 @@ else
   _TOUCHERS_SELF="${BASH_SOURCE[0]}"
 fi
 
-# bead.py is the one bead reader every tool parses cards through (ac-m9y4.10): the
-# Delivers-path extraction below reads through its plain-text `extract_paths()`, never a
-# second hand-rolled copy of the pattern (the prior shared-pattern file is deleted by this
-# same bead). Checked at load time — this file is SOURCED, so a missing/unusable bead.py
-# must refuse before any caller (stamp-refined.sh, touchers.test.sh) ever reaches a check.
-_TOUCHERS_TOOLS_DIR="$(cd "$(dirname "$_TOUCHERS_SELF")" && pwd)"
-_BEAD_PY_HOME="$_TOUCHERS_TOOLS_DIR/bead.py"
-[ -f "$_BEAD_PY_HOME" ] || { printf 'touchers: NOT-GATED — bead.py missing at %s — the Delivers-path extraction pattern cannot be resolved\n' "$_BEAD_PY_HOME" >&2; return 2 2>/dev/null || exit 2; }
-. "$_TOUCHERS_TOOLS_DIR/bead-load.sh" 2>/dev/null || { printf 'touchers: NOT-GATED — bead-load.sh missing at %s — the Delivers-path extraction pattern cannot be resolved\n' "$_TOUCHERS_TOOLS_DIR/bead-load.sh" >&2; return 2 2>/dev/null || exit 2; }
-command -v python3 >/dev/null 2>&1 || { printf 'touchers: NOT-GATED — python3 not on PATH — bead.py cannot be run\n' >&2; return 2 2>/dev/null || exit 2; }
-# The one br read shape. Sourced, so it sets no shell option (br-call.sh's own contract).
-[ -f "$_TOUCHERS_TOOLS_DIR/br-call.sh" ] || { printf 'touchers: NOT-GATED — br-call.sh missing at %s — an owner id cannot be resolved\n' "$_TOUCHERS_TOOLS_DIR/br-call.sh" >&2; return 2 2>/dev/null || exit 2; }
-. "$_TOUCHERS_TOOLS_DIR/br-call.sh"
-
-# The program lives in its own file, never a heredoc attached to `python3 -`: a heredoc
-# IS the command's stdin, so a text argument piped in on the same command would starve
-# `sys.stdin.read()` of everything but EOF (the lesson needs-device-gate.sh's own
-# write_device_paths_py already paid for) — the text travels via a temp FILE argument
-# instead, written and removed BY HAND rather than an EXIT trap: this library is SOURCED
-# into other scripts (stamp-refined.sh), so a trap set here would stomp — or be stomped
-# by — the caller's own (same reasoning plan-approve.sh's `_write_bead_extract_py` /
-# `_extract_paths_via_bead` pair already carries; this is that shape, scoped to touchers.sh).
-# The loader is bead-load.sh's `bead_python`.
-_touchers_write_extract_py() {
-  { bead_python; cat <<'PY'
-import os, sys
-
-
-def main():
-    bead = load_bead()
-    with open(sys.argv[1], "r") as f:
-        text = f.read()
-    for p in bead.extract_paths(text):
-        print(p)
-    return 0
-
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as e:
-        print(f"NOT-GATED: bead.py unavailable or crashed: {e}", file=sys.stderr)
-        sys.exit(2)
-PY
-  } > "$1"
-}
-
-# _touchers_extract_paths [body] (else stdin) -> sorted unique path tokens, via bead.py's
-# plain-text extractor. No trap: both temp files are removed by hand on every path through
-# this function, so sourcing into a caller with its own EXIT trap is safe either way.
-_touchers_extract_paths() {
-  local input tf py rc
-  if [ "$#" -gt 0 ]; then input="$1"; else input="$(cat)"; fi
-  tf=$(mktemp) || { printf 'touchers: NOT-GATED mktemp failed extracting Delivers paths\n' >&2; return 2; }
-  printf '%s' "$input" > "$tf" || { rm -f "$tf"; printf 'touchers: NOT-GATED writing the scratch text file failed extracting Delivers paths\n' >&2; return 2; }
-  py=$(mktemp) || { rm -f "$tf"; printf 'touchers: NOT-GATED mktemp failed extracting Delivers paths\n' >&2; return 2; }
-  _touchers_write_extract_py "$py"
-  BEAD_PY_PATH="$_BEAD_PY_HOME" python3 "$py" "$tf"; rc=$?
-  rm -f "$tf" "$py"
-  return $rc
-}
-
-# The exclusion set is part of the DERIVATION, not a caller's taste: change it here and the
-# writer and the gate change together. `.beads/**`, `_plans/**` and the doc dirs are excluded
+# The exclusion set is part of the DERIVATION, not a caller's taste. `.beads/**`, `_plans/**` and the doc dirs are excluded
 # because a bead body or a retired plan naming a path is not a caller of it. `_scratch/**` is
 # excluded the same way, not left to each consuming repo's own `.gitignore`: an agent's
 # session scratch (CLAUDE.md's `_scratch/<run-id>/` convention) routinely holds a COPY of a
@@ -145,7 +62,7 @@ _touchers_globs() {
 # of the path, not an arbitrary early segment). Invariant: the stem is always a contiguous
 # suffix of the path with the extension dropped. Trade-off accepted: a relative import written
 # from INSIDE the package itself, like `../src/event`, no longer matches the widened stem at
-# stamp time — it is not lost, it surfaces at close as diff-closure `[unowned-callers]`.
+# derive time — diff-closure's caller report still lists it at self-review.
 _touchers_stem() {
   printf '%s' "$1" | awk -F/ '
     {
@@ -217,7 +134,7 @@ _touchers_leaf_unique() {
 # put the stem and basename in regex mode too. Escape them so `.` stays a dot and a Next.js
 # `[id]` / `(auth)` segment stays literal (unescaped, `[id]` matches one letter and an
 # unbalanced `(` makes rg exit 2, which derive reads as NOT-GATED). A literal `|` becomes `[|]`,
-# never `\|`: touchers_check rewrites `\|` to `|` (a markdown-table escape) before running.
+# never `\|` (a markdown-table escape some callers rewrite to `|` before running).
 _touchers_rx_escape() {
   printf '%s' "$1" | sed -E 's/[][\\.^$*+?(){}]/\\&/g; s/[|]/[|]/g'
 }
@@ -227,7 +144,7 @@ _touchers_glob_escape() {
   printf '%s' "$1" | sed -E 's/[][\\*?{}]/\\&/g'
 }
 
-# The command a bead pastes: the gate's shape, rooted at `.` so it runs from the repo root.
+# The command a reader pastes: rooted at `.` so it runs from the repo root.
 # Two -F alternatives when the basename is unique — the stem catches a path-shaped reference,
 # the basename catches a bare-filename or built-path one; a shared basename keeps the stem-only
 # command, since a bare-filename alternative there would match every file of that name.
@@ -235,8 +152,8 @@ _touchers_glob_escape() {
 # A TS/JS target whose leaf is unique also gains two REGEX legs (a static `from '<rel>'` and a
 # dynamic `import('<rel>')`); the command then drops `-F` and escapes the other legs (see
 # _touchers_rx_escape). Quotes are written `\x27` / `\x22` and every argument is single-quoted, so
-# the command carries no quote of its own to break when a bead stores it in backticks and
-# touchers_check / diff-closure re-run it with `bash -c`. A target that gains no leg keeps the
+# the command carries no quote of its own to break when it is stored in backticks and re-run
+# with `bash -c`. A target that gains no leg keeps the
 # original -F shape byte for byte, so already-stamped commands stay valid.
 _touchers_command() {
   local _tc_q="'" root="$1" rel="$2" stem="$3" base leaf grel
@@ -268,37 +185,14 @@ _touchers_command() {
   fi
 }
 
-# Existence is a GIT fact, not a disk fact: a path on disk but untracked is a NEW artifact
-# that owes nothing. `derive` and `check` share this ONE home so the two readings of "exists"
-# cannot drift.
+# Existence is a GIT fact, not a disk fact: a path on disk but untracked is a NEW artifact.
 _touchers_tracked() {
   git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null 2>&1
 }
 
-# The ids an `owned by:` clause names: the leading run of id-shaped tokens, split on spaces and
-# commas, ending at the first token that is not one (a `|`, a parenthesis, a word). A closed
-# owner is still an owner — it already did its work — so existence is the only test.
-_touchers_owners() {
-  printf '%s' "$1" | sed -n 's/.*owned by:[[:space:]]*//p' | tr ',;' '  ' | awk '
-    { for (i = 1; i <= NF; i++) {
-        t = $i; sub(/[.]$/, "", t)
-        if (t ~ /^[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9][A-Za-z0-9._-]*$/) print t; else break
-      } }'
-}
-
-# _touchers_owner_exists <id> -> 0 on the board (open or closed) · 1 not found · 2 board unreadable.
-# The read goes through br_call, which refuses an error envelope instead of reading it as data.
-_touchers_owner_exists() {
-  local err rc
-  err=$(br_call show "$1" --json 2>&1 >/dev/null); rc=$?
-  [ "$rc" -eq 0 ] && return 0
-  case "$err" in *[Nn]ot\ found*) return 1 ;; esac
-  return 2
-}
-
 # touchers_derive <rel-path>
 #   -> `<stem>\t<command>`  (path is git-tracked; the command is verified runnable)
-#   -> `new`                (path is not tracked yet — nothing owed)
+#   -> `new`                (path is not tracked yet)
 #   -> exit 2               (rg absent or broken; runnability is UNKNOWN, never assumed clean)
 touchers_derive() {
   local rel="${1:-}" root stem cmd rc
@@ -320,7 +214,7 @@ touchers_derive() {
   cmd=$(_touchers_command "$root" "$rel" "$stem")
   # rg exits 0 (matches) or 1 (none) — both are a verified-runnable command. Anything else —
   # 127 absent, 2 bad invocation — means the command was never verified; reading that as fine
-  # would let a missing tool wave a bead through, so it is a refusal, never a silent pass.
+  # would hide a missing tool, so it is a refusal, never a silent pass.
   (cd "$root" && bash -c "$cmd") >/dev/null 2>&1; rc=$?
   if [ "$rc" -gt 1 ]; then
     printf 'touchers: NOT-GATED rg exited %s deriving touchers for `%s` (absent or broken); refusing rather than reading it as clean.\n' "$rc" "$rel" >&2
@@ -329,128 +223,12 @@ touchers_derive() {
   printf '%s\t%s\n' "$stem" "$cmd"
 }
 
-# touchers_check <description-file> [<label-for-messages>]
-# The whole leg over one bead description. One verdict, one greppable token.
-touchers_check() {
-  local file="${1:-}" label="${2:-}" root dl numbered maxb b block paths existing count
-  local rel dout stem cmd refs tline tcmd actual ep_rc owner orc
-  [ -n "$label" ] || label="${file:-description}"
-
-  if [ -z "$file" ] || [ ! -f "$file" ]; then
-    printf 'touchers: NOT-GATED %s — no readable description file at "%s"; nothing was checked.\n' "$label" "${file:-<none>}" >&2
-    return 2
-  fi
-  root=$(git rev-parse --show-toplevel 2>/dev/null)
-  if [ -z "$root" ]; then
-    printf 'touchers: NOT-GATED %s — not inside a git repo, so touchers cannot be derived; refusing rather than guessing.\n' "$label" >&2
-    return 2
-  fi
-
-  dl=$(awk '/^## Delivers/{on=1; next} /^## /{on=0} on' "$file")
-  if [ -z "$(printf '%s' "$dl" | tr -d '[:space:]')" ]; then
-    printf 'touchers: OK %s — no ## Delivers content, so nothing can be owed.\n' "$label"
-    return 0
-  fi
-
-  # BLOCKS, not the flat section (defect measured 2026-09-06). Each `- ` bullet opens a block
-  # that ends at the next bullet; a path is read against the touchers line of ITS OWN bullet.
-  # Reading the section flat made the FIRST touchers line answer for every later path.
-  numbered=$(printf '%s\n' "$dl" | awk '{ if ($0 ~ /^[[:space:]]*[-*][[:space:]]/) b++; printf "%d\t%s\n", b+0, $0 }')
-  maxb=$(printf '%s\n' "$numbered" | awk -F'\t' '{ if ($1+0 > m) m = $1+0 } END { print m+0 }')
-
-  b=0
-  while [ "$b" -le "$maxb" ]; do
-    block=$(printf '%s\n' "$numbered" | awk -F'\t' -v want="$b" '$1+0 == want { sub(/^[0-9]*\t/, ""); print }')
-    b=$((b + 1))
-    [ -n "$block" ] || continue
-
-    # A touchers line NAMES paths — inside its own -g glob, and often in its reason. Reading
-    # those as deliveries invented obligations no bullet could ever satisfy (measured
-    # 2026-09-06), so the disposition is excluded from the extraction, never from the check.
-    paths=$(printf '%s\n' "$block" | grep -v '^[[:space:]]*touchers:' \
-      | _touchers_extract_paths); ep_rc=$?
-    if [ "$ep_rc" -ne 0 ]; then
-      printf 'touchers: NOT-GATED %s — bead.py failed extracting Delivers paths for this bullet (exit %s); nothing was checked.\n' "$label" "$ep_rc" >&2
-      return 2
-    fi
-    existing=$(printf '%s\n' "$paths" | while IFS= read -r p; do
-      p="${p#./}"
-      [ -n "$p" ] || continue
-      _touchers_tracked "$root" "$p" && printf '%s\n' "$p"
-    done)
-    count=$(printf '%s\n' "$existing" | grep -c .)
-    [ "${count:-0}" -gt 0 ] || continue          # only NEW artifacts here — nothing owed
-
-    if [ "$count" -gt 1 ]; then
-      printf 'touchers: REFUSED %s — [unowned-touchers] one path per Delivers bullet: this bullet names %s paths that exist in the tree (%s), and a single touchers line cannot own more than one — every path after the first would go silently unchecked. Split it into one bullet per path.\n' \
-        "$label" "$count" "$(printf '%s' "$existing" | tr '\n' ' ')" >&2
-      return 1
-    fi
-    rel="$existing"
-
-    dout=$(touchers_derive "$rel") || {
-      printf 'touchers: NOT-GATED %s — the touchers command for `%s` could not be verified runnable; nothing was checked.\n' "$label" "$rel" >&2
-      return 2
-    }
-    [ "$dout" != "new" ] || continue
-    stem=$(printf '%s' "$dout" | cut -f1)
-    cmd=$(printf '%s' "$dout" | cut -f2-)
-    refs=$( (cd "$root" && bash -c "$cmd" 2>/dev/null) | grep -c . )
-    [ "${refs:-0}" -gt 0 ] || continue           # nothing references it
-
-    # The line belongs to THIS bullet: the first `touchers:` line inside this block.
-    tline=$(printf '%s\n' "$block" | grep -m1 '^[[:space:]]*touchers:')
-    if [ -z "$tline" ]; then
-      printf 'touchers: REFUSED %s — [unowned-touchers] `%s` exists and is referenced by %s file(s) (rg -l -F "%s"), but its ## Delivers entry carries no touchers: line. Add beneath the bullet: touchers: `<command>` · owned by: <bead ids> | out-of-scope: <reason>.\n' \
-        "$label" "$rel" "$refs" "$stem" >&2
-      return 1
-    fi
-
-    tcmd=$(printf '%s' "$tline" | sed -n 's/.*touchers:[[:space:]]*`\([^`]*\)`.*/\1/p'); tcmd=${tcmd//\\|/|}
-    if [ -z "$tcmd" ] || ! printf '%s' "$tline" | grep -qE 'owned by:|out-of-scope:'; then
-      printf 'touchers: REFUSED %s — [unowned-touchers] the touchers line for `%s` is malformed; expected: touchers: `<command>` · owned by: … | out-of-scope: ….\n' \
-        "$label" "$rel" >&2
-      return 1
-    fi
-
-    # No stored count survives to compare against — the command IS the check, re-run live
-    # every time (canon: this bead, ac-ftfz.6). What still refuses is a command that no
-    # longer finds ANYTHING: a rotted or mistyped command is indistinguishable from an
-    # honest zero unless it is run, and "owned by" a command that owns nothing is the same
-    # defect a stale count used to catch, reached a different way.
-    actual=$( (cd "$root" && bash -c "$tcmd" 2>/dev/null) | grep -c . )
-    if [ "${actual:-0}" -eq 0 ]; then
-      printf 'touchers: REFUSED %s — [unowned-touchers] the touchers command for `%s` reproduces ZERO referrers now; a command that owns nothing is the defect this gate exists for. Re-derive, then re-stamp.\n' \
-        "$label" "$rel" >&2
-      return 1
-    fi
-
-    # An owner that is not on the board owns nothing: a typo or an invented id would otherwise
-    # pass the stamp with no bead ever answerable for the referrers.
-    for owner in $(_touchers_owners "$tline"); do
-      _touchers_owner_exists "$owner"; orc=$?
-      if [ "$orc" -eq 1 ]; then
-        printf 'touchers: REFUSED %s — [owner-unknown] the touchers line for `%s` names owner `%s`, which is not on the board (open and closed beads both count). Name a real bead id, or use out-of-scope: <reason>.\n' \
-          "$label" "$rel" "$owner" >&2
-        return 1
-      elif [ "$orc" -ne 0 ]; then
-        printf 'touchers: NOT-GATED %s — the board could not be read to resolve owner `%s`; nothing was checked.\n' "$label" "$owner" >&2
-        return 2
-      fi
-    done
-  done
-
-  printf 'touchers: OK %s — every referenced ## Delivers path carries a touchers line whose command reproduces its count.\n' "$label"
-  return 0
-}
-
 _touchers_main() {
   local sub="${1:-}"
   case "$sub" in
     derive) shift; touchers_derive "$@" ;;
-    check)  shift; touchers_check "$@" ;;
     *)
-      printf 'usage: touchers.sh derive <rel-path>\n       touchers.sh check <description-file> [<label>]\n' >&2
+      printf 'usage: touchers.sh derive <rel-path>\n' >&2
       return 2 ;;
   esac
 }

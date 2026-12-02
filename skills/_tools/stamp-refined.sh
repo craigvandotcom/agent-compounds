@@ -207,10 +207,10 @@ stamp_refined() {
   # is polished, marked ready, or picked up" — `refined` must imply a clean `bead.py check`,
   # never a stamp bead.py would itself refuse (measured: ac-tv83.14 held `refined` while
   # `bead.py check ac-tv83.14` refused it). This is the ONLY content gate: origin, probe
-  # presence and shape, Delivers, touchers and the prod-write tripwire live in bead.py and
+  # presence and shape, Delivers and the prod-write tripwire live in bead.py and
   # nowhere else, and it prints every refusal at once. `timeout` wraps the WHOLE call:
   # bead.py's own `run_probe` already bounds each individual probe, but a wedged `br show`
-  # or a hung `touchers.sh`/`prod-write-tripwire.sh` subprocess inside bead.py's own check
+  # or a hung `prod-write-tripwire.sh` subprocess inside bead.py's own check
   # must not hang this stamp forever either. REFUSED (rc 1) downgrades an existing stamp;
   # NOT-GATED (rc 2) or a timeout (rc 124) mutates NOTHING — a cannot-check result is never
   # read as a pass.

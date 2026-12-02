@@ -153,8 +153,8 @@ else:
 
 # --- 3. end to end over a stubbed `br` --------------------------------------------------------
 W = tempfile.mkdtemp(prefix="bead-artifact-")
-# A real (if empty) git repo: certify() shells to bead.py check, which shells to touchers.sh,
-# which refuses NOT-GATED outside a git repo. `git init` here is the one accommodation the
+# A real (if empty) git repo: certify() shells to bead.py check, which reads the repo root
+# (and a probe may shell out) — keep it inside a git repo. `git init` here is the one accommodation the
 # sandbox needs to exercise the certify gate for real — it never touches the actual board.
 subprocess.run(["git", "init", "-q"], cwd=W, check=True)
 BIN, FIX = os.path.join(W, "bin"), os.path.join(W, "fixtures")

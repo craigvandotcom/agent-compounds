@@ -14,7 +14,7 @@ that shape's `description` body — the same extractors a PLAN's own `## Deliver
 can call, since they take plain text, never a bead object.
 
 `bead.py check <id|file>` (ac-m9y4.2) holds every rule a script can MEASURE — probe RED at
-HEAD, banned probe shapes, touchers freshness (delegates to touchers.sh), a Consumes artifact
+HEAD, banned probe shapes, a Consumes artifact
 existing or promised by its blocker's own Delivers, a Delivers path never a symlink into
 another repo, exactly one `origin:` label, `refined` never beside `human-gate`, and
 `sensitive-prod` derived by calling prod-write-tripwire.sh (never a second copy of its rule).
@@ -1018,35 +1018,6 @@ def probe_red_violations(probe_list, human_gate_exempt, timeout=60):
     return refused, [], info
 
 
-# --- touchers freshness — delegates to touchers.sh, never a second copy of its rule -----
-
-
-def touchers_freshness_check(desc, label=""):
-    """Calls `touchers.sh check` on the description body. Returns (rc, message):
-    0 OK, 1 REFUSED, 2 NOT-GATED. One home for the derivation (touchers.sh); this is
-    only a caller."""
-    touchers_path = os.path.join(_TOOLS_DIR, "touchers.sh")
-    if not os.path.isfile(touchers_path):
-        return 2, f"touchers.sh not found at '{touchers_path}'"
-    fd, tmp = tempfile.mkstemp(prefix="bead-check-touchers-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(desc or "")
-        r = subprocess.run(
-            ["bash", touchers_path, "check", tmp, label or "description"],
-            capture_output=True, text=True, timeout=60,
-        )
-        msg = (r.stderr or r.stdout or "").strip()
-        return r.returncode, msg
-    except subprocess.TimeoutExpired:
-        return 2, "touchers.sh timed out"
-    finally:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-
-
 # --- Consumes: exists on the tree, or promised by the blocker's own Delivers ------------
 
 
@@ -1416,7 +1387,7 @@ def cmd_check(target):
     REFUSED / NOT-GATED lines and returns the process exit code: 0 clean, 1 refused (each
     named), 2 NOT-GATED (never read as a pass).
 
-    File mode runs every CONTENT rule id mode runs — touchers, Consumes, Delivers symlink
+    File mode runs every CONTENT rule id mode runs — Consumes, Delivers symlink
     safety, probe-presence (a code Delivers needs a probe that runs something), and
     (whenever the file carries a `parse_meta_header` line) origin, refined-vs-human-gate,
     task/feature NO-DELIVERS/UNVERIFIABLE-DELIVERS and no-probe (a task/bug/feature bead
@@ -1473,12 +1444,6 @@ def cmd_check(target):
     ppv = probe_presence_code_violation(desc)
     if ppv:
         refused.append(f"probe-presence: {ppv}")
-
-    t_rc, t_msg = touchers_freshness_check(desc, bead_id)
-    if t_rc == 1:
-        refused.append(f"touchers: {t_msg}")
-    elif t_rc not in (0, 1):
-        not_gated.append(f"touchers: {t_msg}")
 
     cons = consumes(section(desc, "Consumes"))
     c_refused, c_not_gated = consumes_violations(cons, root)

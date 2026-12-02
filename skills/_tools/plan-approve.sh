@@ -46,7 +46,7 @@
 # so both the capital-C and lowercase-c spellings hash instead of empty), `## Seams`,
 # the `Human gates:` line, and `## Planned layer` (matcher `## Planned layer$`, exact —
 # never a prefix match, the same look-alike-header lesson `## Seams` already paid for) —
-# extracted with the same awk shape touchers.sh uses for `## Delivers`, the header
+# extracted with one awk shape (the `## Delivers` section reader), the header
 # parameterized rather than a second parser. `## Planned layer` sits LAST in the
 # concatenation, so a plan carrying no such section contributes zero bytes and hashes
 # exactly as it did before this leg joined (Decision 1, settled (a)). `approved_sha256`
@@ -152,7 +152,7 @@ _sha() {
   else printf 'NOT-GATED: no shasum or sha256sum on PATH — cannot compute a digest\n'; exit 2; fi
 }
 
-# The touchers.sh:128 awk shape, header parameterized: everything between a line matching
+# The `## Delivers` awk shape, header parameterized: everything between a line matching
 # the header (prefix match) and the next `## ` header, exclusive of both.
 _section_body() {
   local file="$1" header="$2"

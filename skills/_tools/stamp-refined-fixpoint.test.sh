@@ -41,8 +41,8 @@ EOF
 export BEAD_PY_CHECK_TOOL="$WORK/bead-check-pass.py"
 
 # Every case runs INSIDE a throwaway git repo: the stamp resolves its own `git rev-parse
-# --show-toplevel` before running the (stubbed) `bead.py check`. The touchers, probe and origin
-# rules live in bead.py now and are proven there (touchers.test.sh, bead.test.py, and the
+# --show-toplevel` before running the (stubbed) `bead.py check`. The probe and origin
+# rules live in bead.py now and are proven there (bead.test.py, and the
 # real-bead.py cases in stamp-refined.test.sh); this file proves the receipt gate only.
 FIXREPO="$WORK/repo"; mkdir -p "$FIXREPO"
 (cd "$FIXREPO" && git init -q)

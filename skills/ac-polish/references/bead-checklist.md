@@ -46,10 +46,8 @@ is the reader doing its job; reaching for a finding to justify the round is not.
 
 ## 3. consumer-verification
 
-- A `## Delivers` bullet's `touchers:` line is now MECHANICAL, missing or stale alike —
-  `bead.py check` re-runs every command live and refuses a missing line or one that now
-  finds nothing (no count is stored to go stale). The reader's job is judgment, not
-  re-deriving what the gate already measures.
+- Callers are not declared on the bead: the worker reviews `diff-closure.sh`'s caller list at
+  self-review, and type-check + tests are the gate.
 - Was the touched surface's consumer set **grep-derived**, or hand-listed from memory?
   Hand-listed scopes carried a measured **16.2% repair rate** from consumers nobody found.
   Command shapes per question: `ac-polish/references/seams-checklist.md`.
