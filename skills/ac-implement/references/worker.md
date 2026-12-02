@@ -94,7 +94,7 @@ re-run flight-check so the receipt anchors that stronger RED. Nothing refuses a 
 
 Implement the bead as written. Load the domain skill it names. Your file list is the bead's
 own `## Delivers` paths — the same scope `diff-closure.sh` measures callers against — plus any
-test file its own text names; a scope
+test file (tests and mocks a changed symbol drags with it); a scope
 that contradicts its own ACs is a spec defect — comment `spec-contradiction`, try §4b first
 when the work already exists, otherwise unclaim, go to §1.
 
@@ -140,11 +140,11 @@ coordinator's refly sweep, not yours; never chase a bead you do not hold.
     bash <scripts>/diff-closure.sh --bead <id>
 
 It greps the callers, outside your diff, of every export you changed or file you deleted, and
-compares them to the bead's `touchers:` line. `REFUSED [unowned-callers]` names a caller the
-bead never declared — a spec defect of the same class as a probe reading outside your declared
-scope. Do not update the caller quietly: comment the bead with the named files, try §4b first
-when that work already landed, otherwise do what its `NEXT:` line says. `PASS` means the plan
-knew its callers; a test file outside the diff is reported, never refused. Re-read your diff
+reports them (exit 0; by word match, so a comment that merely mentions a symbol is listed —
+judge each). Review the list: a real caller your change breaks is yours to update (test files
+outside your `## Delivers` may be committed; any other file outside it is not — comment the bead
+with the named files, try §4b first when that work already landed, otherwise unclaim). Type-check
++ tests are the gate, not this list. Re-read your diff
 against the bead's ACs with fresh eyes: does the change do what each AC describes, or only what
 its probe measures? Then run the project's gates — read its `AGENTS.md` Project Commands table
 and run the names it lists; an absent script is never a skip. This registry's:

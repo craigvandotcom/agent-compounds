@@ -5,7 +5,8 @@
 # CALLER: scripts/run-all-proofs.sh (discovered by its *.test.sh glob) and any local run.
 #
 # Every case builds a fresh fixture repo with KNOWN callers, applies one working-tree change,
-# and asserts the verdict token and the named files:
+# and asserts the report line and the named callers (the script is report-only: exit 0 always,
+# 2 only for a setup error):
 #   lib/db/foods.ts    exports updateFood (called by lib/api.ts + a test) and deleteFood
 #                      (called by features/x.ts); helper() is not exported
 #   lib/old-module.ts  imported by lib/consumer.ts
@@ -39,48 +40,39 @@ out=$("$SCRIPT" --base HEAD -C "$W" 2>&1); rc=$?
 printf '%s' "$out" | grep -q 'NEXT: handback' \
   && ok "a NOT-GATED refusal tells the worker what to do next (NEXT: handback)" || fail "not a repo NEXT" "$out"
 R0="$W/r0"; mkrepo "$R0"
-out=$("$SCRIPT" --base HEAD --bead x --declared /dev/null -C "$R0" 2>&1); rc=$?
-[ "$rc" = 2 ] && ok "--bead with --declared -> NOT-GATED" || fail "exclusive flags" "$out"
 out=$("$SCRIPT" --base nope -C "$R0" 2>&1); rc=$?
 [ "$rc" = 2 ] && printf '%s' "$out" | grep -q "not a commit" && ok "bad base -> NOT-GATED" || fail "bad base" "$out"
 
-# --- 1. a changed export with an undeclared caller outside the diff -> REFUSED, test not blamed
+# --- 1. a changed export with a caller outside the diff -> REPORT naming it, exit 0 -----------
 R1="$W/r1"; mkrepo "$R1"
 sed -i.bak 's/updateFood(id: string)/updateFood(id: string, opts: {})/' "$R1/lib/db/foods.ts"; rm -f "$R1/lib/db/foods.ts.bak"
 run "$R1"
-if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q "REFUSED \[unowned-callers\] symbols=1 undeclared=1 declared=0 tests-outside=1" \
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q "REPORT symbols=1 callers=2 tests-outside=1" \
    && printf '%s' "$out" | grep -q "updateFood  <- lib/api.ts" && ! printf '%s' "$out" | grep -q "<- __tests__"; then
-  ok "changed export, caller outside diff, nothing declared -> REFUSED naming lib/api.ts; the test is reported, not refused"
+  ok "changed export, caller outside diff -> REPORT naming lib/api.ts, exit 0; the test is counted, not named"
 else
-  fail "undeclared caller" "rc=$rc $out"
+  fail "outside caller report" "rc=$rc $out"
 fi
-printf '%s' "$out" | grep -q 'NEXT: pick' \
-  && ok "an unowned-callers REFUSED tells the worker what to do next (NEXT: pick)" || fail "undeclared caller NEXT" "$out"
+! printf '%s' "$out" | grep -q 'REFUSED' && ok "the report never refuses" || fail "refusal token present" "$out"
 
-# --- 2. the same change with a declaration that covers the caller -> PASS -------------------
-printf 'rg -l -w updateFood lib\n' > "$W/decl1"
-run "$R1" --declared "$W/decl1"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS symbols=1 callers=2 declared=2 tests-outside=1" \
-  && ok "declared touchers command covers the caller -> PASS (the declaration was true)" || fail "declared pass" "rc=$rc $out"
-
-# --- 3. drift: a second export changed that the declaration never covered -> REFUSED --------
+# --- 3. a second changed export is reported too ------------------------------------------------
 sed -i.bak 's/deleteFood(id: string)/deleteFood(id: string, hard: boolean)/' "$R1/lib/db/foods.ts"; rm -f "$R1/lib/db/foods.ts.bak"
-run "$R1" --declared "$W/decl1"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleteFood  <- features/x.ts" && ! printf '%s' "$out" | grep -q "updateFood  <-" \
-  && ok "drift: the undeclared second symbol is refused by name; the declared one is not" || fail "drift" "rc=$rc $out"
+run "$R1"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "deleteFood  <- features/x.ts" && printf '%s' "$out" | grep -q "updateFood  <- lib/api.ts" \
+  && ok "every changed symbol's outside callers are listed" || fail "two symbols" "rc=$rc $out"
 
-# --- 4. a non-exported change -> PASS symbols=0 --------------------------------------------
+# --- 4. a non-exported change -> REPORT symbols=0 --------------------------------------------
 R4="$W/r4"; mkrepo "$R4"
 sed -i.bak 's/return 1/return 2/' "$R4/lib/db/foods.ts"; rm -f "$R4/lib/db/foods.ts.bak"
 run "$R4"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS symbols=0" && ok "change to a non-exported helper -> PASS, nothing to close over" || fail "helper" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "REPORT symbols=0" && ok "change to a non-exported helper -> REPORT, nothing to close over" || fail "helper" "rc=$rc $out"
 
-# --- 5. a deleted file with an importer -> REFUSED by import stem ---------------------------
+# --- 5. a deleted file with an importer -> REPORT by import stem ---------------------------
 R5="$W/r5"; mkrepo "$R5"
 rm -f "$R5/lib/old-module.ts"
 run "$R5"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:old-module  <- lib/consumer.ts" \
-  && ok "deleted file with a live importer -> REFUSED (the stamp-refined.sh class)" || fail "deleted file" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "deleted:old-module  <- lib/consumer.ts" \
+  && ok "deleted file with a live importer -> REPORT naming the importer" || fail "deleted file" "rc=$rc $out"
 
 # --- 5a-5d. a deleted file's stem is its basename minus the FINAL extension only -------------
 # Deleting x.test.ts stems to x.test, so a live `./x` import of the surviving x.ts is not its caller.
@@ -95,26 +87,26 @@ mkdotted() {  # <dir> <importer-specifier> — x.ts, x.test.ts, x.d.ts and one i
 }
 R5A="$W/r5a"; mkdotted "$R5A" ./x; rm -f "$R5A/lib/x.test.ts"
 run "$R5A"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS" \
-  && ok "deleting x.test.ts while a survivor imports ./x -> PASS (stem is x.test, not x)" || fail "dotted test delete" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "REPORT symbols=1 callers=0" \
+  && ok "deleting x.test.ts while a survivor imports ./x -> no callers (stem is x.test, not x)" || fail "dotted test delete" "rc=$rc $out"
 R5B="$W/r5b"; mkdotted "$R5B" ./x; rm -f "$R5B/lib/x.ts"
 run "$R5B"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
-  && ok "deleting x.ts with a live ./x importer still -> REFUSED" || fail "plain delete beside dotted siblings" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
+  && ok "deleting x.ts with a live ./x importer still -> REPORT" || fail "plain delete beside dotted siblings" "rc=$rc $out"
 R5C="$W/r5c"; mkdotted "$R5C" ./x.test; rm -f "$R5C/lib/x.test.ts"
 run "$R5C"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x.test  <- lib/cli.ts" \
-  && ok "deleting x.test.ts with a genuine ./x.test importer -> REFUSED" || fail "importer of x.test" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "deleted:x.test  <- lib/cli.ts" \
+  && ok "deleting x.test.ts with a genuine ./x.test importer -> REPORT" || fail "importer of x.test" "rc=$rc $out"
 R5D="$W/r5d"; mkdotted "$R5D" ./x; rm -f "$R5D/lib/x.d.ts"
 run "$R5D"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
-  && ok "deleting x.d.ts stems to x (importers say ./x, never ./x.d) -> REFUSED on a live ./x importer" || fail "d.ts delete" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "deleted:x  <- lib/cli.ts" \
+  && ok "deleting x.d.ts stems to x (importers say ./x, never ./x.d) -> REPORT on a live ./x importer" || fail "d.ts delete" "rc=$rc $out"
 
-# --- 6. a new export nobody calls yet -> PASS ------------------------------------------------
+# --- 6. a new export nobody calls yet -> REPORT ------------------------------------------------
 R6="$W/r6"; mkrepo "$R6"
 printf 'export function brandNew() { return 0 }\n' >> "$R6/lib/db/foods.ts"
 run "$R6"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS symbols=1 callers=0" && ok "new export with no callers -> PASS" || fail "new export" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "REPORT symbols=1 callers=0" && ok "new export with no callers -> REPORT" || fail "new export" "rc=$rc $out"
 
 # --- 7. a change with no bead and no outside callers pays nothing ----------------------------
 R7="$W/r7"; mkrepo "$R7"
@@ -122,19 +114,19 @@ printf 'export const lonely = 1\n' > "$R7/lib/lonely.ts"; sed -i.bak 's/lonely =
 git -C "$R7" add lib/lonely.ts >/dev/null; git -C "$R7" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m add >/dev/null
 sed -i.bak 's/lonely = 2/lonely = 3/' "$R7/lib/lonely.ts"; rm -f "$R7/lib/lonely.ts.bak"
 run "$R7"
-[ "$rc" = 0 ] && ok "self-contained change, no declaration -> PASS (a hotfix pays nothing)" || fail "self-contained" "rc=$rc $out"
+[ "$rc" = 0 ] && ok "self-contained change -> REPORT with no callers" || fail "self-contained" "rc=$rc $out"
 
-# --- 8. SQL: an altered column with a reader outside the diff -> REFUSED --------------------
+# --- 8. SQL: an altered column with a reader outside the diff -> REPORT --------------------
 R8="$W/r8"; mkrepo "$R8"; mkdir -p "$R8/supabase/migrations"
 printf 'select image_urls from foods;\n' > "$R8/lib/db/read.sql"; git -C "$R8" add -A >/dev/null; git -C "$R8" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m sql >/dev/null
 printf 'alter table foods drop column image_urls;\n' > "$R8/supabase/migrations/002.sql"; git -C "$R8" add -A >/dev/null
 run "$R8"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "image_urls  <- lib/db/read.sql" && ok "SQL: dropped column with a reader outside the diff -> REFUSED" || fail "sql" "rc=$rc $out"
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "image_urls  <- lib/db/read.sql" && ok "SQL: dropped column with a reader outside the diff -> REPORT" || fail "sql" "rc=$rc $out"
 
 # --- 9. a change confined to .beads/issues.jsonl carrying unanchored SQL-shaped probe prose
 # must never surface a phantom symbol/caller: the ledger stores bead descriptions verbatim,
 # and the SQL alter-table pattern is not line-anchored, so literal probe text embedded in a
-# bead's description can match it with no code change behind it -> false REFUSED
+# bead's description can match it with no code change behind it -> a phantom caller report
 # [unowned-callers] on every bead in a run without the exclude.
 R9="$W/r9"; mkrepo "$R9"; mkdir -p "$R9/.beads"
 printf 'select image_urls from foods;\n' > "$R9/lib/db/read.sql"
@@ -142,8 +134,8 @@ printf '{"id":"bd-1","description":"seed"}\n' > "$R9/.beads/issues.jsonl"
 git -C "$R9" add -A >/dev/null; git -C "$R9" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m beads-base >/dev/null
 printf '{"id":"bd-1","description":"seed"}\n{"id":"bd-2","description":"Migration bead - probe: alter table foods drop column image_urls"}\n' > "$R9/.beads/issues.jsonl"
 run "$R9"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "PASS symbols=0" \
-  && ok ".beads/issues.jsonl change carrying SQL-shaped probe prose -> PASS symbols=0 (excluded, not a phantom caller refusal)" \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "REPORT symbols=0" \
+  && ok ".beads/issues.jsonl change carrying SQL-shaped probe prose -> REPORT symbols=0 (excluded, not a phantom caller refusal)" \
   || fail "beads jsonl excluded" "rc=$rc $out"
 
 # --- 10. a sibling's dirty files and documentation prose stay outside a HEAD/Territory closure
@@ -167,26 +159,22 @@ printf 'title="ALTER TABLE foods ALTER COLUMN %s"\n' sibling_status_v2 > "$R11/_
 printf 'alter table foods add column %s text\n' plan_status_v2 > "$R11/_plans/schema.md"
 printf 'alter table foods add column %s text\n' memory_status_v2 > "$R11/memory/schema.md"
 out=$("$SCRIPT" --base HEAD --territory lib/territory.ts -C "$R11" 2>&1); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=0' \
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REPORT symbols=1 callers=0' \
    && ! printf '%s' "$out" | grep -q 'sibling'; then
   ok "HEAD/Territory scope ignores sibling WIP and _docs/_plans/memory prose"
 else
   fail "sibling-WIP scope" "rc=$rc $out"
 fi
 
-# --- 11. a scoped caller committed at HEAD still closes against its declaration ---------------
+# --- 11. a scoped caller committed at HEAD is still reported ----------------------------------
 R12="$W/r12"; mkdir -p "$R12/lib"; git -C "$R12" init -q
 printf 'export function scopedCallerSymbol() { return 1 }\n' > "$R12/lib/source.ts"
 printf 'import { scopedCallerSymbol } from "./source"\nexport const call = scopedCallerSymbol()\n' > "$R12/lib/caller.ts"
 git -C "$R12" add -A >/dev/null; git -C "$R12" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m scoped-base >/dev/null
 printf 'export function scopedCallerSymbol() { return 2 }\n' > "$R12/lib/source.ts"
 out=$("$SCRIPT" --base HEAD --territory lib/source.ts -C "$R12" 2>&1); rc=$?
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'scopedCallerSymbol  <- lib/caller.ts' \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'scopedCallerSymbol  <- lib/caller.ts' \
   && ok "HEAD-scoped caller remains visible" || fail "scoped caller" "rc=$rc $out"
-printf 'rg -l -w scopedCallerSymbol lib\n' > "$W/decl-scoped"
-out=$("$SCRIPT" --base HEAD --territory lib/source.ts --declared "$W/decl-scoped" -C "$R12" 2>&1); rc=$?
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=1 declared=2' \
-  && ok "declared HEAD-scoped caller passes" || fail "scoped declaration" "rc=$rc $out"
 
 # --- 12. prose exclusions apply to the unscoped symbol leg too ----------------------------------
 R13="$W/r13"; mkrepo "$R13"; mkdir -p "$R13/_docs/seams/foods.status" "$R13/_plans" "$R13/memory"
@@ -198,7 +186,7 @@ printf 'title="ALTER TABLE foods ALTER COLUMN %s"\n' status_v2 > "$R13/_docs/sea
 printf 'alter table foods add column %s text\n' plan_status_v2 > "$R13/_plans/schema.md"
 printf 'alter table foods add column %s text\n' memory_status_v2 > "$R13/memory/schema.md"
 out=$("$SCRIPT" --base HEAD -C "$R13" 2>&1); rc=$?
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=0' \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REPORT symbols=0' \
   && ok "unscoped symbol diff excludes _docs/_plans/memory prose" || fail "prose exclusions" "rc=$rc $out"
 
 # --- 12a. default base: branch upstream first -------------------------------------------------
@@ -220,7 +208,7 @@ git -C "$R14" update-ref refs/remotes/origin/feature "$UPSTREAM_SHA"
 git -C "$R14" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$R14" branch --set-upstream-to=origin/feature feature >/dev/null
 out=$("$SCRIPT" -C "$R14" 2>&1); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=0'; then
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REPORT symbols=1 callers=0'; then
   ok "default base uses the feature upstream, not the older origin/main"
 else
   fail "upstream default base" "rc=$rc $out"
@@ -238,7 +226,7 @@ git -C "$R15" checkout -q -b solo
 printf 'export const soloOnly = 1\n' >"$R15/lib/solo.ts"; git -C "$R15" add lib/solo.ts
 git -C "$R15" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm solo
 out=$("$SCRIPT" -C "$R15" 2>&1); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=0'; then
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REPORT symbols=1 callers=0'; then
   ok "no-upstream default falls back to the shared trunk resolver"
 else
   fail "trunk fallback base" "rc=$rc $out"
@@ -246,7 +234,7 @@ fi
 
 # --- 13. --bead reads a bead's own ## Delivers paths as its scope (through a stub br), with no
 # --territory and no --base: BASE must default to HEAD, and a sibling's dirty file plus
-# _docs/_plans/memory prose must stay outside the closure -> PASS. Same fixture shape as case 10,
+# _docs/_plans/memory prose must stay outside the closure -> REPORT. Same fixture shape as case 10,
 # proving the Delivers-derived scope is the SAME oracle the explicit --territory path already is.
 BINDIR="$W/bin"; mkdir -p "$BINDIR"
 cat > "$BINDIR/br" <<'BREOF'
@@ -275,14 +263,14 @@ printf 'alter table foods add column %s text\n' memory_status_v2 > "$R16/memory/
 
 jq -n '[{description: "## Delivers\n- own change: lib/territory.ts\n"}]' > "$W/bead-delivers-1.json"
 out=$(BR_STUB_JSON="$W/bead-delivers-1.json" PATH="$BINDIR:$PATH" "$SCRIPT" --bead bd-delivers-1 -C "$R16" 2>&1); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=0' \
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REPORT symbols=1 callers=0' \
    && ! printf '%s' "$out" | grep -q 'sibling'; then
   ok "--bead scope reads ## Delivers (stub br), base defaults to HEAD; sibling WIP and doc prose stay outside"
 else
   fail "bead-delivers scope" "rc=$rc $out"
 fi
 
-# --- 13a. the same --bead/Delivers oracle refuses an undeclared caller outside its scope -------
+# --- 13a. the same --bead/Delivers oracle reports a caller outside its scope --------------------
 R17="$W/r17"; mkdir -p "$R17/lib"; git -C "$R17" init -q
 printf 'export function scopedCallerSymbol() { return 1 }\n' > "$R17/lib/source.ts"
 printf 'import { scopedCallerSymbol } from "./source"\nexport const call = scopedCallerSymbol()\n' > "$R17/lib/caller.ts"
@@ -291,8 +279,8 @@ printf 'export function scopedCallerSymbol() { return 2 }\n' > "$R17/lib/source.
 
 jq -n '[{description: "## Delivers\n- own change: lib/source.ts\n"}]' > "$W/bead-delivers-2.json"
 out=$(BR_STUB_JSON="$W/bead-delivers-2.json" PATH="$BINDIR:$PATH" "$SCRIPT" --bead bd-delivers-2 -C "$R17" 2>&1); rc=$?
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'scopedCallerSymbol  <- lib/caller.ts' \
-  && ok "--bead Delivers scope refuses an undeclared caller outside scope (base defaults to HEAD)" \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'scopedCallerSymbol  <- lib/caller.ts' \
+  && ok "--bead Delivers scope reports a caller outside scope (base defaults to HEAD)" \
   || fail "bead-delivers refused" "rc=$rc $out"
 
 # --- 13b. a bead with an empty ## Delivers stays UNSCOPED (today's behaviour, unchanged) -----
@@ -304,7 +292,7 @@ printf 'export function fallbackSymbol() { return 2 }\n' > "$R18/lib/source.ts"
 
 jq -n '[{description: "## Delivers\nnone\n"}]' > "$W/bead-delivers-3.json"
 out=$(BR_STUB_JSON="$W/bead-delivers-3.json" PATH="$BINDIR:$PATH" "$SCRIPT" --bead bd-delivers-3 -C "$R18" 2>&1); rc=$?
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'fallbackSymbol  <- lib/caller.ts' \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'fallbackSymbol  <- lib/caller.ts' \
   && ok "an empty ## Delivers stays unscoped, not checked at all, unchanged from today" \
   || fail "delivers-empty stays-unscoped" "rc=$rc $out"
 
@@ -317,7 +305,7 @@ printf 'export function hiddenSymbol() { return 2 }\n' > "$R19/lib/source.ts"
 printf 'import { hiddenSymbol } from "../lib/source"\nexport const call = hiddenSymbol()\n' > "$R19/_scratch/probe.ts"
 printf 'const note = hiddenSymbol\n' > "$R19/CHANGELOG.js"
 run "$R19"
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'hiddenSymbol  <- .github/scripts/caller.ts' \
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'hiddenSymbol  <- .github/scripts/caller.ts' \
   && ok "a .ts caller under .github/ is found (hidden folders are searched)" || fail "hidden caller" "rc=$rc $out"
 ! printf '%s' "$out" | grep -qE '_scratch|CHANGELOG' \
   && ok "_scratch and CHANGELOG* callers stay excluded" || fail "scratch exclusion" "rc=$rc $out"
@@ -329,15 +317,11 @@ printf 'import { freshExport } from "./fresh"\nexport const use = freshExport()\
 git -C "$R20" add -A >/dev/null; git -C "$R20" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m untracked-base >/dev/null
 printf 'export function freshExport() { return 1 }\n' > "$R20/lib/fresh.ts"
 run "$R20" --territory lib/fresh.ts
-if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'freshExport  <- lib/user.ts' && ! printf '%s' "$out" | grep -q 'symbols=0'; then
-  ok "an untracked new module's exports are measured (not symbols=0 PASS)"
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'freshExport  <- lib/user.ts' && ! printf '%s' "$out" | grep -q 'symbols=0'; then
+  ok "an untracked new module's exports are measured (not symbols=0)"
 else fail "untracked module measured" "rc=$rc $out"; fi
 [ -z "$(git -C "$R20" diff --cached --name-only)" ] && [ -z "$(git -C "$R20" ls-files lib/fresh.ts)" ] \
   && ok "measuring it leaves the index untouched" || fail "index touched" "$(git -C "$R20" diff --cached --name-only)"
-printf 'rg -l -w freshExport lib\n' > "$W/decl20"
-run "$R20" --territory lib/fresh.ts --declared "$W/decl20"
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'PASS symbols=1 callers=1 declared=' \
-  && ok "an untracked module's caller can be declared, like any changed export's" || fail "untracked declared" "rc=$rc $out"
 
 # --- 13. spawns nothing; assurance declared ---------------------------------------------------
 if grep -nE '(^|[^[:alnum:]_-])(claude|codex|droid)[[:space:]]|subagent' "$SCRIPT" >/dev/null; then fail "script invokes an agent"; else ok "diff-closure spawns nothing"; fi

@@ -3,42 +3,39 @@
 # of every symbol the diff changed. The one computation the pipeline never made.
 #
 # WHY: every serious defect of 2026-08/09 was a caller nobody enumerated — a script archived
-# with four live callers, a slate short by two. Upstream, ac-plan and stamp-refined.sh now
-# make the DECLARATION (a bead's `touchers:` line names the callers of what it reshapes).
-# This script is the SENSOR for that declaration, at the only surface every change crosses:
-# the diff. It greps the callers of what ACTUALLY changed and compares them to what was
-# declared. Design without a reality check is decoration; the diff is reality.
+# with four live callers, a slate short by two. This prints the callers of what ACTUALLY
+# changed, at the only surface every change crosses: the diff, so the worker can read the
+# list at self-review. It is REPORT-ONLY: it greps words, so a comment that merely mentions
+# a symbol is listed as a caller, and a gate built on that refused built-and-green beads
+# (2026-12-02). The gate for a broken caller is type-check + tests, which already run.
 #
-#   PASS      every outside caller was declared (or there are none)
-#   REFUSED   [unowned-callers] a caller exists that no declaration named — the declaration
-#             was wrong, the change drifted, or a bypass change touched a shared symbol
-#   NOT-GATED usage or setup error; nothing measured, nothing claimed
+#   REPORT    exit 0 — the outside callers found (possibly none), non-test callers named
+#   NOT-GATED usage or setup error (exit 2); nothing measured, nothing claimed
 #
-# Callers in TEST files are reported but never refuse: a test outside the diff that breaks
+# Callers in TEST files are counted but not named: a test outside the diff that breaks
 # breaks LOUDLY in CI, which is the opposite of a seam.
 #
 # ASSURANCE (skills/ac-pipeline/references/assurance-declarations.md § The four fields):
 #   PROBE:      skills/ac-implement/scripts/diff-closure.test.sh — fixture repos with known
-#               callers; asserts refuse / pass-with-declaration / drift / deletion / new export
+#               callers; asserts the report lists them / lists none / ignores prose and
+#               sibling WIP, for changed, deleted and new exports
 #   SCHEDULE:   worker §5 before self-review · ac-polish code-checklist §1 · ac-review Phase 5;
 #               and on every CI run via scripts/run-all-proofs.sh
-#   MODE:       blocking
-#   ON-FAILURE: closed — a refusal exits 1 before any commit; no bead and no callers passes,
-#               so a self-contained hotfix pays nothing
+#   MODE:       advisory
+#   ON-FAILURE: open — never refuses a commit; only a setup error is NOT-GATED (exit 2)
 #
-# Usage: diff-closure.sh [--base <ref>] [--bead <id> | --declared <file>]
+# Usage: diff-closure.sh [--base <ref>] [--bead <id>]
 #                        [--territory <path> ...] [-C <repo>]
 #   --base       what to diff the WORKING TREE against. Default when --bead is given: HEAD —
 #                a bead's own uncommitted change, never the branch's whole history, so a
 #                sibling's already-committed WIP cannot seed a symbol this close depends on.
 #                Default otherwise: the branch's tracking-ref merge-base, then the shared
 #                trunk resolver when the branch tracks nothing.
-#   --bead       read the bead's own scope and `touchers:` command(s) via the br show read.
+#   --bead       read the bead's own scope via the br show read.
 #                Scope oracle, in order: an explicit --territory/--scope below; else the
-#                bead's own `## Delivers` paths (bead.py's plain-text extractor, touchers:
-#                lines excluded — the same paths close-gate's UNCOMMITTED leg reads); else
-#                unscoped (today's behaviour for a bead with no Delivers paths).
-#   --declared   a file of touchers commands, one per line (what --bead would have found)
+#                bead's own `## Delivers` paths (bead.py's plain-text extractor, legacy
+#                touchers: lines excluded — the same paths close-gate's UNCOMMITTED leg
+#                reads); else unscoped (a bead with no Delivers paths).
 #   --territory  limit the diff and caller snapshot to these repo-relative paths; repeat for
 #                more than one path. Wins outright over a bead's own Delivers scope.
 #                `--base HEAD --territory <path>` is the shared-checkout mode: it measures this
@@ -113,13 +110,12 @@ _delivers_paths_via_bead() {
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TRUNK="$SELF_DIR/../../_tools/trunk.sh"
 
-BASE="" BEAD="" DECL="" REPO="." SCOPE=0
+BASE="" BEAD="" REPO="." SCOPE=0
 TERRITORY=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --base)     [ $# -ge 2 ] || die2 "--base requires a ref"; BASE="$2"; shift 2 ;;
     --bead)     [ $# -ge 2 ] || die2 "--bead requires an id"; BEAD="$2"; shift 2 ;;
-    --declared) [ $# -ge 2 ] || die2 "--declared requires a file"; DECL="$2"; shift 2 ;;
     --territory|--scope)
       [ $# -ge 2 ] || die2 "$1 requires a repo-relative path"
       TERRITORY+=("$2"); SCOPE=1; shift 2 ;;
@@ -128,7 +124,6 @@ while [ $# -gt 0 ]; do
     *)          die2 "unknown argument: $1" ;;
   esac
 done
-[ -n "$BEAD" ] && [ -n "$DECL" ] && die2 "--bead and --declared are exclusive"
 git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die2 "not a git repo: $REPO"
 ROOT=$(git -C "$REPO" rev-parse --show-toplevel)
 cd "$ROOT"
@@ -154,22 +149,22 @@ git rev-parse --verify -q "$BASE^{commit}" >/dev/null || die2 "base is not a com
 
 W=$(mktemp -d "${TMPDIR:-/tmp}/diff-closure-XXXXXX"); trap 'rm -rf "$W"' EXIT
 
-# Read a bead once. The same description supplies its Delivers scope (when present) and its
-# touchers commands; a scoped closure must never silently fall back to the whole tree just
-# because the caller forgot to repeat the paths.
+# Read a bead once. Its description supplies its Delivers scope (when present); a scoped
+# closure must never silently fall back to the whole tree just because the caller forgot to
+# repeat the paths.
 BEAD_RAW=""
 BEAD_DESC=""
 if [ -n "$BEAD" ]; then
   command -v br >/dev/null 2>&1 || die2 "br not on PATH — cannot read bead $BEAD"
   BEAD_RAW=$(br_call show --json "$BEAD") \
-    || die2 "br_call show refused for bead $BEAD — the touchers declaration cannot be read"
+    || die2 "br_call show refused for bead $BEAD — its Delivers scope cannot be read"
   command -v jq >/dev/null 2>&1 || die2 "jq not on PATH — cannot read bead $BEAD"
   BEAD_DESC=$(printf '%s' "$BEAD_RAW" | jq -r 'if type == "array" then (.[0].description // "") else (.description // "") end') \
     || die2 "cannot parse bead $BEAD description"
 fi
 
-# A bead's own `## Delivers` paths ARE its scope oracle — the same paths `touchers.sh` and
-# close-gate's UNCOMMITTED leg already read, through the one shared extraction pattern
+# A bead's own `## Delivers` paths ARE its scope oracle — the same paths close-gate's
+# UNCOMMITTED leg already reads, through the one shared extraction pattern
 # (bead.py's plain-text extractor). An explicit --territory/--scope still wins outright, so
 # a caller can inspect a deliberate subset without editing the declaration. A bead with no
 # Delivers paths and no explicit --territory/--scope stays unscoped (today's behaviour,
@@ -261,32 +256,14 @@ done < "$W/deleted" | sort -u > "$W/stems"
 
 NSYM=$(grep -c . "$W/symbols" || true); NSTEM=$(grep -c . "$W/stems" || true)
 if [ "$((NSYM + NSTEM))" -eq 0 ]; then
-  printf 'diff-closure: PASS symbols=0 callers=0 — no exported definition, altered column or deleted file in the diff\n'
+  printf 'diff-closure: REPORT symbols=0 callers=0 — no exported definition, altered column or deleted file in the diff\n'
   exit 0
 fi
 
-# --- 2. the declaration: outputs of the bead's touchers commands, or the --declared file -----
-: > "$W/declared"
-if [ -n "$BEAD" ]; then
-  printf '%s' "$BEAD_DESC" \
-    | grep -oE 'touchers:[[:space:]]*`[^`]+`' | sed -E 's/^touchers:[[:space:]]*`//; s/`$//' > "$W/decl-cmds" || true
-elif [ -n "$DECL" ]; then
-  [ -f "$DECL" ] || die2 "--declared file not found: $DECL"
-  grep -v '^\s*$' "$DECL" > "$W/decl-cmds" || true
-else
-  : > "$W/decl-cmds"
-fi
-while IFS= read -r c; do
-  [ -n "$c" ] || continue
-  bash -c "$c" 2>/dev/null | sed 's|^\./||' >> "$W/declared" || true
-done < "$W/decl-cmds"
-sort -u "$W/declared" -o "$W/declared"
-NDECL=$(grep -c . "$W/declared" || true)
-
-# --- 3. the closure: callers outside the diff, per symbol; tests reported, never refused -----
+# --- 2. the closure: callers outside the diff, per symbol; tests counted, not named ----------
 # In a scoped read, the caller corpus is the committed HEAD snapshot plus the current
-# scope paths only. A sibling's dirty file is not a caller of this bead, and must not be able
-# to turn a clean bead into a false REFUSED verdict.
+# scope paths only. A sibling's dirty file is not a caller of this bead, and must not show
+# up in its report.
 GIT_GREP_TYPES=(":(glob)**/*.ts" ":(glob)**/*.tsx" ":(glob)**/*.mts" ":(glob)**/*.cts" ":(glob)**/*.js" ":(glob)**/*.jsx" ":(glob)**/*.mjs" ":(glob)**/*.cjs")
 GIT_GREP_SQL_TYPES=("${GIT_GREP_TYPES[@]}" ":(glob)**/*.sql")
 git_grep_head() {  # <pattern> <fixed:0|1>
@@ -314,7 +291,7 @@ callers_of() {  # <pattern> <fixed:0|1>
     "${RG[@]}" -l -w -e "$pat" "${EXG[@]}" --type ts --type js -- . 2>/dev/null || true
   fi | sed 's|^\./||' | sort -u
 }
-: > "$W/refused"; : > "$W/tests"; NCALL=0
+: > "$W/callers"; : > "$W/tests"; NCALL=0
 check() {  # <label> <pattern> <fixed>
   local label="$1" pat="$2" fixed="$3" c
   callers_of "$pat" "$fixed" | grep -vxF -f "$W/changed" > "$W/c" || true
@@ -323,7 +300,7 @@ check() {  # <label> <pattern> <fixed>
     NCALL=$((NCALL + 1))
     case "$c" in
       *.test.*|*__tests__*|*/tests/*) printf '%s\t%s\n' "$label" "$c" >> "$W/tests" ;;
-      *) grep -qxF "$c" "$W/declared" || printf '%s\t%s\n' "$label" "$c" >> "$W/refused" ;;
+      *) printf '%s\t%s\n' "$label" "$c" >> "$W/callers" ;;
     esac
   done < "$W/c"
 }
@@ -331,13 +308,8 @@ while IFS= read -r s; do [ -n "$s" ] && check "$s" "$s" 1; done < "$W/symbols"
 # a deleted file's callers import it by stem: `./old-module`, `@/lib/old-module`
 while IFS= read -r st; do [ -n "$st" ] && check "deleted:$st" "[/'\"]${st}['\"]" 0; done < "$W/stems"
 
-NTEST=$(grep -c . "$W/tests" || true); NREF=$(grep -c . "$W/refused" || true)
-if [ "$NREF" -eq 0 ]; then
-  printf 'diff-closure: PASS symbols=%s callers=%s declared=%s tests-outside=%s\n' "$((NSYM + NSTEM))" "$NCALL" "$NDECL" "$NTEST"
-  exit 0
-fi
-printf 'diff-closure: REFUSED [unowned-callers] symbols=%s undeclared=%s declared=%s tests-outside=%s — a caller outside the diff that no touchers: line named. Own it (update it in this change, or add it to the bead touchers: line with its command), or split the change. No commit.\n' \
-  "$((NSYM + NSTEM))" "$NREF" "$NDECL" "$NTEST" >&2
-awk -F'\t' '{ printf "  %s  <- %s\n", $1, $2 }' "$W/refused" >&2
-echo "NEXT: pick" >&2
-exit 1
+NTEST=$(grep -c . "$W/tests" || true)
+printf 'diff-closure: REPORT symbols=%s callers=%s tests-outside=%s — callers outside the diff by word match (comments count): review at self-review; type-check + tests are the gate\n' \
+  "$((NSYM + NSTEM))" "$NCALL" "$NTEST"
+awk -F'\t' '{ printf "  %s  <- %s\n", $1, $2 }' "$W/callers"
+exit 0
