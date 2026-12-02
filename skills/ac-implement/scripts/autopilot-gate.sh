@@ -34,10 +34,11 @@
 #
 # Usage:  autopilot-gate.sh                 one gate pass
 #         autopilot-gate.sh --verdict <days>  PASS iff the ledger holds >= 10 closes in the window
-#                                           and every pushed head that ci.yml triggers on has a green
-#                                           CI run (a push whose changed files all match ci.yml
-#                                           `paths-ignore`, base..head, gets no run and is not
-#                                           counted). Last line: `PASS closes=<N> red=0` /
+#                                           and no pushed head that ci.yml triggers on is red: a head
+#                                           is green when its own run, or a later green run whose
+#                                           commit contains it, passed; red when its own run failed
+#                                           or no green run covers it (a push whose changed files all
+#                                           match ci.yml `paths-ignore`, base..head, is not counted). Last line: `PASS closes=<N> red=0` /
 #                                           `FAIL closes=<N> red=<R>`.
 # Env:    AUTOPILOT_GATE_STATE  state dir (default as above)
 #         AUTOPILOT_GATE_MODEL  command run instead of the default claude session (the test seam)
@@ -117,6 +118,11 @@ if [ -n "$VERDICT" ]; then
   PUSHES=$(jq -r --argjson since "$SINCE" 'select((.ts | fromdateiso8601) >= $since)
       | (.base // "") as $b | (.pushed // [])[] | strings | [., $b] | @tsv' "$LEDGER") \
     || { echo "autopilot-gate: ledger unreadable" >&2; echo "UNKNOWN"; exit 2; }
+  runs=$(gh run list --workflow ci.yml --limit 500 --json headSha,status,conclusion 2>/dev/null) \
+    || { echo "autopilot-gate: gh run list failed — CI cannot be judged" >&2; echo "UNKNOWN"; exit 2; }
+  FAILED=$(jq -r '.[] | select(.conclusion == "failure") | .headSha' <<<"$runs")
+  GREENS=$(jq -r '.[] | select(.status == "completed" and .conclusion == "success") | .headSha' <<<"$runs" | sort -u)
+  green_covers() { local g; for g in $GREENS; do git merge-base --is-ancestor "$1" "$g" 2>/dev/null && return 0; done; return 1; }
   RED=0; COUNTED=0
   while IFS=$'\t' read -r sha base; do
     [ -n "$sha" ] || continue
@@ -124,13 +130,9 @@ if [ -n "$VERDICT" ]; then
     if [ "$trc" -eq 2 ]; then echo "autopilot-gate: cannot diff pushed head $sha" >&2; echo "UNKNOWN"; exit 2; fi
     [ "$trc" -eq 0 ] || { echo "skip  $sha (bookkeeping-only push; ci.yml paths-ignore)"; continue; }
     COUNTED=$((COUNTED + 1))
-    runs=$(gh run list --workflow ci.yml --commit "$sha" --json status,conclusion --limit 20 2>/dev/null) \
-      || { echo "autopilot-gate: gh run list failed for $sha — CI cannot be judged" >&2; echo "UNKNOWN"; exit 2; }
-    if jq -e 'any(.[]?; .status == "completed" and .conclusion == "success")' <<<"$runs" >/dev/null 2>&1; then
-      echo "green $sha"
-    else
-      echo "red   $sha (no green CI run)"; RED=$((RED + 1))
-    fi
+    if grep -qxF "$sha" <<<"$FAILED"; then echo "red   $sha (CI run failed)"; RED=$((RED + 1))
+    elif green_covers "$sha"; then echo "green $sha"
+    else echo "red   $sha (uncovered: no later green CI run includes it)"; RED=$((RED + 1)); fi
   done <<EOF
 $PUSHES
 EOF

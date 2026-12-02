@@ -35,14 +35,11 @@ case "\$1" in
   *)     exit 9 ;;
 esac
 SH
-# gh stub: `run list … --commit <sha> …` answers from gh/<sha>.json ([] when absent); gh.fail fails.
+# gh stub: `run list …` answers with every fixture run in gh/runs.jsonl as one array ([] when absent); gh.fail fails.
 cat >"$W/bin/gh" <<SH
 #!/usr/bin/env bash
 [ -f "$W/gh.fail" ] && exit 1
-sha=""
-while [ \$# -gt 0 ]; do [ "\$1" = --commit ] && sha=\$2; shift; done
-echo "\$sha" >>"$W/gh.log"
-if [ -f "$W/gh/\$sha.json" ]; then cat "$W/gh/\$sha.json"; else echo '[]'; fi
+jq -s . "$W/gh/runs.jsonl" 2>/dev/null || echo '[]'
 SH
 # model stub: records the switch + state dir it was handed; writes last-run.json when model.report exists.
 cat >"$W/model" <<SH
@@ -307,8 +304,8 @@ YML
   git "${GITENV[@]}" -C "$W/repo" add .beads && git "${GITENV[@]}" -C "$W/repo" commit -q -m "ledger"
   LEDGERONLY=$(git -C "$W/repo" rev-parse HEAD)
 }
-green() { printf '[{"status":"completed","conclusion":"success"}]' >"$W/gh/$1.json"; }
-red()   { printf '[{"status":"completed","conclusion":"failure"}]' >"$W/gh/$1.json"; }
+green() { printf '{"headSha":"%s","status":"completed","conclusion":"success"}\n' "$1" >>"$W/gh/runs.jsonl"; }
+red()   { printf '{"headSha":"%s","status":"completed","conclusion":"failure"}\n' "$1" >>"$W/gh/runs.jsonl"; }
 row()   { jq -nc --arg ts "$1" --argjson closed "$2" --arg base "$3" --argjson pushed "$4" '{ts:$ts,outcome:"ran",closed:$closed,base:$base,pushed:$pushed}'; }
 
 # PASS: 6+5 closes, the code push green, the ledger-only push (no run) not counted
@@ -317,8 +314,8 @@ verdict_repo
 green "$LEDGERONLY"
 out=$(cd "$W/repo" && bash "$GATE" --verdict 14 2>&1); rc=$?
 [ "$rc" = 0 ] && [ "$(tail -n1 <<<"$out")" = "PASS closes=11 red=0" ] && ok || bad "verdict PASS (rc=$rc): $out"
-# the second row's push (base == head) is bookkeeping-only; it must not be asked of gh
-[ "$(grep -c "^$LEDGERONLY$" "$W/gh.log")" = 1 ] && ok || bad "a bookkeeping-only push is not looked up in CI: $(cat "$W/gh.log")"
+# the second row's push (base == head) is bookkeeping-only; it is not counted
+grep -q "pushes-counted=1$" <<<"$out" && ok || bad "a bookkeeping-only push is not counted: $out"
 
 # FAIL: a triggering push with a red run
 verdict_repo
@@ -332,6 +329,20 @@ verdict_repo
 row "$(iso_ago 1day)" 12 "$BASE" "[\"$LEDGERONLY\"]" >"$W/state/ledger.jsonl"
 out=$(cd "$W/repo" && bash "$GATE" --verdict 14 2>&1); rc=$?
 [ "$rc" = 1 ] && [ "$(tail -n1 <<<"$out")" = "FAIL closes=12 red=1" ] && ok || bad "verdict FAIL when a triggering push has no run (rc=$rc): $out"
+
+# PASS: a push with no run of its own is covered by a later pushed head whose run is green
+verdict_repo
+row "$(iso_ago 1day)" 12 "$BASE" "[\"$CODE\",\"$LEDGERONLY\"]" >"$W/state/ledger.jsonl"
+green "$LEDGERONLY"
+out=$(cd "$W/repo" && bash "$GATE" --verdict 14 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$(tail -n1 <<<"$out")" = "PASS closes=12 red=0" ] && grep -q "^green $CODE" <<<"$out" && ok || bad "verdict PASS when a later green run covers a push (rc=$rc): $out"
+
+# FAIL: a push whose own run failed stays red even with a later green descendant
+verdict_repo
+row "$(iso_ago 1day)" 12 "$BASE" "[\"$CODE\",\"$LEDGERONLY\"]" >"$W/state/ledger.jsonl"
+red "$CODE"; green "$LEDGERONLY"
+out=$(cd "$W/repo" && bash "$GATE" --verdict 14 2>&1); rc=$?
+[ "$rc" = 1 ] && [ "$(tail -n1 <<<"$out")" = "FAIL closes=12 red=1" ] && grep -q "^red   $CODE (CI run failed)" <<<"$out" && ok || bad "verdict FAIL when a push's own run failed (rc=$rc): $out"
 
 # FAIL: too few closes in the window (an old row outside it does not count)
 verdict_repo
