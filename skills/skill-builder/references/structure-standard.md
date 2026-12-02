@@ -20,15 +20,17 @@ Tier-3 content is effectively free until used. So the goal is a **lean Tier-2 sp
 Two archetypes need **opposite** diet biases. Misclassifying one as the other is the most
 common structural error. Classify a skill before dieting it (hygiene-pass step A0).
 
-| | **Orchestrator / workflow** | **Knowledge / reference** |
-|---|---|---|
-| Examples | `ac-*`, `curate` | `capacitor`, `supabase`, `testing`, `brand`, `writing-guidelines` |
-| The SKILL.md body IS… | a program — phases, gates, run-ledgers, spawned sub-agents, exact option sets | a **routing index** — a table of contents + when-to-read triggers into `references/` |
-| "Loads every run" content | large and real — length IS the enforcement | almost none — nothing runs "every turn" beyond the index |
-| The diet **risk** | **over-extraction** — pulling enforcement behind a pointer and weakening the spine | **under-disclosure** — dumping all knowledge into SKILL.md so it all loads; and duplicating the memory substrate |
-| The diet **bias** | protect the enforcement spine; extract only templates/prompts/schemas/state-machines | push aggressively to `references/`; keep SKILL.md a thin index; enrich triggers (knowledge skills fail by *under*-triggering) |
-| The decay mode | contract drift (behavior goes stale) | freshness (facts rot vs the code) + duplication vs qmd/memory |
-| Size expectation | may legitimately run long (enforcement) | should be *short* — a fat knowledge SKILL.md is the bug, not an exception |
+| | **Orchestrator / workflow** | **Knowledge / reference** | **Domain Agent** |
+|---|---|---|---|
+| Examples | `ac-*`, `curate` | `capacitor`, `supabase`, `testing`, `brand`, `writing-guidelines` | `io`, `pi`, `chi`, app managers |
+| The SKILL.md body IS… | a program — phases, gates, run-ledgers, spawned sub-agents, exact option sets | a **routing index** — a table of contents + when-to-read triggers into `references/` | an **operating spine** — model, autonomy rules, CLI aliases, `modules/` table, Ask vs Check-in mode |
+| "Loads every run" content | large and real — length IS the enforcement | almost none — nothing runs "every turn" beyond the index | lean (~80–130 lines): autonomy boundaries, CLI aliases, check-in loop |
+| The diet **risk** | **over-extraction** — pulling enforcement behind a pointer and weakening the spine | **under-disclosure** — dumping all knowledge into SKILL.md so it all loads; and duplicating the memory substrate | **mixing runtime state with source** or duplicating channel logic across modules |
+| The diet **bias** | protect the enforcement spine; extract only templates/prompts/schemas/state-machines | push aggressively to `references/`; keep SKILL.md a thin index; enrich triggers (knowledge skills fail by *under*-triggering) | keep `SKILL.md` a lean spine; route sub-domains to `modules/*.md`, deterministic logic to `scripts/`, handoff/cadence to `LEDGER.md`, ephemeral state to `~/.local/state/<agent>/` |
+| The decay mode | contract drift (behavior goes stale) | freshness (facts rot vs the code) + duplication vs qmd/memory | stale handoff lines, unlogged friction, or runtime caches leaking into git |
+| Size expectation | may legitimately run long (enforcement) | should be *short* — a fat knowledge SKILL.md is the bug, not an exception | ~80–130 lines for `SKILL.md`; one focused file per `modules/*.md` |
+
+Full Domain Agent layout, `LEDGER.md` / `FRICTIONS.md` contracts, and the lightweight App Manager profile: `references/domain-agent-standard.md`.
 
 **Hybrid / task skills** (e.g. `beads-standards`, a manual `/command`) are mostly one archetype
 with a few rules of the other — classify by the dominant body and treat the minority section by its own kind.

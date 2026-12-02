@@ -369,6 +369,7 @@ description: Use when user mentions tasks, todos, deadlines, reminders, calendar
 | File | Contents |
 |------|----------|
 | `references/structure-standard.md` | **The spine+references+owner-hosting rulebook** — skill archetypes, the move-out decision tree, the orchestrator trap; read before writing/refactoring a large skill |
+| `references/domain-agent-standard.md` | **Domain Agent archetype (Archetype 3)** — standard layout (`modules/`, `LEDGER.md`, `FRICTIONS.md`, `scripts/`), autonomy buckets, Ask vs Check-in modes, and App Manager lightweight profile |
 | `references/token-economics.md` | **Loading model, hard budgets, determinism framework** — read before writing/refining descriptions or cutting content |
 | `references/maintenance-ledger.md` | **The per-skill `MAINTENANCE.md` format + lifecycle** — the shape-vs-behavior risk tiers; read when a hygiene-pass or reflect deposits/triages skill signal |
 | `references/promotion-ladder.md` | **The 3-tier insertion/deletion ladder** (SKILL.md core ↔ references ↔ holding zone) — up needs proof, down needs disuse, unique-deletes age in the holding zone first; how metrics/ablation decide movement; read before promoting content to core or deleting unique content |
@@ -427,15 +428,7 @@ the per-level persistent-agent homes that pattern came from are retired). See
 fixes *where inside the skill layer* procedure goes once PLACEMENT has already said
 "skill."
 
-**Agent construction is stances + skills, never a persistent home.** An agent is a
-**stance** (researcher/implementer/validator — tool boundary + model tier, defined in
-`agents/*.md`) that loads **skills** for domain knowledge at runtime; see
-`context-engineering` § Subagents. There is no third category of "build a persistent
-`_agent-name/` identity home" — that pattern is deprecated (the `agent-builder` skill
-is scheduled for a stances+skills rewrite, bead `org-um4`). If you're tempted to give a
-new agent its own directory of `memory/`/`workflows/`/`soul.md`, route each piece
-through the taxonomy instead: identity → the level's `CORE`, procedure → a skill's
-`workflows/`, memory → the domain substrate.
+**Domain agents are skills, never `_agent-*/` homes.** Long-lived domain agents (`io`, `pi`, `chi`, app managers) follow Archetype 3 in `references/domain-agent-standard.md`: lean `SKILL.md` spine + `modules/` + `scripts/` + `references/` + `LEDGER.md` + `FRICTIONS.md`, with ephemeral runtime state in `~/.local/state/<agent>/`. Sub-agent execution stances (`agents/*.md`) load skills at runtime.
 
 ---
 

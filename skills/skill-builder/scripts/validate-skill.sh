@@ -354,7 +354,7 @@ else
 
         # Check for trigger phrases
         TRIGGER_KEYWORDS=0
-        if echo "$DESCRIPTION" | grep -iq "use when"; then
+        if echo "$DESCRIPTION" | grep -iq "use when\|use for"; then
             TRIGGER_KEYWORDS=$((TRIGGER_KEYWORDS + 1))
         fi
         if echo "$DESCRIPTION" | grep -iq "triggers on\|trigger on\|triggers:"; then
@@ -404,33 +404,58 @@ fi
 # (no-net-growth): a diff-aware HARD gate that fails on net SKILL.md line
 # growth vs origin/main; there is no stamp escape.
 
-# Check for common required sections
+# Check for common required sections (Domain Agent archetype vs standard skill)
 echo ""
 echo -e "${BLUE}📋 Checking recommended sections...${NC}"
 
+IS_DOMAIN_AGENT=0
+if [ -d "$SKILL_PATH/modules" ] || [ -f "$SKILL_PATH/LEDGER.md" ]; then
+    IS_DOMAIN_AGENT=1
+fi
+
 SECTIONS_FOUND=0
-if grep -q "^## When to Use" "$SKILL_MD"; then
-    echo -e "${GREEN}✓ Found: 'When to Use' section${NC}"
-    SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+if [ "$IS_DOMAIN_AGENT" -eq 1 ]; then
+    echo -e "${BLUE}  (detected Domain Agent archetype: modules/ or LEDGER.md present)${NC}"
+    if grep -q "^## Rules" "$SKILL_MD"; then
+        echo -e "${GREEN}✓ Found: 'Rules' section${NC}"
+        SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+    else
+        echo -e "${YELLOW}⚠️  Missing: 'Rules' section (recommended for Domain Agents)${NC}"
+        WARNINGS=$((WARNINGS + 1))
+    fi
+    if grep -q "^## Modules\|^## Check-in\|^## Wake" "$SKILL_MD"; then
+        echo -e "${GREEN}✓ Found: 'Modules' or 'Check-in/Wake' section${NC}"
+        SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+    else
+        echo -e "${YELLOW}⚠️  Missing: 'Modules' or 'Check-in' section (recommended for Domain Agents)${NC}"
+        WARNINGS=$((WARNINGS + 1))
+    fi
+    [ -f "$SKILL_PATH/LEDGER.md" ] && echo -e "${GREEN}✓ Found: LEDGER.md${NC}" || { echo -e "${YELLOW}⚠️  Missing: LEDGER.md (recommended for Domain Agents)${NC}"; WARNINGS=$((WARNINGS + 1)); }
+    [ -f "$SKILL_PATH/FRICTIONS.md" ] && echo -e "${GREEN}✓ Found: FRICTIONS.md${NC}" || { echo -e "${YELLOW}⚠️  Missing: FRICTIONS.md (recommended for Domain Agents)${NC}"; WARNINGS=$((WARNINGS + 1)); }
 else
-    echo -e "${YELLOW}⚠️  Missing: 'When to Use' section (recommended)${NC}"
-    WARNINGS=$((WARNINGS + 1))
+    if grep -q "^## When to Use" "$SKILL_MD"; then
+        echo -e "${GREEN}✓ Found: 'When to Use' section${NC}"
+        SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+    else
+        echo -e "${YELLOW}⚠️  Missing: 'When to Use' section (recommended)${NC}"
+        WARNINGS=$((WARNINGS + 1))
+    fi
+
+    if grep -q "^## Core Pattern\|^## Core Principle" "$SKILL_MD"; then
+        echo -e "${GREEN}✓ Found: 'Core Pattern' or 'Core Principle' section${NC}"
+        SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+    else
+        echo -e "${YELLOW}⚠️  Missing: 'Core Pattern' section (recommended)${NC}"
+        WARNINGS=$((WARNINGS + 1))
+    fi
+
+    if grep -q "^## Quick Reference" "$SKILL_MD"; then
+        echo -e "${GREEN}✓ Found: 'Quick Reference' section${NC}"
+        SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
+    fi
 fi
 
-if grep -q "^## Core Pattern\|^## Core Principle" "$SKILL_MD"; then
-    echo -e "${GREEN}✓ Found: 'Core Pattern' or 'Core Principle' section${NC}"
-    SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
-else
-    echo -e "${YELLOW}⚠️  Missing: 'Core Pattern' section (recommended)${NC}"
-    WARNINGS=$((WARNINGS + 1))
-fi
-
-if grep -q "^## Quick Reference" "$SKILL_MD"; then
-    echo -e "${GREEN}✓ Found: 'Quick Reference' section${NC}"
-    SECTIONS_FOUND=$((SECTIONS_FOUND + 1))
-fi
-
-# Check pointer integrity: every referenced support file exists; flag orphaned references
+# Check pointer integrity: every referenced support file exists; flag orphaned references/modules
 echo ""
 echo -e "${BLUE}🔗 Checking pointer integrity...${NC}"
 SKILLS_PARENT=$(dirname "$SKILL_PATH")
@@ -443,10 +468,10 @@ POINTER_MISSING=0
 resolve_ref() { case "$1" in _shared/*) echo "$SKILLS_PARENT/$1" ;; *) echo "$SKILL_PATH/$1" ;; esac; }
 SKILL_BODY=$(awk '/^```/{f=!f; next} !f' "$SKILL_MD")
 LINK_REFS=$(printf '%s\n' "$SKILL_BODY" \
-    | grep -oE '\]\((references|workflows|tools|_shared)/[A-Za-z0-9._/-]+\.(md|json|txt|py|sh)\)' \
+    | grep -oE '\]\((modules|references|workflows|tools|_shared)/[A-Za-z0-9._/-]+\.(md|json|txt|py|sh)\)' \
     | sed -E 's/^\]\(//; s/\)$//' | sort -u || true)
 ALL_REFS=$(printf '%s\n' "$SKILL_BODY" \
-    | grep -oE '(references|workflows|tools|_shared)/[A-Za-z0-9._/-]+\.(md|json|txt|py|sh)' \
+    | grep -oE '(modules|references|workflows|tools|_shared)/[A-Za-z0-9._/-]+\.(md|json|txt|py|sh)' \
     | sort -u || true)
 for ref in $LINK_REFS; do
     if [ ! -f "$(resolve_ref "$ref")" ]; then
@@ -462,19 +487,21 @@ for ref in $ALL_REFS; do
     fi
 done
 [ "$POINTER_MISSING" -eq 0 ] && echo -e "${GREEN}✓ PASS: all markdown-link pointers resolve${NC}"
-# Orphan check: reference files never pointed to from any .md (warn — a stale/dead reference)
-if [ -d "$SKILL_PATH/references" ]; then
-    for f in "$SKILL_PATH"/references/*.md; do
-        [ -f "$f" ] || continue
-        base=$(basename "$f")
-        [ "$base" = "MAINTENANCE.md" ] && continue   # sidecar ledger: intentionally not pointed-to
-        [ "$base" = "FRICTIONS.md" ] && continue     # per-skill sensor log: intentionally not pointed-to (references/friction-capture.md)
-        if ! grep -rqF "references/$base" "$SKILL_PATH" --include="*.md" 2>/dev/null; then
-            echo -e "${YELLOW}⚠️  Orphaned reference (never pointed to): references/$base${NC}"
-            WARNINGS=$((WARNINGS + 1))
-        fi
-    done
-fi
+# Orphan check: reference and module files never pointed to from any .md (warn — a stale/dead file)
+for sub in references modules; do
+    if [ -d "$SKILL_PATH/$sub" ]; then
+        for f in "$SKILL_PATH/$sub"/*.md; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            [ "$base" = "MAINTENANCE.md" ] && continue   # sidecar ledger: intentionally not pointed-to
+            [ "$base" = "FRICTIONS.md" ] && continue     # per-skill sensor log: intentionally not pointed-to (references/friction-capture.md)
+            if ! grep -rqF "$sub/$base" "$SKILL_PATH" --include="*.md" 2>/dev/null; then
+                echo -e "${YELLOW}⚠️  Orphaned ${sub%s} (never pointed to): $sub/$base${NC}"
+                WARNINGS=$((WARNINGS + 1))
+            fi
+        done
+    fi
+done
 
 # Final summary
 echo ""
