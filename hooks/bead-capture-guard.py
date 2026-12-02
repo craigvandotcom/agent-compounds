@@ -196,19 +196,13 @@ so it is now gated rather than advised.\
 PROBE_MESSAGE = """\
 BLOCKED: `br {sub}` (type `{typ}`): {reason}.
 
-An implementable bead (bug / task / feature) is born probe-bearing: `## Acceptance
-Criteria` carries at least one bullet of the shape
+An implementable bead (bug / task / feature) is born probe-bearing, and the probe must
+MEASURE (the reason names the banned shape). `epic`, `decision`, `investigation` and any
+`human-gate` card are exempt. Write the body in the schema's own shape:
 
-    - Probe: `grep -q '<string>' <file>` — tier: none
+{template}
 
-so pickup has something runnable to verify against — and the probe itself must
-MEASURE: `pnpm <script> -- <file>` (pnpm forwards the literal `--`), a bare
-`pnpm|npx vitest run <file>` (vitest-affected can silently drop it), `grep -c` read as
-pass/fail, a whole-suite run and the other shapes the reason names all pass `no probe,
-no bead` while proving nothing. `epic`,
-`decision`, `investigation` and any `human-gate` card are exempt.
-
-Cannot name a probe? Route by why — never a probe-less task:
+Cannot name a probe? Route by why, never a probe-less task:
 
     cause unknown, an agent can answer it  -> -t investigation
     the fix needs design                   -> the backlog pool (ac-backlog), then ac-plan
@@ -216,6 +210,20 @@ Cannot name a probe? Route by why — never a probe-less task:
 
 Canon: beads-standards/reference/bead-schema.md § Required axes.\
 """
+
+def example_bead():
+    """The schema's `## Example bead` — the ONE template for a bead's acceptance criteria
+    and `Probe:` lines — read at refusal time, so this guard never restates the layout.
+    A one-line pointer when the file cannot be read."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "skills", "beads-standards", "reference", "bead-schema.md")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            m = re.search(r"<!-- ac-example-bead:start -->\n(.*?)<!-- ac-example-bead:end -->", fh.read(), re.DOTALL)
+    except OSError:
+        m = None
+    return m.group(1).rstrip() if m else "(the template: beads-standards/reference/bead-schema.md § Example bead)"
+
 
 SUBAGENT_MESSAGE = """\
 BLOCKED: `br {sub}` from a subagent — a subagent files NOTHING.
@@ -647,7 +655,7 @@ def scan_tokens(tokens, is_subagent):
         if typ is not None and typ in IMPLEMENTABLE_TYPES and "human-gate" not in all_labels(cmd):
             reason = probe_reason(cmd)
             if reason is not None:
-                print(PROBE_MESSAGE.format(sub=sub, typ=typ, reason=reason), file=sys.stderr)
+                print(PROBE_MESSAGE.format(sub=sub, typ=typ, reason=reason, template=example_bead()), file=sys.stderr)
                 sys.exit(2)
 
 

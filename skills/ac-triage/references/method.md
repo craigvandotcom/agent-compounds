@@ -100,8 +100,8 @@ br create -t bug --labels origin:ac-triage,triage,<source>,prod-finding,unrefine
   --title "<crash culprit / error signature> (<freq>× / <users> users)" \
   --description "<source link · first-seen release · suspected wave · top stack frames
                  ## Steps to Reproduce (repro hints / crash path)
-                 ## Acceptance Criteria (crash signature gone in next release's source)
-                 - Probe: `<command>` — tier: <slug>   (REQUIRED at creation — no probe → -t investigation)
+                 ## Acceptance Criteria (crash signature gone in next release's source; every AC carries a
+                 Probe: line, written as beads-standards/reference/bead-schema.md § Example bead — no probe → -t investigation)
                  ## Test Scope (real test file/describe anchors — grep them first)>"
 # body headers per beads-standards/reference/bead-conventions.md §Body template — emit at creation
 ```

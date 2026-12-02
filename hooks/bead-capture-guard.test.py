@@ -6,6 +6,7 @@
 # proof harness as a dead executable.
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -309,10 +310,16 @@ def _refusal(command):
                           {"tool_name": "Bash", "tool_input": {"command": command}}),
                           capture_output=True, text=True, env=dict(os.environ), timeout=30, check=False)
 
+_schema = (pathlib.Path(__file__).resolve().parent.parent / "skills/beads-standards/reference/bead-schema.md").read_text(encoding="utf-8")
+_template_probe = next(l.strip() for l in _schema.split("<!-- ac-example-bead:start -->")[1].splitlines()
+                       if l.strip().startswith("Probe:"))
 _two = _refusal(_labelled + '-d "- AC: a. Probe: `grep -c x f` - tier: none\n- AC: b. Probe: `pnpm test` - tier: none"')
 _say = [
     (_two.returncode == 2 and "grep -c x f" in _two.stderr and "pnpm test" in _two.stderr,
      "two-violation create -> one refusal naming both probes", _two),
+    # the refusal prints the schema's Example bead, so its Probe line is in the message.
+    (_template_probe in _refusal('br create "x" -t task -l "origin:x,unrefined,impact:data" -d "no probe"').stderr,
+     "probe-less create -> the refusal prints the schema's example Probe line", _two),
     (_refusal(_labelled + "--description-file $D/x.md").stderr.count("path must be literal") == 1,
      "description-file $D/x.md -> 'path must be literal'", _two),
     (_refusal(_labelled + '-d "$(cat $F)"').stderr.count("path must be literal") == 1,
