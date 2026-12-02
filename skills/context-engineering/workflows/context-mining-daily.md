@@ -63,13 +63,10 @@ deployment's instance-map — placeholders below, never literals):
 - `<org>/alignment/decisions/`
 
 ### 4. Extract Signals
-Find learning opportunities:
-- Errors resolved → debugging patterns
-- Decisions made → architecture choices
-- Patterns repeated → automation candidates
-- Facts discovered → system behaviors
-- Rules formed → "always do X when Y"
-- Recipes proven → reusable sequences
+Keep `memory/auto/` as a **lean L1 cache over lossless `cass` + `git`**, not a log of every session:
+- **Repeatable skill/workflow mistakes** → route to the owning skill's `FRICTIONS.md`, not `memory/auto/`
+- **Durable standing rules, user preferences, or cross-session traps** (things an agent wouldn't know to search for) → candidate for `memory/auto/`
+- **Skip one-off debugging recaps, resolved incidents, and routine build details** — those already live losslessly in `cass` and `git log`
 
 ### 5. Deduplicate
 For each candidate, check if already known:
@@ -78,20 +75,19 @@ qmd search "<pattern>"
 ```
 
 ### 6. Classify & Apply
-For genuinely new lessons:
-- Classify: {fact, rule, decision, skill-improvement, recipe} × {org, personal, global, app-local}
-- Write the note into its live memory home and add its `MEMORY.md` index line in the same
+For genuinely new durable lessons:
+- Classify: {rule, preference, trap, decision, skill-friction} × {org, personal, global, app-local}
+- **Skill/workflow frictions** go to that skill's `FRICTIONS.md`
+  (`skill-builder/references/friction-capture.md`), never `memory/auto/` and never a bead (a bead is filed only when the human approves the fix).
+- Write durable memory notes into their live memory home and add their `MEMORY.md` index line in the same
   step: `global`/`personal` → the global home · `org` →
   the org home · `app-local` → the app's own memory home, committed inside that repo.
+- **Require a source pointer** (commit SHA or `cass` session ID) + outcome grounding on every new note so future agents can jump straight to the lossless L2 record.
 - Commit each home's notes inside its own repo, pathspec-scoped, then `git push`: an unpushed
   commit is invisible to the next job that reads origin, and a later pull can overwrite it.
 - Never write a lesson to `<your-deployment>/context-mining/daily/<YYYY-MM-DD>/`. Nothing reads
   it — retrieval queries the memory + wiki lobes, so a note left there never injects
   (memory `context-mining-staging-dir-is-write-only`). That dir holds `INDEX.md` only.
-- Include evidence and outcome grounding
-- A skill-improvement for a registry skill goes to that skill's `FRICTIONS.md`
-  (`skill-builder/references/friction-capture.md`), never a bead: a bead is filed only when
-  the human approves the fix.
 
 ### 7. Tier-0 daily hygiene (mechanical, lossless — emit for Io's memory review)
 Substrate lint is split by reversibility (the decision doc): **semantic lint stays weekly**
