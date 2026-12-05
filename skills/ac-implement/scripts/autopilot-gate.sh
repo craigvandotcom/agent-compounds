@@ -5,7 +5,7 @@
 #   PROBE:      bash skills/ac-implement/scripts/autopilot-gate.test.sh — stub br, model and gh
 #   SCHEDULE:   the app's scheduler job or manager check-in · run-all-proofs.sh
 #   MODE:       blocking
-#   ON-FAILURE: closed — a gate that cannot tell never starts the model; non-zero is a Slack alert
+#   ON-FAILURE: closed — a gate that cannot tell never starts the model
 #
 # Order: flock · AC2_AUTOPILOT=1 exported and `autopilot.sh active` · HEAD on the default branch
 # (`_tools/trunk.sh`) · work = open unrefined beads at or above the block's max_priority (minus

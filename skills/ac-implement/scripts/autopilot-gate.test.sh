@@ -196,7 +196,7 @@ for variant in fail degraded productive polished noreport; do
   pool T1 >"$W/list.json"
   case $variant in
     fail)       echo 3 >"$W/model.rc"; printf '{"closed":0}' >"$W/model.report" ;;
-    degraded)   printf '{"closed":0,"degraded":"slack down"}' >"$W/model.report" ;;
+    degraded)   printf '{"closed":0,"degraded":"roster stale"}' >"$W/model.report" ;;
     productive) printf '{"closed":2}' >"$W/model.report" ;;
     polished)   printf '{"closed":0,"polished":1}' >"$W/model.report" ;;
     noreport)   ;;
