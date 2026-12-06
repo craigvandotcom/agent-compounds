@@ -44,11 +44,12 @@ done
 if [ "$CLAIM" = 1 ]; then
   [ "$COUNT" = 0 ] || { echo "pick.sh: --claim cannot be combined with --count" >&2; exit 2; }
   [ -n "$ACTOR" ]  || { echo "pick.sh: --claim requires --actor NAME" >&2; exit 2; }
-  if [ "${_AC2_PICK_LOCKED:-0}" != 1 ]; then
-    if command -v flock >/dev/null 2>&1 && _cd=$(git rev-parse --git-common-dir 2>/dev/null); then
-      case "$_cd" in /*) ;; *) _cd="$(cd "$_cd" && pwd)" ;; esac
+  if command -v flock >/dev/null 2>&1 && _cd=$(git rev-parse --git-common-dir 2>/dev/null); then
+    case "$_cd" in /*) ;; *) _cd="$(cd "$_cd" && pwd)" ;; esac
+    _LOCK_FILE="$_cd/ac-pick.lock"
+    if [ "${_AC2_PICK_LOCKED:-}" != "$_LOCK_FILE" ]; then
       _SELF="$(readlink -f "${BASH_SOURCE[0]}")"
-      _AC2_PICK_LOCKED=1 flock -w "${AC2_PICK_TIMEOUT:-30}" -E 4 "$_cd/ac-pick.lock" bash "$_SELF" "${ORIG_ARGS[@]}"
+      _AC2_PICK_LOCKED="$_LOCK_FILE" flock -w "${AC2_PICK_TIMEOUT:-30}" -E 4 "$_LOCK_FILE" bash "$_SELF" "${ORIG_ARGS[@]}"
       _lrc=$?
       [ "$_lrc" -eq 4 ] && { echo "NOT-GATED: pick lock busy for ${AC2_PICK_TIMEOUT:-30}s" >&2; echo "NEXT: handback" >&2; exit 2; }
       exit "$_lrc"

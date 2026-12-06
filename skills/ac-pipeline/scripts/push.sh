@@ -78,18 +78,21 @@ cd "$ROOT" || { echo "NOT-GATED: cannot enter repo root '$ROOT'" >&2; exit 2; }
 
 # Repo-global push mutex: serialize concurrent sessions finishing at the same time so
 # fetch -> merge -> checks -> push never race on origin/$BRANCH. Skipped in --check-only.
-if [ "$CHECK_ONLY" -eq 0 ] && [ "${_AC2_PUSH_LOCKED:-0}" != 1 ] && command -v flock >/dev/null 2>&1; then
+if [ "$CHECK_ONLY" -eq 0 ] && command -v flock >/dev/null 2>&1; then
   _COMMON_DIR=$(git rev-parse --git-common-dir 2>/dev/null || true)
   if [ -n "$_COMMON_DIR" ]; then
     case "$_COMMON_DIR" in /*) ;; *) _COMMON_DIR="$(cd "$_COMMON_DIR" && pwd)" ;; esac
-    _SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
-    _AC2_PUSH_LOCKED=1 flock -w "${AC2_PUSH_TIMEOUT:-300}" -E 4 "$_COMMON_DIR/ac-push.lock" bash "$_SELF" "${ORIG_ARGS[@]}"
-    _prc=$?
-    if [ "$_prc" -eq 4 ]; then
-      echo "REFUSED [push-busy]: another session held $_COMMON_DIR/ac-push.lock for ${AC2_PUSH_TIMEOUT:-300}s; nothing pushed. NEXT: fix-forward — re-run push.sh once the other push finishes." >&2
-      exit 1
+    _LOCK_FILE="$_COMMON_DIR/ac-push.lock"
+    if [ "${_AC2_PUSH_LOCKED:-}" != "$_LOCK_FILE" ]; then
+      _SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
+      _AC2_PUSH_LOCKED="$_LOCK_FILE" flock -w "${AC2_PUSH_TIMEOUT:-300}" -E 4 "$_LOCK_FILE" bash "$_SELF" "${ORIG_ARGS[@]}"
+      _prc=$?
+      if [ "$_prc" -eq 4 ]; then
+        echo "REFUSED [push-busy]: another session held $_LOCK_FILE for ${AC2_PUSH_TIMEOUT:-300}s; nothing pushed. NEXT: fix-forward — re-run push.sh once the other push finishes." >&2
+        exit 1
+      fi
+      exit "$_prc"
     fi
-    exit "$_prc"
   fi
 fi
 
