@@ -244,6 +244,70 @@ expect "$RC" 2 "crashing bead.py -> scan exit 2"
 expect_contains "$OUT" "NOT-GATED" "crashing bead.py -> scan NOT-GATED"
 
 # =========================================================================================
+# G — Draft-plan & Vision awareness (--include-drafts + vision mode)
+# =========================================================================================
+
+rm -f "$PLANS/"*.md
+write_board ""
+
+cat > "$PLANS/p-draft.md" <<'EOF'
+---
+status: draft
+---
+# Draft Auth Overhaul
+
+## Vision
+Replace cookie sessions with stateless JWTs across the API.
+
+## Deliverables
+- D1 `src/auth/jwt.ts` — token signer
+EOF
+
+mk_approvable_plan "$PLANS/p-approved.md" '- D1 `src/billing/webhook.ts`' 'src/billing/webhook.ts'
+bash "$PA" approve "$PLANS/p-approved.md" "Alex" >/dev/null
+
+mk_approvable_plan "$PLANS/p-beadified.md" '- D1 `src/old.ts`' 'src/old.ts'
+bash "$PA" approve "$PLANS/p-beadified.md" "Alex" >/dev/null
+sed -i.bak '1a beadified: bd-999' "$PLANS/p-beadified.md"; rm -f "$PLANS/p-beadified.md.bak"
+
+OUT=$(bash "$SCRIPT" list 2>&1); RC=$?
+expect "$RC" 0 "list default -> exit 0"
+expect_not_contains "$OUT" "p-draft.md" "list default excludes draft plan"
+expect_contains "$OUT" "p-approved.md" "list default includes approved plan"
+
+OUT=$(bash "$SCRIPT" list --include-drafts 2>&1); RC=$?
+expect "$RC" 0 "list --include-drafts -> exit 0"
+expect_contains "$OUT" "p-draft.md" "list --include-drafts includes draft plan"
+expect_contains "$OUT" "p-approved.md" "list --include-drafts keeps approved plan"
+
+cat > "$PLANS/p-new.md" <<'EOF'
+---
+status: draft
+---
+# New Plan Touching JWT
+
+## Vision
+Add refresh tokens.
+
+## Deliverables
+- D1 `src/auth/jwt.ts` — refresh helper
+EOF
+
+OUT=$(bash "$SCRIPT" scan "$PLANS/p-new.md" 2>&1); RC=$?
+expect "$RC" 0 "scan default misses draft overlap"
+expect_not_contains "$OUT" "p-draft.md" "scan default does not surface draft plan"
+
+OUT=$(bash "$SCRIPT" scan --include-drafts "$PLANS/p-new.md" 2>&1); RC=$?
+expect "$RC" 0 "scan --include-drafts -> exit 0"
+expect_contains "$OUT" "p-draft.md" "scan --include-drafts flags overlap with sibling draft"
+
+OUT=$(bash "$SCRIPT" vision 2>&1); RC=$?
+expect "$RC" 0 "vision mode -> exit 0"
+expect_contains "$OUT" "Replace cookie sessions" "vision includes draft plan vision"
+expect_contains "$OUT" "p-approved.md" "vision includes approved plan"
+expect_not_contains "$OUT" "p-beadified.md" "vision excludes already-beadified plan"
+
+# =========================================================================================
 
 printf 'planned-layer.test: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

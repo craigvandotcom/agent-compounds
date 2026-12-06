@@ -30,7 +30,7 @@ a line to cut — the plan is graded on whether its claims are checkable, never 
 ## Procedure
 
 1. **Size the work.** Below the floor → stop, do it directly. Otherwise continue.
-2. **Ask only the obvious questions** — the ones without which the brief would be a guess; a capable read of the codebase answers the rest. Explorers are OPTIONAL, size selects them. Notes land in `_plans/research/`; none ran → say so.
+2. **Ask only the obvious questions** — check `skills/_tools/planned-layer.sh vision` first so in-flight plans shape the vision before drafting; ask only the questions without which the brief would be a guess; a capable read of the codebase answers the rest. Explorers are OPTIONAL, size selects them. Notes land in `_plans/research/`; none ran → say so.
 3. **Draft the vision brief** in plain words a non-engineer follows — no pipeline jargon, and the same rule wherever the vision or plan is shown to the human — corrected by the human in free text, then frozen verbatim as `## Vision`.
 4. **Seams scan.** Every path in the conductor's drafted deliverable list is an object, no
    cap — `## Deliverables` is written in step 5, so the scan reads the draft, never the
@@ -42,7 +42,7 @@ a line to cut — the plan is graded on whether its claims are checkable, never 
    it compromises, is P0–P2, and a fresh second reader confirms it (same file, § Confirming
    an OUT-OF-PLAN claim).
 5. **Write the ONE plan file**, `## Vision` first: Problem, Approach, Deliverables (artifacts, never intentions — ` — one-shot` marks migration scratch, D4), Assumptions (what DETECTS
-   the falsity, by when), Decisions (§ next step), `## Seams` (after Decisions — one row per surviving finding, object by object; `plan-checklist.md` § 1 re-derives every object's touchers against it — an uncovered file is an unowned seam), `## Planned layer` (after Seams — from `skills/_tools/planned-layer.sh scan <plan>`: one `- <id> · <relationship> — <why, naming the shared paths>` row per match, relationship one of consumes|supersedes|conflicts|independent; no matches → body is `none`; a `conflicts` row also opens a `needs-human` card, `references/decisions.md`), Risk + sequence (`Human gates:` names every authorization gate), Out of scope, Success criterion.
+   the falsity, by when), Decisions (§ next step), `## Seams` (after Decisions — one row per surviving finding, object by object; `plan-checklist.md` § 1 re-derives every object's touchers against it — an uncovered file is an unowned seam), `## Planned layer` (after Seams — from `skills/_tools/planned-layer.sh scan --include-drafts <plan>`: one `- <id> · <relationship> — <why, naming the shared paths>` row per match, relationship one of consumes|supersedes|conflicts|independent; no matches → body is `none`; a `conflicts` row also opens a `needs-human` card, `references/decisions.md`), Risk + sequence (`Human gates:` names every authorization gate), Out of scope, Success criterion.
 6. **Decisions and improvements** per `references/decisions.md`: `settled: <choice> — <why>` or `needs-human`, each settled card quoting its `## Vision` line;
    up to two opt-in improvements alongside, never folded into Deliverables on the agent's own judgement — each accepted one appends one sentence to `## Vision`, quoted by its card.
 7. **Diet pass, bounded.** Spawn a fresh orchestrator-tier reader with the plan and one question — where is the fat: the same functionality,

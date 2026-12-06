@@ -31,6 +31,14 @@ case $1 in
          for a in "$@"; do case "$a" in --json) ;; *) id="$a" ;; esac; done
          [ -f "$FIX/show.fail" ] && exit 1
          cat "$FIX/show-$id.json" ;;
+  update)
+         id="$2"
+         printf '%s\n' "$*" >> "$FIX/claimed.log"
+         if [ -f "$FIX/claim-fail-$id" ]; then
+           echo '{"error":{"code":"VALIDATION_FAILED","message":"already claimed"}}'
+           exit 1
+         fi
+         printf '{"id":"%s","status":"in_progress"}\n' "$id" ;;
   *)     exit 9 ;;
 esac
 STUB
@@ -190,6 +198,54 @@ check "overlap: a failed in_progress read is NOT-GATED" "" 2
 check_err "overlap: the failed read tells the worker what to do next (NEXT: handback)" "NEXT: handback"
 rm -f "$FIX/list.fail" "$FIX/inprogress.json"
 check "overlap: no in_progress bead holds nothing back" ov-held 0
+
+# 10 — dirty-tree protection: a candidate whose Delivers overlaps a dirty tracked file is held
+# back (DIRTY <id>); .beads/ dirt is ignored; AC2_PICK_IGNORE_DIRTY=1 disables the skip.
+DREPO="$W/dirty-repo"
+mkdir -p "$DREPO/skills" "$DREPO/.beads"
+git -C "$DREPO" init -q
+git -C "$DREPO" config user.email t@t.local; git -C "$DREPO" config user.name t
+printf 'a\n' > "$DREPO/skills/dirty.sh"
+printf 'b\n' > "$DREPO/skills/clean.sh"
+printf '{}\n' > "$DREPO/.beads/issues.jsonl"
+git -C "$DREPO" add -A && git -C "$DREPO" commit -qm init
+printf 'edit\n' >> "$DREPO/skills/dirty.sh"
+printf '{"x":1}\n' >> "$DREPO/.beads/issues.jsonl"
+reset
+ready "$(dbead d-dirty 0 2025-01-01 skills/dirty.sh)" \
+      "$(dbead d-beads 0 2025-01-02 .beads/issues.jsonl)" \
+      "$(dbead d-clean 1 2025-01-03 skills/clean.sh)"
+cd "$DREPO" || exit 1
+check "dirty-tree: bead touching dirty tracked file is skipped; .beads/ dirt is ignored" d-beads 0
+check_err "dirty-tree: skipped bead reported as DIRTY" "^DIRTY d-dirty$"
+check "dirty-tree: --count excludes DIRTY bead" 2 0 --count
+AC2_PICK_IGNORE_DIRTY=1 check "dirty-tree: AC2_PICK_IGNORE_DIRTY=1 allows dirty bead" d-dirty 0
+
+# 11 — atomic --claim under repo-global flock ($COMMON_DIR/ac-pick.lock)
+reset
+ready "$(dbead c1 0 2025-01-01 skills/clean.sh)" \
+      "$(dbead c2 1 2025-01-02 skills/other.sh)"
+check "claim: --claim without --actor exits 2" "" 2 --claim
+check "claim: --claim with --count exits 2" "" 2 --claim --count --actor w1
+check "claim: --claim picks and claims c1" c1 0 --claim --actor w1
+if grep -q '^update c1 --claim --actor w1 --json$' "$FIX/claimed.log"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL claim: br update not recorded in claimed.log"
+fi
+: > "$FIX/claim-fail-c1"
+check "claim: CLAIM-LOST on c1 retries and claims c2" c2 0 --claim --actor w1
+check_err "claim: CLAIM-LOST reported on stderr" "^CLAIM-LOST c1$"
+if command -v flock >/dev/null 2>&1; then
+  _cdir=$(git -C "$DREPO" rev-parse --git-common-dir)
+  ( flock -x 9; sleep 3 ) 9>"$DREPO/$_cdir/ac-pick.lock" &
+  _lpid=$!
+  sleep 0.2
+  AC2_PICK_TIMEOUT=1 check "claim: busy ac-pick.lock exits 2 NOT-GATED" "" 2 --claim --actor w1
+  check_err "claim: busy lock names NOT-GATED" "NOT-GATED: pick lock busy"
+  kill "$_lpid" 2>/dev/null || true; wait "$_lpid" 2>/dev/null || true
+fi
+cd "$SELF_DIR" || exit 1
 
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = 0 ]

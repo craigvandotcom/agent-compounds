@@ -244,6 +244,14 @@ _pl_has_beadified() {
   awk 'NR==1 && $0=="---" { infm=1; next } infm && $0=="---" { exit } infm && /^beadified:/ { found=1 } END { exit !found }' "$1"
 }
 
+_pl_plan_status() {
+  awk 'NR==1 && $0=="---" { infm=1; next } infm && $0=="---" { exit } infm && /^status:/ { sub(/^status:[[:space:]]*/, ""); gsub(/[[:space:]]+$/, ""); print; exit }' "$1"
+}
+
+_pl_plan_vision() {
+  _pl_section_body "## Vision" < "$1" | awk 'NF { gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print substr($0, 1, 160); exit }'
+}
+
 # Absolute path, whether or not the file/dir exists yet on disk at the moment of call —
 # used only for path IDENTITY (self-exclusion), never for existence testing.
 _pl_abspath() {
@@ -298,13 +306,20 @@ _pl_bead_layer() {
 # ---------------------------------------------------------------------------------------
 
 # TSV: id (canon path) \t title \t comma-separated Deliverables paths.
+# When _PL_INCLUDE_DRAFTS=1, also includes in-flight `status: draft` plans so parallel
+# planning sessions see sibling drafts before polishing.
+_PL_INCLUDE_DRAFTS=0
 _pl_plan_layer() {
-  local f id title body paths_raw paths rc
+  local f id title body paths_raw paths rc st
   [ -d "$_PL_PLANS_DIR" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     _pl_has_beadified "$f" && continue
-    bash "$_PA" check --approved "$f" >/dev/null 2>&1 || continue
+    if ! bash "$_PA" check --approved "$f" >/dev/null 2>&1; then
+      [ "$_PL_INCLUDE_DRAFTS" -eq 1 ] || continue
+      st=$(_pl_plan_status "$f")
+      [ "$st" = "draft" ] || continue
+    fi
     id=$(_pl_canon_path "$f")
     title=$(_pl_plan_title "$f")
     body=$(_pl_section_body "## Deliverables" < "$f")
@@ -312,6 +327,26 @@ _pl_plan_layer() {
     [ "$rc" -eq 0 ] || { printf 'NOT-GATED: bead.py failed extracting Deliverables paths for %s\n' "$f" >&2; return 2; }
     paths=$(printf '%s' "$paths_raw" | tr '\n' ',' | sed 's/,$//')
     printf '%s\t%s\t%s\n' "$id" "$title" "$paths"
+  done < <(find "$_PL_PLANS_DIR" -maxdepth 1 -type f -name '*.md' 2>/dev/null | sort)
+}
+
+# vision: 1-line Vision summary for every un-beadified approved or draft plan in _plans/
+# so `ac-plan` Step 1 sees intent ahead in the pipeline, not only file paths.
+mode_vision() {
+  local f id title st vis
+  [ -d "$_PL_PLANS_DIR" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    _pl_has_beadified "$f" && continue
+    st=$(_pl_plan_status "$f")
+    case "$st" in
+      draft|approved|bead-ready|refined) ;;
+      *) continue ;;
+    esac
+    id=$(_pl_canon_path "$f")
+    title=$(_pl_plan_title "$f")
+    vis=$(_pl_plan_vision "$f")
+    printf '%s\t%s\t%s\t%s\n' "$st" "$id" "$title" "$vis"
   done < <(find "$_PL_PLANS_DIR" -maxdepth 1 -type f -name '*.md' 2>/dev/null | sort)
 }
 
@@ -495,9 +530,16 @@ EOF
 
 MODE="${1:-}"
 case "$MODE" in
-  list)  mode_list ;;
-  scan)  shift; mode_scan "$@" ;;
+  list)
+    shift
+    [ "${1:-}" = "--include-drafts" ] && { _PL_INCLUDE_DRAFTS=1; shift; }
+    mode_list ;;
+  scan)
+    shift
+    if [ "${1:-}" = "--include-drafts" ]; then _PL_INCLUDE_DRAFTS=1; shift; fi
+    mode_scan "$@" ;;
+  vision) shift; mode_vision ;;
   check) shift; mode_check "$@" ;;
-  '')    printf 'NOT-GATED: a mode is required: list | scan | check\n' >&2; exit 2 ;;
-  *)     printf 'NOT-GATED: unknown mode '\''%s'\'' — expected list | scan | check\n' "$MODE" >&2; exit 2 ;;
+  '')    printf 'NOT-GATED: a mode is required: list | scan | vision | check\n' >&2; exit 2 ;;
+  *)     printf 'NOT-GATED: unknown mode '\''%s'\'' — expected list | scan | vision | check\n' "$MODE" >&2; exit 2 ;;
 esac

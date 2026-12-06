@@ -14,9 +14,10 @@
 # The edge itself is read through bead.py's own public reader (`read_bead` + `blocking_ids`,
 # ac-m9y4.3) — never a second inline edge-axis/title select of pick's own.
 #
-# Usage:  pick.sh [--actor NAME] [--burned "id id …"]   → `<id>`, `EPIC <id>`, or `DRY`
-#         pick.sh --count [--actor NAME]               → the eligible pool size
-# Stderr: `GATED <id>` / `MALFORMED <id>: no DECISION blocks edge` / `PROTECTED <id>` / `OVERLAP <id>`, one per skipped bead.
+# Usage:  pick.sh [--actor NAME] [--burned "id id …"] [--claim] → `<id>`, `EPIC <id>`, or `DRY`
+#         pick.sh --count [--actor NAME]                        → the eligible pool size
+# --claim: atomic pick-and-claim under repo-global flock ($COMMON_DIR/ac-pick.lock); requires --actor.
+# Stderr: `GATED <id>` / `MALFORMED <id>: no DECISION blocks edge` / `PROTECTED <id>` / `OVERLAP <id>` / `DIRTY <id>`, one per skipped bead.
 # Autopilot: with AC2_AUTOPILOT=1 and an enabled factory.json autopilot block (autopilot.sh), a priority
 #         above max_priority is never offered and a bead delivering a protect-matched path is PROTECTED;
 #         pick and --count agree. A misconfigured block exits 2 NOT-GATED.
@@ -28,15 +29,32 @@
 #   MODE:       blocking
 #   ON-FAILURE: closed — a failed read exits 2 NOT-GATED, never DRY and never a pick
 
-ACTOR=""; BURNED=""; COUNT=0
+ACTOR=""; BURNED=""; COUNT=0; CLAIM=0
+ORIG_ARGS=("$@")
 while [ $# -gt 0 ]; do
   case $1 in
     --actor)  ACTOR=${2-}; shift 2 ;;
     --burned) BURNED=${2-}; shift 2 ;;
     --count)  COUNT=1; shift ;;
+    --claim)  CLAIM=1; shift ;;
     *) echo "pick.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+if [ "$CLAIM" = 1 ]; then
+  [ "$COUNT" = 0 ] || { echo "pick.sh: --claim cannot be combined with --count" >&2; exit 2; }
+  [ -n "$ACTOR" ]  || { echo "pick.sh: --claim requires --actor NAME" >&2; exit 2; }
+  if [ "${_AC2_PICK_LOCKED:-0}" != 1 ]; then
+    if command -v flock >/dev/null 2>&1 && _cd=$(git rev-parse --git-common-dir 2>/dev/null); then
+      case "$_cd" in /*) ;; *) _cd="$(cd "$_cd" && pwd)" ;; esac
+      _SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+      _AC2_PICK_LOCKED=1 flock -w "${AC2_PICK_TIMEOUT:-30}" -E 4 "$_cd/ac-pick.lock" bash "$_SELF" "${ORIG_ARGS[@]}"
+      _lrc=$?
+      [ "$_lrc" -eq 4 ] && { echo "NOT-GATED: pick lock busy for ${AC2_PICK_TIMEOUT:-30}s" >&2; echo "NEXT: handback" >&2; exit 2; }
+      exit "$_lrc"
+    fi
+  fi
+fi
 
 _TOOLS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../_tools" && pwd)"
 . "$_TOOLS_DIR/br-call.sh"
@@ -100,12 +118,17 @@ rows=$(printf '%s' "$ready" | jq -r --arg me "$ACTOR" --argjson cap "$CAP" '
   | .[] | [.id, .issue_type, ((.labels // []) | index("sensitive-prod") != null)] | @tsv') \
   || { echo "NOT-GATED: ready rows unparseable" >&2; echo "NEXT: handback" >&2; exit 2; }
 
-# Overlap: a candidate whose `## Delivers` shares a path with an in_progress bead is held back
-# (one `br list --status in_progress` read), so two workers never edit one file at once. Held
-# beads are neither picked nor counted; the holder's close frees them on a later pick.
+# Overlap + dirty-tree protection: a candidate whose `## Delivers` shares a path with an
+# in_progress bead (OVERLAP) OR with a dirty tracked file in the working tree (DIRTY —
+# protecting uncommitted interactive/human edits) is held back.
 inprog=$(br_call list --status in_progress --json --limit 0) \
   || { echo "NOT-GATED: br list --status in_progress failed" >&2; echo "NEXT: handback" >&2; exit 2; }
-OVERLAP_IDS=$(printf '%s\n%s\n' "$inprog" "$ready" | python3 -c '
+DIRTY_FILES=""
+if [ "${AC2_PICK_IGNORE_DIRTY:-0}" != 1 ] && [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ]; then
+  DIRTY_FILES=$(git status --porcelain --untracked-files=no 2>/dev/null \
+    | awk '{ p=substr($0,4); sub(/.* -> /, "", p); if (p !~ /^\.beads\//) print p }' || true)
+fi
+_overlap_out=$(printf '%s\n%s\n' "$inprog" "$ready" | AC2_PICK_DIRTY="$DIRTY_FILES" python3 -c '
 import json, os, sys
 sys.path.insert(0, os.path.dirname(sys.argv[1]))
 import bead
@@ -119,7 +142,6 @@ def norm(p):
 def paths(r):
     return {norm(p) for d in bead.delivers(r.get("description") or "") for p in d["paths"]}
 
-# two JSON documents on stdin (in_progress, then ready) — piped, never argv (128 KB per-arg cap)
 dec, text, pos, docs = json.JSONDecoder(), sys.stdin.read(), 0, []
 while len(docs) < 2:
     while text[pos].isspace():
@@ -130,11 +152,17 @@ held = set()
 for r in docs[0]:
     if r.get("status") == "in_progress":
         held |= paths(r)
+dirty = {norm(ln.strip()) for ln in (os.environ.get("AC2_PICK_DIRTY") or "").splitlines() if ln.strip()}
 for r in docs[1]:
-    if held & paths(r):
-        print(r["id"])
+    rp = paths(r)
+    if held & rp:
+        print("OVERLAP\t" + r["id"])
+    elif dirty & rp:
+        print("DIRTY\t" + r["id"])
 ' "$BEAD_PY_TOOL") \
   || { echo "NOT-GATED: bead Delivers overlap unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
+OVERLAP_IDS=$(printf '%s\n' "$_overlap_out" | awk -F'\t' '$1 == "OVERLAP" { print $2 }')
+DIRTY_IDS=$(printf '%s\n' "$_overlap_out" | awk -F'\t' '$1 == "DIRTY" { print $2 }')
 
 # Batch all sensitive-prod DECISION-edge checks into ONE python3 call with a memoized
 # read_bead cache (eliminates N Python startups and redundant br show calls on shared blockers).
@@ -191,6 +219,7 @@ while IFS=$'\t' read -r id type prod; do
   [ -n "$id" ] || continue
   case " $BURNED " in *" $id "*) continue ;; esac
   case $'\n'"$OVERLAP_IDS"$'\n' in *$'\n'"$id"$'\n'*) echo "OVERLAP $id" >&2; continue ;; esac
+  case $'\n'"$DIRTY_IDS"$'\n' in *$'\n'"$id"$'\n'*) echo "DIRTY $id" >&2; continue ;; esac
   case "$PROTECTED_IDS" in *" $id "*) echo "PROTECTED $id" >&2; continue ;; esac
   if [ "$prod" = true ]; then
     edges="${PROD_EDGES[$id]:-0 0}"
@@ -201,6 +230,14 @@ while IFS=$'\t' read -r id type prod; do
     fi
   fi
   if [ "$COUNT" = 1 ]; then n=$((n + 1)); continue; fi
+  if [ "$CLAIM" = 1 ]; then
+    _br="${AC2_BR_CMD:-br}"
+    _cl_out=$("$_br" update "$id" --claim --actor "$ACTOR" --json 2>&1); _cl_rc=$?
+    if [ "$_cl_rc" -ne 0 ] || printf '%s' "$_cl_out" | grep -q 'VALIDATION_FAILED\|"error"'; then
+      echo "CLAIM-LOST $id" >&2
+      continue
+    fi
+  fi
   if [ "$type" = epic ]; then echo "EPIC $id"; else echo "$id"; fi
   exit 0
 done <<EOF

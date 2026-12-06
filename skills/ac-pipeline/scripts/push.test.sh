@@ -389,6 +389,29 @@ if [ "$rc" -eq 0 ] && [ "$(git --git-dir="$T_BARE" rev-parse master)" = "$(git -
   pass "omitting --branch resolves master via trunk.sh and pushes to origin/master"
 else fail "trunk-master: rc=$rc out=$out"; fi
 
+# 10. repo-global push mutex ($COMMON_DIR/ac-push.lock): busy lock refuses with [push-busy];
+# --check-only does not block on the lock.
+if command -v flock >/dev/null 2>&1; then
+  R="$(new_repo push-lock)"
+  printf 'v2\n' >"$R/work.txt"; git -C "$R" add -- work.txt; git -C "$R" commit -qm "locked change"
+  BEFORE="$(git --git-dir="$R.git" rev-parse main)"
+  _cdir="$(git -C "$R" rev-parse --git-common-dir)"
+  case "$_cdir" in /*) ;; *) _cdir="$R/$_cdir" ;; esac
+  ( flock -x 9; sleep 5 ) 9>"$_cdir/ac-push.lock" &
+  _lpid=$!
+  sleep 0.2
+  out="$(cd "$R" && AC2_PUSH_TIMEOUT=1 "$PUSH" 2>&1)"; rc=$?
+  if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q 'REFUSED \[push-busy\]' \
+     && [ "$BEFORE" = "$(git --git-dir="$R.git" rev-parse main)" ]; then
+    pass "busy ac-push.lock refuses (exit 1, REFUSED [push-busy]) and pushes nothing"
+  else fail "push-lock-busy: rc=$rc out=$out"; fi
+  out2="$(cd "$R" && AC2_PUSH_TIMEOUT=1 "$PUSH" --check-only 2>&1)"; rc2=$?
+  if [ "$rc2" -eq 0 ]; then
+    pass "--check-only does not block on ac-push.lock"
+  else fail "push-lock-check-only: rc=$rc2 out=$out2"; fi
+  kill "$_lpid" 2>/dev/null || true; wait "$_lpid" 2>/dev/null || true
+fi
+
 echo "---"
 echo "CASES=$CASES FAILURES=$FAILURES"
 exit $([ "$FAILURES" -eq 0 ] && echo 0 || echo 1)

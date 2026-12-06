@@ -43,37 +43,37 @@ not invent a fallback actor, do not claim. Write the receipt so the failure is a
 Missing Agent Mail tools is a mint failure, not a license to keep going. Read the epic and the
 constitution (`<scripts>/../../ac-pipeline/SKILL.md`) once — do not re-read them per bead.
 
-## 1 — PICK
-
-    PICKED=$(bash <scripts>/pick.sh --actor "$ACTOR" --burned "$BURNED")
-
-- **an id** — claim it (§2).
-- **`EPIC <id>`** — the terminal pick, no child left to claim: claim it (§2) first so
-  `close-gate.sh`'s `OWNERSHIP` leg holds, then route to §8 — no work step (§4) and no commit (§6)
-  on an epic.
-- **`DRY`** (exit 1) — no eligible bead: go to the batch boundary (§9).
-- **exit 2** — a board read failed; do what its `NEXT:` line says. Never read it as dry.
-
-`pick.sh` owns eligibility — filter, order, the claim-time prod-write gate. Never narrow or
-re-check it by hand: a differing filter is starvation. Never strip a `PREMISE-FAILED:` title
-prefix yourself; only the coordinator's `refly.sh` removes it. A `MALFORMED <id>` stderr line
-is a prod-write bead with no DECISION edge: comment it naming the missing edge. A `GATED <id>`
-line needs nothing; its decision bead is already on the docket.
-
-**A bead whose claim was just refused is never re-picked this pass** — add it to `$BURNED`, or
-the loop burns its whole budget re-claiming one bead it cannot have. Re-run pick every
-iteration: the pool GROWS as you close, so a cached pool reports dry while work is waiting.
-
-## 2 — CLAIM
+## 1 — PICK & CLAIM
 
     bash <scripts>/require-minted-actor.sh --actor "$ACTOR"
-    RUST_LOG=error br update <id> --claim --actor "$ACTOR" --json
+    PICKED=$(bash <scripts>/pick.sh --claim --actor "$ACTOR" --burned "$BURNED")
 
-The first exits non-zero only one way: do what its `NEXT:` line says (always handback) — do
-not claim. The second (a bare `br` call, no `NEXT:` of its own): exit non-zero, or
-`VALIDATION_FAILED`, means someone else has it — `BURNED="$BURNED <id>"`, go to §1. Claim
-succeeded → record it, body through a FILE (an inline apostrophe truncates at exit 0), gated
-on the claim's exit status — a lost race must not comment:
+`require-minted-actor.sh` exits non-zero only one way: do what its `NEXT:` line says (always
+handback) — do not pick or claim. `pick.sh --claim` selects and claims atomically under the
+repo-global `ac-pick.lock` (retrying the next candidate on `CLAIM-LOST` and skipping beads
+whose `## Delivers` overlaps an `in_progress` bead or a dirty tracked file):
+
+- **an id** — already claimed; record the `CLAIM:` comment (§2) and proceed to §3.
+- **`EPIC <id>`** — the terminal pick, no child left to claim: already claimed so
+  `close-gate.sh`'s `OWNERSHIP` leg holds; record the `CLAIM:` comment (§2), then route to §8 —
+  no work step (§4) and no commit (§6) on an epic.
+- **`DRY`** (exit 1) — no eligible bead: go to the batch boundary (§9).
+- **exit 2** — a board read or lock failed; do what its `NEXT:` line says. Never read it as dry.
+
+`pick.sh` owns eligibility — filter, order, overlap/dirty protection, the claim-time prod-write
+gate. Never narrow or re-check it by hand: a differing filter is starvation. Never strip a
+`PREMISE-FAILED:` title prefix yourself; only the coordinator's `refly.sh` removes it. A
+`MALFORMED <id>` stderr line is a prod-write bead with no DECISION edge: comment it naming the
+missing edge. A `GATED <id>` line needs nothing; its decision bead is already on the docket.
+
+**A bead whose flight-check or reservation fails is never re-picked this pass** — add it to
+`$BURNED`, or the loop burns its whole budget re-claiming one bead it cannot have. Re-run pick
+every iteration: the pool GROWS as you close, so a cached pool reports dry while work is waiting.
+
+## 2 — RECORD CLAIM
+
+Record the claim comment through a FILE (an inline apostrophe truncates at exit 0), only after
+`pick.sh --claim` exited 0:
 
     f=$(mktemp) && printf 'CLAIM: %s\n' "$ACTOR" > "$f" && RUST_LOG=error br comments add <id> -f "$f"
 
