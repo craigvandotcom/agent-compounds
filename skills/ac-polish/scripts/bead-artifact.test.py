@@ -686,5 +686,55 @@ if r.returncode == 2 and "VALIDATE CANNOT-CHECK ac-v1" in r.stdout and "NOT-GATE
 else:
     fail("validate routing", f"rc={r.returncode}\n{r.stdout}\n{r.stderr}")
 
+# --- per-bead freshness: export skips in_progress; writeback --skip-stale lands fresh beads ---
+INPROG = bead("ac-ip1", "claimed worker bead", [], status="in_progress")
+OPEN_SIB = bead("ac-ip2", "open sibling bead", [], status="open")
+for _b in (INPROG, OPEN_SIB):
+    write(os.path.join(FIX, f"{_b['id']}.json"), json.dumps(_b))
+OUTDIR_IP = os.path.join(W, "export-inprog")
+r = subprocess.run([sys.executable, SCRIPT, "export", "--out", OUTDIR_IP, "--ids", "ac-ip1,ac-ip2"],
+                   capture_output=True, text=True, cwd=W, env=ENV)
+art_ip = open(os.path.join(OUTDIR_IP, "artifact.md")).read() if os.path.exists(os.path.join(OUTDIR_IP, "artifact.md")) else ""
+if r.returncode == 0 and "SKIP IN-PROGRESS ac-ip1" in r.stderr and "BEAD:ac-ip2" in art_ip and "BEAD:ac-ip1" not in art_ip:
+    ok("export: skips in_progress bead and exports open sibling cleanly")
+else:
+    fail("export skip in_progress", f"rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+
+OUTDIR_IP_ONLY = os.path.join(W, "export-inprog-only")
+r = subprocess.run([sys.executable, SCRIPT, "export", "--out", OUTDIR_IP_ONLY, "--ids", "ac-ip1"],
+                   capture_output=True, text=True, cwd=W, env=ENV)
+if r.returncode == 1 and "all 1 requested bead(s) are in_progress" in r.stderr:
+    ok("export: all-in_progress set refuses (exit 1) without writing an empty artifact")
+else:
+    fail("export all in_progress", f"rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+
+# Export two open beads, then move one to in_progress before writeback.
+FRESH_A = bead("ac-f1", "fresh one", [], status="open")
+FRESH_B = bead("ac-f2", "fresh two", [], status="open")
+for _b in (FRESH_A, FRESH_B):
+    write(os.path.join(FIX, f"{_b['id']}.json"), json.dumps(_b))
+OUTDIR_PF = os.path.join(W, "export-per-bead")
+r = subprocess.run([sys.executable, SCRIPT, "export", "--out", OUTDIR_PF, "--ids", "ac-f1,ac-f2"],
+                   capture_output=True, text=True, cwd=W, env=ENV)
+ART_PF = os.path.join(OUTDIR_PF, "artifact.md")
+assert r.returncode == 0 and os.path.exists(ART_PF)
+
+# ac-f1 gets claimed mid-polish; ac-f2 stays untouched.
+write(os.path.join(FIX, "ac-f1.json"), json.dumps(bead("ac-f1", "fresh one", [], status="in_progress")))
+rc, out, log = run_writeback("--apply", artifact=ART_PF)
+if rc == 1 and "in_progress since export" in out and not [ln for ln in log if ln.startswith("update ")]:
+    ok("writeback default: refuses when a bead became in_progress since export, nothing written")
+else:
+    fail("writeback default in_progress", f"rc={rc}\n{out}\nlog={log}")
+
+# With --skip-stale, ac-f1 is skipped and ac-f2 lands cleanly.
+rc, out, log_ss = run_writeback("--apply", "--skip-stale", artifact=ART_PF)
+if rc == 0 and "SKIP STALE ac-f1" in out \
+   and any("update ac-f2 " in ln for ln in log_ss) \
+   and not any("update ac-f1 " in ln for ln in log_ss):
+    ok("writeback --skip-stale: skips in_progress bead and lands unchanged sibling cleanly")
+else:
+    fail("writeback --skip-stale", f"rc={rc}\n{out}\nlog={log_ss}")
+
 print("---"); print(f"PASS={PASS} FAIL={FAIL}")
 sys.exit(0 if FAIL == 0 else 1)

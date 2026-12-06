@@ -183,7 +183,7 @@ def cmd_export(args):
     os.makedirs(args.out, exist_ok=True)
     path = os.path.join(args.out, "artifact.md")
 
-    blocks, failed = [], []
+    blocks, failed, skipped_inprog = [], [], []
     for bead_id in ids:
         d, err = show(bead_id)
         if d is None:
@@ -192,6 +192,11 @@ def cmd_export(args):
         if d.get("status") == "closed":
             failed.append((bead_id, "closed — a closed description is a record of what shipped, "
                                     "never a polish artifact; export the epic's OPEN children"))
+            continue
+        if d.get("status") == "in_progress":
+            skipped_inprog.append(bead_id)
+            print(f"bead-artifact: SKIP IN-PROGRESS {bead_id} — actively claimed by a worker; "
+                  "omitted from polish artifact", file=sys.stderr)
             continue
         ov = bead.origin_violation(d.get("labels") or [])
         if ov:
@@ -235,9 +240,15 @@ def cmd_export(args):
         die(1, f"REFUSED — {len(failed)} of {len(ids)} beads did not resolve; "
                f"{path} was NOT written.")
 
+    if not blocks:
+        die(1, f"REFUSED — all {len(ids)} requested bead(s) are in_progress; "
+               f"{path} was NOT written.")
+
     with open(path, "w") as fh:
         fh.write("\n".join(blocks) + "\n")
-    print(f"bead-artifact: EXPORTED {len(ids)} beads -> {path}")
+    exported_n = len(ids) - len(skipped_inprog)
+    tail = f" ({len(skipped_inprog)} skipped in_progress)" if skipped_inprog else ""
+    print(f"bead-artifact: EXPORTED {exported_n} beads -> {path}{tail}")
     return 0
 
 
@@ -408,10 +419,12 @@ def cmd_writeback(args):
 
     # FRESHNESS GATE — before a single write. Every block's `base:` is the live title+body
     # digest at export; a bead whose board body differs was edited by someone else since,
-    # and a bead that closed since is a record. One moved or closed bead REFUSES the whole
-    # set with nothing written: a partial landing over a moving board is the stale write
-    # this gate exists to stop.
+    # a bead that closed since is a record, and an in_progress bead is actively claimed by a
+    # worker. By default, one moved/closed/in_progress bead REFUSES the whole set with nothing
+    # written. With --skip-stale, stale beads are skipped so concurrent work never wastes
+    # cleanly-polished sibling beads.
     stale = []
+    fresh_beads = []
     live_by_id = {}
     for bead_id, title, desc in beads:
         m = re.search(rf"<!-- BEAD:{re.escape(bead_id)} -->\n[^\n]*\n([^\n]*)", raw)
@@ -422,6 +435,8 @@ def cmd_writeback(args):
             stale.append((bead_id, f"could not re-read: {err}"))
         elif live.get("status") == "closed":
             stale.append((bead_id, "closed since export — a closed description is a record, never rewritten"))
+        elif live.get("status") == "in_progress":
+            stale.append((bead_id, "in_progress since export — actively claimed by a worker, never overwritten"))
         elif not b:
             stale.append((bead_id, "no `base:` snapshot in the artifact — re-export with the current script"))
         elif b.group(1) != base_digest(live):
@@ -429,11 +444,15 @@ def cmd_writeback(args):
                                    "— another writer edited it; re-export and re-run, never overwrite"))
         else:
             live_by_id[bead_id] = live
+            fresh_beads.append((bead_id, title, desc))
     if stale:
+        tag = "SKIP STALE" if args.skip_stale else "STALE"
         for bead_id, why in stale:
-            print(f"bead-artifact: STALE {bead_id} — {why}", file=sys.stderr)
-        die(1, f"REFUSED stale-artifact — {len(stale)} of {len(beads)} beads moved or closed since "
-               "export. NOTHING was written.")
+            print(f"bead-artifact: {tag} {bead_id} — {why}", file=sys.stderr)
+        if not args.skip_stale or not fresh_beads:
+            die(1, f"REFUSED stale-artifact — {len(stale)} of {len(beads)} beads moved, closed, "
+                   "or in_progress since export. NOTHING was written.")
+    beads = fresh_beads
 
     for bead_id, title, desc in beads:
         live = live_by_id[bead_id]
@@ -588,6 +607,8 @@ def main():
     w = sub.add_parser("writeback", help="write an artifact back to the board")
     w.add_argument("--artifact", required=True)
     w.add_argument("--apply", action="store_true", help="actually write (default: dry run)")
+    w.add_argument("--skip-stale", action="store_true",
+                   help="skip moved/closed/in_progress beads and land the remaining fresh beads")
 
     v = sub.add_parser("validate", help="read-only per-bead bead.py check of an artifact")
     v.add_argument("--artifact", required=True)
