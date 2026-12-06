@@ -410,21 +410,17 @@ br sync --flush-only      # export DB -> JSONL
 2. **Claim** — `br update <id> --status=in_progress`
 3. **Work** — implement
 4. **Complete** — `br close <id> -r "..."`
-5. **Sync** — `br sync --flush-only` at session end, always
+5. **Sync** — `bash skills/_tools/ledger-sync.sh sync` at session end, always
 
 ### Session protocol
 
 ```bash
-git status                # what changed
-git add <files>           # stage EXPLICIT paths, never -A (H7d — ac-pipeline/references/commit-discipline.md)
-br sync --flush-only      # export beads changes to JSONL
+git status                               # what changed
+git add <files>                          # stage EXPLICIT paths, never -A (H7d — ac-pipeline/references/commit-discipline.md)
+bash skills/_tools/ledger-sync.sh sync   # locked flush + semantic upstream merge (never --force)
 git commit -m "..."
 git push
 ```
-
-⚠️ `br sync --flush-only` refuses after a fast-forward pull ("Export would lose N
-issue(s)" = DB behind JSONL). Run `br sync --import-only`, then `br sync --flush-only` — **never `--force`**,
-which deletes the pulled beads.
 
 **ONE COMMITTER PER SCOPE.** `issues.jsonl` is a DERIVED artifact — the `.db` is the source of
 truth and the JSONL is regenerable from it. So it must have exactly **one committer per scope**,
