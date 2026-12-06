@@ -3,7 +3,7 @@
 **Scope (ac-gcj.2):** the CALL PROCEDURE every Tier-1 session runs. The governing
 doctrine — tiers, deregistration layers, call-scoped facts, project key format,
 enforcement — lives in `agent-mail/references/agent-identity.md`; this file never restates the why.
-Skills point here and keep only their genuine deltas (build slots, backstop sweeps,
+Skills point here and keep only their genuine deltas (backstop sweeps,
 teardown ordering, skill-specific reservation params).
 
 ## Mint (every session that reserves files or commits under its own name)
@@ -21,7 +21,7 @@ Capture the returned `name` AND `registration_token`.
 > **Two call-scoped facts (`ac-g93`):**
 > (1) thread `registration_token` EXPLICITLY on EVERY Agent Mail call that takes
 > `agent_name`, reads included (`search_messages`, `fetch_inbox`, `whois`) — file reservations (`file_reservation_paths`, `release_file_reservations`,
-> `renew_file_reservations`, `force_release_file_reservation`), build slots,
+> `renew_file_reservations`, `force_release_file_reservation`),
 > `send_message` / `reply_message` (as `sender_token`), and `deregister_agent` /
 > `retire_agent`. Do NOT rely on same-session auth carry — it is transport-conditional
 > and never inherited by a separate phase child (blanket rule + verdict:

@@ -38,7 +38,7 @@ A file reservation can only protect between *distinct* identities. So:
 | `ac-implement` child running as its **own full session** (holds the `mcp__mcp-agent-mail__*` tools) | the canonical contended writer — **mints its own name and reserves per bead**, commits to `main`; at `PARALLEL_WIDTH>1` several run concurrently in ONE shared checkout |
 | `ac-implement` child **spawned as a stance subagent** — **implementer only** (researcher/validator never touch tracked source, never commit, and carry no Agent Mail tools — the writer boundary from § The principle) | **still a contended writer — it COMMITS.** The child **always mints its own identity** (via `macro_start_session`) and holds its own reservations directly — the implementer stance carries `file_reservation_paths`, `renew_file_reservations`, `release_file_reservations` and `send_message` — a pre-chosen name is a SPEC VIOLATION, § below, never a hint. The conductor never reads a name back from a spawn response: it builds its roster from agents **registered since the run started** (`resource://agents/{project_key}` filtered by `task_description`) and uses those names for its roster and its Layer-2 sweep. This is the spawn mode the pipeline uses most |
 | `ac-review` | its Phase-4 auto-fix implementer edits product code; Phase 6 commits + pushes (wiring: `ac-ycr.2`) |
-| batch boundary (fix-forward) | fix-forward edits code on red CI; minting also yields a real `registration_token` for the build slot (wiring: `ac-ycr.3`) |
+| batch boundary (fix-forward) | fix-forward edits code on red CI (wiring: `ac-ycr.3`); local builds lock via `skills/_tools/build-slot.sh` |
 | plan-family skills (`ac-plan`, `ac-polish` plan modes) | already conform — mint + reserve their plan files |
 
 **Lifecycle (token-holding sessions only — a stance child has no `macro_start_session` to
@@ -205,8 +205,7 @@ mcp_agent_mail`); it needs an upstream issue, and this sweep method is the whole
 1. **Capture `macro_start_session`'s returned `registration_token` and thread it EXPLICITLY on
    EVERY privileged / mutating Agent Mail call.** The token-requiring set is NOT the old three
    tools — it is the blanket rule: `file_reservation_paths`, `release_file_reservations`,
-   `renew_file_reservations`, `force_release_file_reservation`, `acquire_build_slot` /
-   `release_build_slot` / `renew_build_slot`, `send_message` / `reply_message` (as `sender_token`),
+   `renew_file_reservations`, `force_release_file_reservation`, `send_message` / `reply_message` (as `sender_token`),
    `deregister_agent`, `retire_agent`, `hard_delete_agent`. **Do NOT rely on same-session auth
    carry.** Validation (`ac-g93` — read `~/mcp_agent_mail` `app.py`): same-session
    token-free auth is a REAL, intended mechanism (`register_agent` / `macro_start_session` bind the

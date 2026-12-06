@@ -40,12 +40,12 @@ Export once, at the start. The loop edits the ARTIFACT; the board is not touched
 ends. A mid-run writeback changes what the next round's reader sees, and the round that follows
 measures churn instead of defects.
 
-Land it with `scripts/bead-artifact.py writeback --apply --artifact <file>` AFTER the verdict, in one pass.
+Land it with `scripts/bead-artifact.py writeback --apply --skip-stale --artifact <file>` AFTER the verdict, in one pass.
 Every exported block carries `base:`, the digest of that bead's live title+body at export.
-Writeback checks it FIRST and REFUSES the whole set, writing nothing, if any bead moved or
-closed since — another session edited it. Re-export and re-run; never overwrite. (Measured
-2026-09-15: a writeback landed bodies exported 90 minutes earlier over a refine made in
-between.)
+Writeback checks it FIRST: with `--skip-stale`, any bead that moved, closed, or became `in_progress`
+since export is skipped while the remaining fresh beads land cleanly (omit `--skip-stale` for strict
+all-or-nothing refusal). Never overwrite a moved bead. (Measured 2026-09-15: a writeback landed
+bodies exported 90 minutes earlier over a refine made in between.)
 Writeback also wires every `## Consumes` line to its dependency edge — additive only, never a
 removal — and reports on one `EDGES` line any edge that has no Consumes line.
 The script refuses when `br` cannot resolve a board from the CWD, and never writes `refined`
@@ -59,7 +59,7 @@ REFUSES any description carrying no executable `Probe:` line — a stamp that ce
 a gate can execute is a labeling defect — and requires a conforming fixpoint receipt at
 rounds >= 2 from EVERY origin, no family exemption.
 
-The restamp is a MECHANISM, not a remembering exercise: `bead-artifact.py writeback --apply --artifact <file>`
+The restamp is a MECHANISM, not a remembering exercise: `bead-artifact.py writeback --apply --skip-stale --artifact <file>`
 ends with a RESTAMP SWEEP that re-gates every implementable bead in the artifact through
 `stamp-refined.sh`, SKIPPING a human-gate bead outright (it never carries `refined`). A
 conforming bead is restamped under the current contract; a stale one (a pre-floor stamp, a
