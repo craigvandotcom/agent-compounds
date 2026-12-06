@@ -140,7 +140,10 @@ if [ "$MODE" = harnesses ]; then
   if ! jq -e 'if has("harnesses") then (.harnesses | type) == "object" else true end' "$MACHINE_FILE" >/dev/null 2>&1; then
     wrong "the harnesses key in $MACHINE_FILE must be an object"
   fi
-  jq -s '.[0] * {harnesses: (.[1].harnesses // {})}' "$MANIFEST" "$MACHINE_FILE"
+  if ! jq -e 'if has("retired_roots") then (.retired_roots | type) == "array" else true end' "$MACHINE_FILE" >/dev/null 2>&1; then
+    wrong "the retired_roots key in $MACHINE_FILE must be an array"
+  fi
+  jq -s '.[0] * ({harnesses: (.[1].harnesses // {})} + (if (.[1] | has("retired_roots")) then {retired_roots: .[1].retired_roots} else {} end))' "$MANIFEST" "$MACHINE_FILE"
   exit $?
 fi
 

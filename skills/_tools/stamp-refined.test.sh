@@ -426,6 +426,19 @@ else
   done
 fi
 
+# --- AC2_BR_CMD seam: reads (br_one) and writes both honor AC2_BR_CMD ----------
+ALT_BR="$WORK/alt-br"
+cp "$MOCK/br" "$ALT_BR"
+chmod +x "$ALT_BR"
+jq 'map(if .id == "bd-prod-plain" then .labels = ["origin:test","unrefined"] else . end)' "$BOARD" >"$WORK/b.tmp" && mv "$WORK/b.tmp" "$BOARD"
+: >"$BR_LOG"
+OUT=$(AC2_BR_CMD="$ALT_BR" BEAD_PY_CHECK_TOOL="$WORK/bead-check-pass.py" bash "$STAMP" bd-prod-plain 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "STAMPED bd-prod-plain" && grep -q "label add bd-prod-plain refined" "$BR_LOG"; then
+  pass "AC2_BR_CMD seam: both br_one reads and label writes use AC2_BR_CMD"
+else
+  fail "AC2_BR_CMD seam failed: rc=$RC out=$OUT log=$(cat "$BR_LOG")"
+fi
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "$PASSES passed, $FAILURES failed — all stamp-refined integration tests passed."

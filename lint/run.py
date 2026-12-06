@@ -40,7 +40,7 @@ def discover():
     out = []
     for rel in sorted(scope.CHECKS):
         fn = os.path.basename(rel)
-        if fn.endswith(".test.sh"):
+        if fn.endswith((".test.sh", ".test.py")):
             continue  # proof harnesses run under run-all-proofs.sh, not the lint suite
         if fn.endswith(".py") or fn.endswith(".sh"):
             out.append(os.path.join(_ROOT, rel))

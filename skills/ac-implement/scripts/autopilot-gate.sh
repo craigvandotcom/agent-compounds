@@ -173,7 +173,7 @@ if [ "$CUR" != "$TRUNK" ]; then
 fi
 
 MAXP=$(bash "$TOOLS/autopilot.sh" get max_priority) || { ledger not-gated; exit 2; }
-listed=$(br_call list --status open --label unrefined --priority "0-$MAXP" --json) \
+listed=$(br_call list --status open --label unrefined --priority "0-$MAXP" --limit 0 --json) \
   || { echo "autopilot-gate: br list failed — work cannot be counted" >&2; ledger br-failed; exit 1; }
 # Work the run cannot touch is not work (ac-ln8l): a human-gated unrefined bead, and one held by
 # an open blocking decision or human-gate bead, never wake the model.

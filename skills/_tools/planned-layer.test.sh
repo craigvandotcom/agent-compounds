@@ -42,7 +42,10 @@ AC2_BR_CMD="$W/br"; export AC2_BR_CMD
 cat > "$AC2_BR_CMD" <<'STUB'
 #!/usr/bin/env bash
 case "$1" in
-  list) cat "$FIX/list.json" ;;
+  list)
+    [ -n "${BR_LIST_LOG:-}" ] && echo list >> "$BR_LIST_LOG"
+    cat "$FIX/list.json"
+    ;;
   show) id="$2"; [ -f "$FIX/show-$id.json" ] && cat "$FIX/show-$id.json" || echo '[]' ;;
   *) exit 9 ;;
 esac
@@ -199,8 +202,11 @@ write_board \
   "$(mk_bead bd-sibling task open 'Unrelated sibling, same path' '- D1 `lib/childpath.js`')"
 write_show ep-1 '[{"id":"ep-1","dependents":[{"id":"ep-1.a","dependency_type":"parent-child"}]}]'
 
-OUT=$(bash "$SCRIPT" scan ep-1); RC=$?
+BR_LIST_LOG="$W/epic-list.log"
+: > "$BR_LIST_LOG"
+OUT=$(BR_LIST_LOG="$BR_LIST_LOG" bash "$SCRIPT" scan ep-1); RC=$?
 expect "$RC" 0 "epic scan -> exit 0"
+expect "$(wc -l < "$BR_LIST_LOG" | tr -d ' ')" 1 "epic scan invokes br list exactly once (cached)"
 expect_not_contains "$OUT" $'\tep-1.a\t' "an epic's own child never appears as a matched row"
 expect_not_contains "$OUT" $'\tep-1\t' "an epic never matches itself"
 expect_contains "$OUT" "$(printf 'lib/childpath.js\tdelivers\tbd-sibling')" "a sibling sharing the child's path still matches"

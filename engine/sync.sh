@@ -1381,9 +1381,15 @@ guard_public() { # <target-base-dir> — 0 if every stamped harness path is giti
   local base="$1" p
   git -C "$base" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
     || { echo "  ERROR: public target is not a git repo — cannot verify ignore rules" >&2; return 1; }
-  for p in ".claude/skills/__ac_probe__" ".claude/agents/__ac_probe__.md" \
-           "$CODEX_SKILLS_DIR/__ac_probe__" "$CODEX_AGENTS_DIR/__ac_probe__.toml" \
-           "$DROID_SKILLS_DIR/__ac_probe__" "$DROID_AGENTS_DIR/__ac_probe__.md"; do
+  local probes=(
+    ".claude/skills/__ac_probe__" ".claude/agents/__ac_probe__.md"
+    "$CODEX_SKILLS_DIR/__ac_probe__" "$CODEX_AGENTS_DIR/__ac_probe__.toml"
+    "$DROID_SKILLS_DIR/__ac_probe__" "$DROID_AGENTS_DIR/__ac_probe__.md"
+  )
+  if [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ]; then
+    probes+=("$AGY_SKILLS_DIR/__ac_probe__")
+  fi
+  for p in "${probes[@]}"; do
     git -C "$base" check-ignore -q "$p" || {
       echo "  ERROR: '$p' would be git-tracked — a public target must gitignore its harness layer" >&2
       return 1
@@ -1650,9 +1656,13 @@ sync_target() { # <target-base-dir> ("app" mode: also runs deploy.sh for .claude
     render_hooks_app "$base"
   fi
 
-  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ] || [ "$EN_AGY" = "true" ]; then
-    echo "  -- codex+pi+antigravity skills ($CODEX_SKILLS_DIR)"
+  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ]; then
+    echo "  -- codex+pi skills ($CODEX_SKILLS_DIR)"
     mirror_skills "$base/.claude/skills" "$base/$CODEX_SKILLS_DIR" "$base"
+  fi
+  if [ "$EN_AGY" = "true" ] && { [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ] || { [ "$EN_CODEX" != "true" ] && [ "$EN_PI" != "true" ]; }; }; then
+    echo "  -- antigravity skills ($AGY_SKILLS_DIR)"
+    mirror_skills "$base/.claude/skills" "$base/$AGY_SKILLS_DIR" "$base"
   fi
   ensure_agy_workspace_rules "$base"
   if [ "$EN_CODEX" = "true" ]; then
@@ -1694,9 +1704,13 @@ sync_root() {
     fi
   fi
 
-  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ] || [ "$EN_AGY" = "true" ]; then
-    echo "  -- codex+pi+antigravity skills (.agents/skills mirror of .claude/skills)"
+  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ]; then
+    echo "  -- codex+pi skills ($CODEX_SKILLS_DIR mirror of .claude/skills)"
     mirror_skills "$base/.claude/skills" "$base/$CODEX_SKILLS_DIR" "$base"
+  fi
+  if [ "$EN_AGY" = "true" ] && { [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ] || { [ "$EN_CODEX" != "true" ] && [ "$EN_PI" != "true" ]; }; }; then
+    echo "  -- antigravity skills ($AGY_SKILLS_DIR mirror of .claude/skills)"
+    mirror_skills "$base/.claude/skills" "$base/$AGY_SKILLS_DIR" "$base"
   fi
   ensure_agy_workspace_rules "$base"
   if [ "$EN_CODEX" = "true" ]; then
@@ -1873,13 +1887,21 @@ report_target_row() { # <target-abs-path> — prints one <tr>
   done
   local total=0; total="$(printf '%s\n' "$exp" | grep -c . || true)"
   [ "$miss" = 0 ] && [ "$dang" = 0 ] || { [ "$status" = "ok" ] && status="drift"; details="missing=$miss dangling=$dang"; }
-  local mirror droid
-  mirror="$(report_mirror_cell "$base/.agents/skills" "$base/.claude/skills")"
-  droid="$(report_mirror_cell "$base/.factory/skills" "$base/.claude/skills")"
+  local mirror droid agy
+  mirror="$(report_mirror_cell "$base/$CODEX_SKILLS_DIR" "$base/.claude/skills")"
+  droid="$(report_mirror_cell "$base/$DROID_SKILLS_DIR" "$base/.claude/skills")"
   case "$mirror/$droid" in
     ok/ok|ok/"no mirror dir"|"no mirror dir"/ok|"no mirror dir"/"no mirror dir") ;;
     *) [ "$status" = "ok" ] && status="drift" ;;
   esac
+  if [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ]; then
+    agy="$(report_mirror_cell "$base/$AGY_SKILLS_DIR" "$base/.claude/skills")"
+    case "$agy" in
+      ok|"no mirror dir") ;;
+      *) [ "$status" = "ok" ] && status="drift" ;;
+    esac
+    mirror="$mirror; agy:$agy"
+  fi
   local nagents=0
   [ -d "$base/.claude/agents" ] && nagents="$(ls "$base"/.claude/agents/*.md 2>/dev/null | wc -l | tr -d ' ')"
   [ "$status" = "ok" ] && details="converged"

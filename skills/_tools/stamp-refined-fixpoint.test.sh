@@ -335,21 +335,22 @@ else
   fail "Case 18a: expected rc 0 + one stamp on the object shape, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
-# --- Case 18b: NEGATIVE CONTROL — strip the normaliser and the same input must NOT stamp -
+# --- Case 18b: NEGATIVE CONTROL — strip the br_one normaliser and the array shape must NOT stamp -
 MUTDIR="$WORK/mutant-shape"; mkdir -p "$MUTDIR"
-sed 's/if type=="array" then . else \[.\] end/./' "$STAMP" >"$MUTDIR/stamp-refined.sh"
-if ! grep -q 'if type=="array"' "$MUTDIR/stamp-refined.sh" && grep -q "jq '\.'" "$MUTDIR/stamp-refined.sh"; then
-  pass "Case 18b-i: the negative-control mutation applied (the shape normaliser is gone)"
+ln -sf "$DIR/br-call.sh" "$MUTDIR/br-call.sh"
+sed 's/br_one show --json "\$1"/br_call show --json "$1"/' "$STAMP" >"$MUTDIR/stamp-refined.sh"
+if ! grep -q 'br_one show --json' "$MUTDIR/stamp-refined.sh" && grep -q 'br_call show --json' "$MUTDIR/stamp-refined.sh"; then
+  pass "Case 18b-i: the negative-control mutation applied (the br_one normaliser is gone)"
 else
   fail "Case 18b-i: mutation did not apply — the normaliser moved; Case 18b-ii is vacuous"
 fi
 : >"$BR_LOG"
-OUT=$(PATH="$MOCK:$PATH" BR_SHOW_OBJECT=1 \
+OUT=$(PATH="$MOCK:$PATH" \
       bash "$MUTDIR/stamp-refined.sh" bd-external-receipted 2>&1); RC=$?
 if [ "$RC" -ne 0 ] && [ "$(stamped_count bd-external-receipted)" -eq 0 ]; then
-  pass "Case 18b-ii: NEGATIVE CONTROL — without the normaliser the object shape refuses a conforming bead"
+  pass "Case 18b-ii: NEGATIVE CONTROL — without br_one the array shape refuses a conforming bead"
 else
-  fail "Case 18b-ii: the un-normalised reader accepted the object shape — Case 18a proves nothing, rc=$RC. Output: $OUT"
+  fail "Case 18b-ii: the un-normalised reader accepted the array shape — Case 18a proves nothing, rc=$RC. Output: $OUT"
 fi
 
 # --- Cases 22–24: the WRITE READ-BACK (D1) — a write the board did not accept ------

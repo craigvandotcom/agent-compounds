@@ -129,6 +129,21 @@ run "$PROJ" 1 protected ./supabase/x.sql
 [ "$RC" -eq 0 ] && ok 'a leading ./ does not slip a path past an anchored ERE' \
   || bad "./supabase/x.sql escaped: rc=$RC out='$OUT'"
 
+run "$PROJ" 1 protected supabase//x.sql src/../supabase/./y.sql
+LINES=$(printf '%s\n' "$OUT" | paste -sd, -)
+[ "$RC" -eq 0 ] && [ "$LINES" = 'supabase//x.sql,src/../supabase/./y.sql' ] \
+  && ok 'lexical normalization catches //, /./, and a/../b before ERE matching' \
+  || bad "normalized protected paths failed: rc=$RC out='$LINES'"
+
+mkproj ledger-norm '{"autopilot":{"enabled":true,"max_priority":1,"protect":"^\\.beads/|\\.jsonl$"}}'
+run "$PROJ" 1 protected ./a/../.beads//./issues.jsonl
+[ "$RC" -eq 1 ] && [ -z "$OUT" ] \
+  && ok 'lexical normalization preserves .beads/issues.jsonl exemption' \
+  || bad "normalized ledger matched protected: rc=$RC out='$OUT'"
+
+mkproj multi2 "$VALID_BLOCK"
+PROJ="$WORK/multi"
+
 run "$PROJ" 1 protected src/a.ts
 expect 1 'no match → exit 1'
 
@@ -202,6 +217,30 @@ notgated 'non-integer max_priority → NOT-GATED'
 mkproj str-enabled '{"autopilot":{"enabled":"yes","max_priority":1,"protect":"^supabase/"}}'
 run "$PROJ" 1 active
 notgated 'enabled that is not a boolean → NOT-GATED'
+
+mkproj bad-implement '{"autopilot":{"enabled":true,"implement":"true","max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+notgated 'implement that is not a boolean → NOT-GATED'
+
+mkproj zero-width '{"autopilot":{"enabled":true,"width":0,"max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+notgated 'width < 1 → NOT-GATED'
+
+mkproj float-width '{"autopilot":{"enabled":true,"width":1.5,"max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+notgated 'non-integer width → NOT-GATED'
+
+mkproj neg-cap '{"autopilot":{"enabled":true,"cap":-1,"max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+notgated 'negative cap → NOT-GATED'
+
+mkproj str-cap '{"autopilot":{"enabled":true,"cap":"2","max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+notgated 'non-integer cap → NOT-GATED'
+
+mkproj zero-cap '{"autopilot":{"enabled":true,"cap":0,"width":1,"implement":true,"max_priority":1,"protect":"^supabase/"}}'
+run "$PROJ" 1 active
+expect 0 'cap:0, width:1, implement:true are valid'
 
 mkproj not-object '{"autopilot":true}'
 run "$PROJ" 1 active

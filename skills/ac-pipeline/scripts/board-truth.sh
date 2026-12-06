@@ -32,7 +32,7 @@ done
 
 # A scan that examined nothing is indistinguishable from a scan that found nothing —
 # the unexaminable board says so, never a "0 open bead(s)" clean exit.
-cd "$REPO" 2>/dev/null || { echo "board-truth: UNKNOWN — repo '$REPO' unreadable"; exit 0; }
+cd "$REPO" 2>/dev/null || { echo "board-truth: NOT-GATED — repo '$REPO' unreadable" >&2; exit 2; }
 
 # Window anchored on the last release tag, never on the review mark: a moving anchor
 # shrinks the window every time a batch closes.
@@ -42,7 +42,14 @@ if [ -z "$COV_BASE" ]; then
 fi
 [ -n "$COV_BASE" ] || { echo "board-truth: 0 open bead(s) — no git history"; exit 0; }
 
-D="${ARTIFACTS_DIR:-/tmp/ac_board_truth}"; mkdir -p "$D"
+if [ -n "${ARTIFACTS_DIR:-}" ]; then
+  D="$ARTIFACTS_DIR"
+  mkdir -p "$D"
+else
+  D=$(mktemp -d "${TMPDIR:-/tmp}/ac_board_truth.XXXXXX") \
+    || { echo "board-truth: NOT-GATED — cannot create scratch directory" >&2; exit 2; }
+  trap 'rm -rf "$D"' EXIT
+fi
 
 # Flatten to one record per commit; bodies span lines.
 git log "$COV_BASE..HEAD" --format='%ct|%H|%s|%b' 2>/dev/null \

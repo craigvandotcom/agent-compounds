@@ -323,6 +323,23 @@ git -C "$TREE" update-ref refs/remotes/origin/main "$BASE_SHA"
 run
 case_ "INVERSE GROWTH: an entry added vs the committed base is refused" 1 "allowlist GREW"
 
+# Already-committed allowlist growth (origin/main == HEAD): merge-base == HEAD
+# falls back to HEAD^ so committed growth is still caught.
+TREE="$T/inverse-growth-committed"; build_inverse_tree "$TREE"; mkdir -p "$TREE/lint/allowlists"
+echo "# dated allowlist" > "$TREE/lint/allowlists/28-citations.txt"
+git -C "$TREE" init -q
+git -C "$TREE" -c user.name=h -c user.email=h@x add -A
+git -C "$TREE" -c user.name=h -c user.email=h@x commit -qm base
+{ echo "# dated allowlist"
+  echo "2026-09-07 skills/skill-a/references/orphan.md"
+} > "$TREE/lint/allowlists/28-citations.txt"
+git -C "$TREE" add lint/allowlists/28-citations.txt
+git -C "$TREE" -c user.name=h -c user.email=h@x commit -qm "grow allowlist"
+HEAD_SHA=$(git -C "$TREE" rev-parse HEAD)
+git -C "$TREE" update-ref refs/remotes/origin/main "$HEAD_SHA"
+run
+case_ "INVERSE GROWTH (committed): already-committed allowlist growth is refused when origin/main == HEAD" 1 "allowlist GREW"
+
 TREE="$T/inverse-slug"; mkroot "$TREE"; mkdir -p "$TREE/skills/catalog/references"
 printf '%s\n' '# catalog' '' '| Prompt | Use when |' '| --- | --- |' \
   '| `bug-hunter` | Standard bug hunt |' \

@@ -52,7 +52,6 @@ QUARANTINE=(
 # Retried up to FLAKY_RETRIES times. If a retry was NEEDED, that fact is printed loudly
 # and named in the summary: a flake that passes on retry is still evidence, not silence.
 FLAKY=(
-  "skills/ac-pipeline/scripts/beads-closed-gate.test.sh|ac-gate-test-flake-53px|intermittent ~1-in-6; builds a real git repo and does git ops per case"
 )
 FLAKY_RETRIES=2
 
@@ -135,29 +134,69 @@ QUARANTINED_RED=()
 QUARANTINE_STALE=()
 FLAKE_RETRIED=()
 
-for rel in "${HARNESSES[@]}"; do
+# Bounded parallelism: every harness runs in its own mktemp sandbox and is independent.
+# Buffer per-index output and replay in exact sorted HARNESSES order so output/exit are isomorphic.
+_DEFAULT_JOBS=1
+if command -v nproc >/dev/null 2>&1; then
+  _DEFAULT_JOBS=$(nproc)
+elif command -v sysctl >/dev/null 2>&1; then
+  _DEFAULT_JOBS=$(sysctl -n hw.ncpu 2>/dev/null || echo 1)
+fi
+[ "$_DEFAULT_JOBS" -gt 8 ] && _DEFAULT_JOBS=8
+JOBS="${AC_PROOF_JOBS:-$_DEFAULT_JOBS}"
+case "$JOBS" in ''|*[!0-9]*|0) JOBS=1 ;; esac
+
+_PROOF_TMP=$(mktemp -d "${TMPDIR:-/tmp}/run-all-proofs.XXXXXX")
+trap 'rm -rf "$_PROOF_TMP"' EXIT
+
+_run_harness_slot() {
+  local idx="$1" rel="$2" f_meta="$3" attempts=1 n=0 rc=0
+  [ -n "$f_meta" ] && attempts=$(( FLAKY_RETRIES + 1 ))
+  while : ; do
+    n=$(( n + 1 ))
+    run_one "$rel" >"$_PROOF_TMP/$idx.out" 2>&1
+    rc=$?
+    { [ "$rc" -eq 0 ] || [ "$rc" -eq 77 ] || [ "$n" -ge "$attempts" ]; } && break
+    printf '%s\n' "--- $rel: attempt $n exited $rc, retrying (known-flaky ${f_meta%%|*}) ---" >>"$_PROOF_TMP/$idx.retry"
+  done
+  printf '%s %s\n' "$rc" "$n" >"$_PROOF_TMP/$idx.meta"
+}
+
+_ACTIVE=0
+for idx in "${!HARNESSES[@]}"; do
+  rel="${HARNESSES[$idx]}"
+  [ -n "$rel" ] || continue
+  f_meta=$(registry_lookup "$rel" ${FLAKY[@]+"${FLAKY[@]}"}) || f_meta=""
+  if [ "$JOBS" -le 1 ]; then
+    _run_harness_slot "$idx" "$rel" "$f_meta"
+  else
+    _run_harness_slot "$idx" "$rel" "$f_meta" &
+    _ACTIVE=$(( _ACTIVE + 1 ))
+    if [ "$_ACTIVE" -ge "$JOBS" ]; then
+      wait -n 2>/dev/null || wait
+      _ACTIVE=$(( _ACTIVE - 1 ))
+    fi
+  fi
+done
+wait
+
+for idx in "${!HARNESSES[@]}"; do
+  rel="${HARNESSES[$idx]}"
   [ -n "$rel" ] || continue
 
   q_meta=""; f_meta=""
   q_meta=$(registry_lookup "$rel" ${QUARANTINE[@]+"${QUARANTINE[@]}"}) || q_meta=""
   f_meta=$(registry_lookup "$rel" ${FLAKY[@]+"${FLAKY[@]}"}) || f_meta=""
 
-  attempts=1
-  [ -n "$f_meta" ] && attempts=$(( FLAKY_RETRIES + 1 ))
+  [ -f "$_PROOF_TMP/$idx.retry" ] && cat "$_PROOF_TMP/$idx.retry"
+  read -r rc n <"$_PROOF_TMP/$idx.meta"
+  out=$(cat "$_PROOF_TMP/$idx.out")
 
-  n=0
-  while : ; do
-    n=$(( n + 1 ))
-    out=$(run_one "$rel"); rc=$?
-    { [ $rc -eq 0 ] || [ $n -ge $attempts ]; } && break
-    echo "--- $rel: attempt $n exited $rc, retrying (known-flaky ${f_meta%%|*}) ---"
-  done
-
-  if [ $rc -eq 0 ] && [ $n -gt 1 ]; then
+  if [ "$rc" -eq 0 ] && [ "$n" -gt 1 ]; then
     FLAKE_RETRIED+=("$rel (passed on attempt $n; bead ${f_meta%%|*})")
   fi
 
-  if [ $rc -eq 0 ]; then
+  if [ "$rc" -eq 0 ]; then
     if [ -n "$q_meta" ]; then
       # The quarantine outlived the defect. Fail loudly: stale quarantine reads as coverage.
       printf 'STALE-QUARANTINE  %s  (bead %s)\n' "$rel" "${q_meta%%|*}"
@@ -166,7 +205,7 @@ for rel in "${HARNESSES[@]}"; do
       printf 'PASS              %s\n' "$rel"
       PASSED+=("$rel")
     fi
-  elif [ $rc -eq 77 ]; then
+  elif [ "$rc" -eq 77 ]; then
     printf 'SKIP              %s  (exit 77 — precondition unavailable)\n' "$rel"
     printf '%s\n' "$out" | sed 's/^/                  | /'
     SKIPPED+=("$rel")

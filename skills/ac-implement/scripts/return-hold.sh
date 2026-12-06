@@ -6,7 +6,7 @@
 # worker proceeds (bd-0yu7v: two prose returns, then a third worker ran
 # --execute against prod). This script applies board state, never prose alone:
 #
-#   1. adds the `human-gate` label (pick.sh excludes human-gate beads: UN-claimable)
+#   1. adds the `human-gate` label and atomically strips `refined` (pick.sh excludes human-gate beads: UN-claimable)
 #   2. writes a `Gate-reason: <reason>` line atop the body — the docket reads the body,
 #      never comments
 #   3. releases the claim (status open, assignee "") so no worker holds it, and sets P1
@@ -61,27 +61,34 @@ MARKER="Gate-reason: $REASON"
 # 1 — label, skipped when already held. The board read routes through br_call:
 # with --json a br failure is a VALID error envelope on stdout, so a raw read
 # would convert a dead board into "no labels" and skip the hold (Check 36).
-show_json=$(br_call show --json "$ID") \
+show_json=$(br_one show --json "$ID") \
   || { echo "return-hold.sh: could not read $ID — hold uncertain, claim retained" >&2; exit 1; }
-labels=$(printf '%s' "$show_json" | jq -r '.[0].labels // [] | .[]') \
+labels=$(printf '%s' "$show_json" | jq -r '.labels // [] | .[]') \
   || { echo "return-hold.sh: could not parse $ID — hold uncertain, claim retained" >&2; exit 1; }
 held=0
+has_refined=0
 while IFS= read -r lab; do
   [ "$lab" = "human-gate" ] && held=1
+  [ "$lab" = "refined" ] && has_refined=1
 done <<EOF
 $labels
 EOF
-if [ "$held" -eq 0 ]; then
-  RUST_LOG=error "$BR" update "$ID" --add-label human-gate --actor "$ACTOR" >/dev/null \
+if [ "$held" -eq 0 ] || [ "$has_refined" -eq 1 ]; then
+  RUST_LOG=error "$BR" update "$ID" --add-label human-gate --remove-label refined --actor "$ACTOR" >/dev/null \
     || { echo "return-hold.sh: could not label $ID human-gate — hold uncertain, claim retained" >&2; exit 1; }
 fi
 
 # 2 — marker line atop the body, skipped when a body line already starts with it.
-body=$(printf '%s' "$show_json" | jq -r '.[0].description // ""')
+body=$(printf '%s' "$show_json" | jq -r '.description // ""')
 if ! printf '%s\n' "$body" | awk -v m="$MARKER" 'index($0, m) == 1 { f = 1 } END { exit !f }'; then
-  RUST_LOG=error "$BR" update "$ID" --description "$MARKER — returned by $ACTOR
-$body" --actor "$ACTOR" >/dev/null \
-    || { echo "return-hold.sh: could not record the marker on $ID — hold uncertain, claim retained" >&2; exit 1; }
+  _desc_tmp=$(mktemp) || { echo "return-hold.sh: mktemp failed — hold uncertain, claim retained" >&2; exit 1; }
+  printf '%s — returned by %s\n%s\n' "$MARKER" "$ACTOR" "$body" >"$_desc_tmp"
+  if ! RUST_LOG=error "$BR" update "$ID" --description-file "$_desc_tmp" --actor "$ACTOR" >/dev/null; then
+    rm -f "$_desc_tmp"
+    echo "return-hold.sh: could not record the marker on $ID — hold uncertain, claim retained" >&2
+    exit 1
+  fi
+  rm -f "$_desc_tmp"
 fi
 
 # 3 — release the claim and set P1, on every run: a hold is a human's card, and a re-hold must

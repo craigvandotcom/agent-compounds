@@ -62,7 +62,7 @@ while [ $# -gt 0 ]; do
     --findings)   FINDINGS="${2:-}"; shift 2 ;;
     --max-rounds) MAX="${2:-}"; shift 2 ;;
     --dry-run)    DRYRUN=1; shift ;;
-    -h|--help)    sed -n '20,38p' "$0"; exit 2 ;;
+    -h|--help)    sed -n '21,48p' "$0"; exit 0 ;;
     *)            die2 "unknown argument: $1" ;;
   esac
 done
@@ -161,6 +161,25 @@ if [ "$POST" != "$PREV" ]; then
 fi
 
 # Fixpoint: round >= 2 and this round changed nothing.
+# In bead mode, never stamp an artifact whose live VALIDATE is RED or CANNOT-CHECK — a gate
+# never trusts the caller to have run its precondition. Only fires when the artifact carries
+# real `<!-- BEAD:... -->` blocks (and can be overridden in tests via BEAD_ARTIFACT_TOOL).
+if [ "$MODE" = bead ] && grep -q '^<!-- BEAD:' "$ARTIFACT"; then
+  _PF_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+  _BA_TOOL="${BEAD_ARTIFACT_TOOL:-$_PF_DIR/../ac-polish/scripts/bead-artifact.py}"
+  [ -f "$_BA_TOOL" ] || die2 "bead-artifact.py not found at '$_BA_TOOL' — cannot validate bead artifact before stamping"
+  _VAL_RC=0
+  _VAL_OUT=$(python3 "$_BA_TOOL" validate --artifact "$ARTIFACT" 2>&1) || _VAL_RC=$?
+  if [ "$_VAL_RC" -eq 1 ]; then
+    printf '%s\n' "$_VAL_OUT" >&2
+    printf 'polish-fixpoint: REFUSED validate-red round=%s — artifact has failing VALIDATE checks; nothing stamped.\n' "$ROUND"
+    exit 1
+  elif [ "$_VAL_RC" -ne 0 ]; then
+    printf '%s\n' "$_VAL_OUT" >&2
+    die2 "bead-artifact.py validate exited $_VAL_RC — cannot certify bead artifact before stamping"
+  fi
+fi
+
 STAMPED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 RECEIPT="POLISH-FIXPOINT: mode=$MODE rounds=$ROUND sha256=$POST findings=$FINDINGS at=$STAMPED_AT engine=polish-fixpoint.sh"
 printf '%s\n' "$RECEIPT" > "$STATE/receipt.txt"
@@ -225,7 +244,10 @@ $IDS
 EOF
     printf 'polish-fixpoint: receipt fanned out to %s bead(s)\n' "$FANNED"
   else
-    br comments add "$TARGET" -f "$STATE/receipt.txt" >/dev/null
+    if ! br comments add "$TARGET" -f "$STATE/receipt.txt" >/dev/null 2>&1; then
+      printf 'polish-fixpoint: NOT-GATED receipt post failed for %s\n' "$TARGET" >&2
+      exit 2
+    fi
   fi
 fi
 

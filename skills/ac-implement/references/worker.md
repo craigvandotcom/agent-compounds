@@ -48,8 +48,9 @@ constitution (`<scripts>/../../ac-pipeline/SKILL.md`) once — do not re-read th
     PICKED=$(bash <scripts>/pick.sh --actor "$ACTOR" --burned "$BURNED")
 
 - **an id** — claim it (§2).
-- **`EPIC <id>`** — the terminal pick, no child left to claim: route to §8, never §2's work
-  path — no work step and no commit on an epic.
+- **`EPIC <id>`** — the terminal pick, no child left to claim: claim it (§2) first so
+  `close-gate.sh`'s `OWNERSHIP` leg holds, then route to §8 — no work step (§4) and no commit (§6)
+  on an epic.
 - **`DRY`** (exit 1) — no eligible bead: go to the batch boundary (§9).
 - **exit 2** — a board read failed; do what its `NEXT:` line says. Never read it as dry.
 
@@ -201,7 +202,7 @@ while you still hold the claim, never after flight-check has unclaimed you.
 
 ## 8 — EPIC, the terminal pick
 
-An epic id arrives here from §1 when every child is closed and the epic carries `refined`. It
+An epic id arrives here from §1 → §2 (already claimed) when every child is closed and the epic carries `refined`. It
 is closed, never worked: no work step (§4), no commit (§6). Flight premise — every child
 closed, read from the JSONL union of dotted-id children (`<epic>.*`) and parent-child-edge
 children (memory `epic-close-childset-union-dotted-and-edges`): any child still open → the

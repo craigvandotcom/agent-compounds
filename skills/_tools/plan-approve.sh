@@ -177,9 +177,9 @@ _section_digest_one() {
     Decisions)        _section_body "$file" "## Decisions" | _sha ;;
     OutOfScope)       _section_body "$file" "## Out of scope" | _sha ;;
     SuccessCriterion) _section_body "$file" "## Success [Cc]" | _sha ;;
-    Seams)            _section_body "$file" "## Seams$" | _sha ;;
+    Seams)            _section_body "$file" "## Seams[[:space:]]*$" | _sha ;;
     HumanGates)       _human_gates_line "$file" | _sha ;;
-    PlannedLayer)     _section_body "$file" "## Planned layer$" | _sha ;;
+    PlannedLayer)     _section_body "$file" "## Planned [Ll]ayer[[:space:]]*$" | _sha ;;
   esac
 }
 
@@ -201,11 +201,11 @@ _compute_overall_digest() {
     _section_body "$file" "## Decisions"
     _section_body "$file" "## Out of scope"
     _section_body "$file" "## Success [Cc]"
-    _section_body "$file" "## Seams$"
+    _section_body "$file" "## Seams[[:space:]]*$"
     _human_gates_line "$file"
     # LAST: a plan with no ## Planned layer section contributes zero bytes here, so the
     # overall digest hashes exactly as it did before this leg joined (Decision 1 (a)).
-    _section_body "$file" "## Planned layer$"
+    _section_body "$file" "## Planned [Ll]ayer[[:space:]]*$"
   } | _sha
 }
 
@@ -232,30 +232,43 @@ _missing_done_when() {
   local file="$1"
   _section_body "$file" "## Deliverables" | awk '
     function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    function clean_bullet(s) {
+      sub(/^[-*][[:space:]]+/, "", s)
+      gsub(/\*\*|__/, "", s)
+      s = trim(s)
+      if (length(s) > 60) s = substr(s, 1, 57) "..."
+      return s
+    }
+    function has_done_when(line, s) {
+      s = tolower(line)
+      gsub(/\*\*|__/, "", s)
+      sub(/\*done[[:space:]]+when:\*/, "done when:", s)
+      sub(/\*done[[:space:]]+when\*:/, "done when:", s)
+      return (s ~ /done[[:space:]]+when:[[:space:]]*[^[:space:]]/)
+    }
     {
       if ($0 ~ /^[-*][[:space:]]/) {
-        if (in_bullet && !has_done) missing++
-        in_bullet=1; has_done=0
+        if (in_bullet && !has_done) print bullet_label
+        in_bullet=1; has_done=0; bullet_label=clean_bullet($0)
       } else if ($0 ~ /^\|/) {
-        if (in_bullet && !has_done) { missing++; in_bullet=0; has_done=0 }
+        if (in_bullet && !has_done) { print bullet_label; in_bullet=0; has_done=0 }
         n=split($0, cell, "|")
         for (i=1; i<=n; i++) cell[i]=trim(cell[i])
         if (!table_seen) {
           if (cell[2] ~ /^[-: ]+$/) next
           for (i=1; i<=n; i++) if (tolower(cell[i]) ~ /done when/) done_col=i
           table_seen=1
-          if (!done_col) table_bad=1
+          if (!done_col) print "table missing Done when column"
           next
         }
         if (cell[2] ~ /^-+$/) next
-        if (cell[2] ~ /^[[:space:]]*[A-Za-z][A-Za-z0-9_-]*[[:space:]]*$/ && done_col && cell[done_col] == "") missing_table++
+        if (cell[2] ~ /^[[:space:]]*[A-Za-z][A-Za-z0-9_-]*[[:space:]]*$/ && done_col && cell[done_col] == "") print cell[2]
         next
       }
-      if (in_bullet && $0 ~ /Done when:[[:space:]]*[^[:space:]]/) has_done=1
+      if (in_bullet && has_done_when($0)) has_done=1
     }
     END {
-      if (in_bullet && !has_done) missing++
-      print missing + missing_table + table_bad
+      if (in_bullet && !has_done) print bullet_label
     }
   '
 }
@@ -324,7 +337,7 @@ _fm_pairs() {
 # approve
 # ---------------------------------------------------------------------------------------
 mode_approve() {
-  local plan="$1" who="${2-}"
+  local plan="${1-}" who="${2-}"
   [ -n "$plan" ] && [ -r "$plan" ] || die_notgated "plan missing or unreadable: ${plan:-<none>}"
   _require_sha
 
@@ -335,6 +348,7 @@ mode_approve() {
   # settled block wants a `vision: "<quoted line>"` quote.
   local dec_body; dec_body=$(_section_body "$plan" "## Decisions")
   local numbered maxb b block settled_no_vision=0 open_needs_human=0
+  local card_title needs_human_cards="" uncited_cards=""
   # A card is ONE top-level bullet block: only a column-0 bullet starts a new
   # block, so indented sub-bullets (`-` or `+`) stay inside the enclosing card.
   # Splitting on indented bullets instead false-refuses the prescribed `-`
@@ -346,15 +360,20 @@ mode_approve() {
     block=$(printf '%s\n' "$numbered" | awk -F'\t' -v want="$b" '$1+0 == want { sub(/^[0-9]*\t/, ""); print }')
     b=$((b + 1))
     [ -n "$(printf '%s' "$block" | tr -d '[:space:]')" ] || continue
+    card_title=$(printf '%s\n' "$block" | head -1 | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/\*\*|__//g; s/[[:space:]]+$//')
     if printf '%s' "$block" | grep -qE '(^|[^a-zA-Z-])needs-human([^a-zA-Z-]|$)'; then
       open_needs_human=$((open_needs_human + 1))
-    elif printf '%s' "$block" | grep -qE '(^|[^a-zA-Z-])settled:'; then
-      printf '%s' "$block" | grep -q 'vision:[[:space:]]*"' || settled_no_vision=$((settled_no_vision + 1))
+      needs_human_cards="${needs_human_cards}${needs_human_cards:+, }${card_title}"
+    elif printf '%s' "$block" | sed -E 's/\*\*|__//g' | grep -qiE '(^|[^a-zA-Z-])settled:'; then
+      if ! printf '%s' "$block" | sed -E 's/\*\*|__//g' | grep -qiE '(^|[^a-zA-Z-])vision:[[:space:]]*["'\''“‘`][^[:space:]"'\''”’`]'; then
+        settled_no_vision=$((settled_no_vision + 1))
+        uncited_cards="${uncited_cards}${uncited_cards:+, }${card_title}"
+      fi
     fi
   done
 
   if [ "$open_needs_human" -gt 0 ]; then
-    _refuse 'REFUSED needs-human %s: Decision card(s) still need a human ruling\n' "$open_needs_human"
+    _refuse 'REFUSED needs-human %s: Decision card(s) still need a human ruling (%s)\n' "$open_needs_human" "$needs_human_cards"
   fi
 
   if ! _unfenced "$plan" | grep -q '^## Decisions'; then
@@ -365,7 +384,7 @@ mode_approve() {
   # "## Seams — seen by more than one lens" reader evidence) must never satisfy
   # this refusal or be digested as the plan's own Seams table (ac-4y7l.3).
   local has_seams=1
-  if ! _unfenced "$plan" | grep -q '^## Seams$'; then
+  if ! _unfenced "$plan" | grep -qE '^## Seams[[:space:]]*$'; then
     has_seams=0
     _refuse 'REFUSED no-seams: %s carries no ## Seams section\n' "$plan"
   fi
@@ -375,12 +394,14 @@ mode_approve() {
   # carries the same full form) and exempting nothing: a new file's row
   # reads `new — no touchers`. No git anywhere, so the check behaves the same inside
   # and outside a worktree.
-  local seams_body; seams_body=$(_section_body "$plan" "## Seams$")
+  local seams_body; seams_body=$(_section_body "$plan" "## Seams[[:space:]]*$")
   local deliv_body; deliv_body=$(_section_body "$plan" "## Deliverables")
-  local missing_done_when
-  missing_done_when=$(_missing_done_when "$plan")
-  if [ "$missing_done_when" -gt 0 ]; then
-    _refuse 'REFUSED no-done-when %s: every deliverable needs a non-empty Done when observable\n' "$missing_done_when"
+  local missing_done_list missing_done_when missing_done_names
+  missing_done_list=$(_missing_done_when "$plan")
+  if [ -n "$missing_done_list" ]; then
+    missing_done_when=$(printf '%s\n' "$missing_done_list" | wc -l | tr -d ' ')
+    missing_done_names=$(printf '%s\n' "$missing_done_list" | paste -sd, - | sed 's/,/, /g')
+    _refuse 'REFUSED no-done-when %s: every deliverable needs a non-empty Done when observable (%s)\n' "$missing_done_when" "$missing_done_names"
   fi
   local paths incomplete="" p paths_rc
   paths=$(_extract_paths_via_bead "$deliv_body"); paths_rc=$?
@@ -399,7 +420,7 @@ EOF
   fi
 
   if [ "$settled_no_vision" -gt 0 ]; then
-    _refuse 'REFUSED uncited-decision %s: settled Decision card(s) carry no vision: quote\n' "$settled_no_vision"
+    _refuse 'REFUSED uncited-decision %s: settled Decision card(s) carry no vision: quote (%s)\n' "$settled_no_vision" "$uncited_cards"
   fi
 
   # Approver: an explicit (possibly empty) second arg overrides; omitted defaults to
@@ -452,13 +473,12 @@ EOF
 # ready
 # ---------------------------------------------------------------------------------------
 mode_ready() {
-  local plan="$1"
+  local plan="${1-}"
   [ -n "$plan" ] && [ -r "$plan" ] || die_notgated "plan missing or unreadable: ${plan:-<none>}"
   _require_sha
 
   if [ -z "$(_fm_get "$plan" polish_rounds)" ] || ! _fm_block "$plan" | grep -q '^polish_fixpoint_'; then
-    printf 'REFUSED not-polished: %s carries no polish stamp keys (polish_rounds / polish_fixpoint_*)\n' "$plan"
-    exit 1
+    _refuse 'REFUSED not-polished: %s carries no polish stamp keys (polish_rounds / polish_fixpoint_*)\n' "$plan"
   fi
 
   local status approved_by approved_at approved_sha approved_sections
@@ -468,29 +488,34 @@ mode_ready() {
   approved_sha=$(_fm_get "$plan" approved_sha256)
   approved_sections=$(_fm_get "$plan" approved_section_digest)
   if [ "$status" != "approved" ] || [ -z "$approved_by" ] || [ -z "$approved_at" ] || [ -z "$approved_sha" ] || [ -z "$approved_sections" ]; then
-    printf 'REFUSED not-approved: %s is not status: approved with a complete approval record\n' "$plan"
-    exit 1
+    _refuse 'REFUSED not-approved: %s is not status: approved with a complete approval record\n' "$plan"
   fi
 
-  local current; current=$(_compute_section_digests "$plan")
-  # The empty-body digest: what any gated section hashes to when it is wholly absent
-  # from the plan. A label with NO entry in a pre-existing ledger (approved before that
-  # label joined _SECTION_LABELS — PlannedLayer's own case) can only ever compare against
-  # this constant, never against the real digest of a section approve never saw: that
-  # would be a spurious regate on every plan approved before the label's day one.
-  local empty_digest; empty_digest=$(printf '' | _sha)
-  local label changed="" old new
-  for label in $_SECTION_LABELS; do
-    old=$(printf '%s' "$approved_sections" | tr ',' '\n' | awk -F= -v l="$label" '$1==l{print $2}')
-    new=$(printf '%s' "$current" | tr ',' '\n' | awk -F= -v l="$label" '$1==l{print $2}')
-    if [ -z "$old" ]; then
-      [ "$new" = "$empty_digest" ] || changed="${changed}${changed:+ }${label}"
-    elif [ "$old" != "$new" ]; then
-      changed="${changed}${changed:+ }${label}"
+  if [ -n "$approved_sections" ]; then
+    local current; current=$(_compute_section_digests "$plan")
+    # The empty-body digest: what any gated section hashes to when it is wholly absent
+    # from the plan. A label with NO entry in a pre-existing ledger (approved before that
+    # label joined _SECTION_LABELS — PlannedLayer's own case) can only ever compare against
+    # this constant, never against the real digest of a section approve never saw: that
+    # would be a spurious regate on every plan approved before the label's day one.
+    local empty_digest; empty_digest=$(printf '' | _sha)
+    local label changed="" old new
+    for label in $_SECTION_LABELS; do
+      old=$(printf '%s' "$approved_sections" | tr ',' '\n' | awk -F= -v l="$label" '$1==l{print $2}')
+      new=$(printf '%s' "$current" | tr ',' '\n' | awk -F= -v l="$label" '$1==l{print $2}')
+      if [ -z "$old" ]; then
+        [ "$new" = "$empty_digest" ] || changed="${changed}${changed:+ }${label}"
+      elif [ "$old" != "$new" ]; then
+        changed="${changed}${changed:+ }${label}"
+      fi
+    done
+    if [ -n "$changed" ]; then
+      _refuse 'REFUSED regate %s\n' "$changed"
     fi
-  done
-  if [ -n "$changed" ]; then
-    printf 'REFUSED regate %s\n' "$changed"
+  fi
+
+  if [ -n "$COLLECTED" ]; then
+    printf '%s' "$COLLECTED"
     exit 1
   fi
 
@@ -504,15 +529,18 @@ mode_ready() {
 # check (read-only)
 # ---------------------------------------------------------------------------------------
 mode_check() {
-  # `--approved` is parsed as a flag, never taken as the plan path: `check --approved x`
-  # must not treat `--approved` itself as the plan and NOT-GATE on a missing/unreadable
-  # "plan".
-  local approved_floor=0
-  if [ "${1-}" = "--approved" ]; then
-    approved_floor=1
-    shift
-  fi
-  local plan="$1"
+  # `--approved` may appear anywhere in args (before or after `<plan>`), never taken as
+  # the plan path.
+  local approved_floor=0 plan="" arg
+  for arg in "$@"; do
+    if [ "$arg" = "--approved" ]; then
+      approved_floor=1
+    elif [ -z "$plan" ]; then
+      plan="$arg"
+    else
+      die_notgated "unexpected argument in check: $arg"
+    fi
+  done
   [ -n "$plan" ] && [ -r "$plan" ] || die_notgated "plan missing or unreadable: ${plan:-<none>}"
   _require_sha
 
@@ -522,29 +550,30 @@ mode_check() {
   approved_at=$(_fm_get "$plan" approved_at)
   approved_sha=$(_fm_get "$plan" approved_sha256)
   if [ -z "$approved_by" ] || [ -z "$approved_at" ] || [ -z "$approved_sha" ]; then
-    printf 'REFUSED missing-keys: %s carries no complete approval record\n' "$plan"
-    exit 1
+    _refuse 'REFUSED missing-keys: %s carries no complete approval record\n' "$plan"
   fi
 
   if [ "$approved_floor" -eq 1 ]; then
     case "$status" in
       approved|bead-ready|beadified|done) : ;;
-      *)
-        printf 'REFUSED status %s: %s is not approved or later\n' "${status:-<none>}" "$plan"
-        exit 1 ;;
+      *) _refuse 'REFUSED status %s: %s is not approved or later\n' "${status:-<none>}" "$plan" ;;
     esac
   else
     case "$status" in
       bead-ready|beadified|done) : ;;
-      *)
-        printf 'REFUSED status %s: %s is not bead-ready or later\n' "${status:-<none>}" "$plan"
-        exit 1 ;;
+      *) _refuse 'REFUSED status %s: %s is not bead-ready or later\n' "${status:-<none>}" "$plan" ;;
     esac
   fi
 
-  local overall; overall=$(_compute_overall_digest "$plan")
-  if [ "$overall" != "$approved_sha" ]; then
-    printf 'REFUSED digest-mismatch: %s — gated sections moved since approval\n' "$plan"
+  if [ -n "$approved_sha" ]; then
+    local overall; overall=$(_compute_overall_digest "$plan")
+    if [ "$overall" != "$approved_sha" ]; then
+      _refuse 'REFUSED digest-mismatch: %s — gated sections moved since approval\n' "$plan"
+    fi
+  fi
+
+  if [ -n "$COLLECTED" ]; then
+    printf '%s' "$COLLECTED"
     exit 1
   fi
 

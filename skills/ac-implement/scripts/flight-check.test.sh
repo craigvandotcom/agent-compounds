@@ -568,7 +568,7 @@ mk_json() { jq -n --arg d "$(cat "$1")" --argjson c "${2:-[]}" \
   '{id:"ac-l7xt-fix",issue_type:"task",labels:["origin:ac-triage","refined","refine-full"],description:$d,comments:$c}'; }
 
 : >"$WORK/labels1.log"
-mk_json "$WORK/fix-desc1.md" "[{\"text\":\"$FIXTURE_RECEIPT\"}]" >"$WORK/fix1.json"
+mk_json "$WORK/fix-desc1.md" "[]" >"$WORK/fix1.json"
 RUN_OUT=$(env AC2_DRY_RUN=1 AC2_FLIGHT_DIR="$WORK/receipts2" PATH="$B2:$PATH" \
   AC_FIXTURE_JSON="$WORK/fix1.json" AC_LABEL_LOG="$WORK/labels1.log" \
   bash "$GATE" ac-l7xt-fix --body-file "$WORK/fix-desc1.md" --root "$R2" 2>&1)
@@ -577,7 +577,7 @@ RUN_RC=$?
   || bad "stale stamp: expected exit 1, got $RUN_RC: $RUN_OUT"
 printf '%s' "$RUN_OUT" | grep -q 'STALE-STAMP' && ok "stale stamp: the refusal names its class" \
   || bad "stale stamp: class not named: $RUN_OUT"
-printf '%s' "$RUN_OUT" | grep -q 'seams-missing' && ok "stale stamp: the stamp gate's own refusal (seams-missing) surfaced" \
+printf '%s' "$RUN_OUT" | grep -q 'fixpoint receipt' && ok "stale stamp: the stamp gate's own refusal (missing fixpoint receipt) surfaced" \
   || bad "stale stamp: stamp-gate refusal missing: $RUN_OUT"
 grep -q 'remove ac-l7xt-fix refined' "$WORK/labels1.log" && grep -q 'add ac-l7xt-fix unrefined' "$WORK/labels1.log" \
   && ok "stale stamp: the downgrade leg stripped refined and added unrefined" \
@@ -934,6 +934,58 @@ run4 "$WORK/bodies/ownwip-green.md" AC_TEST_REFINED=1
 if [ "$RUN_RC" -eq 1 ] && [ -s "$WORK/stamp-calls" ] && printf '%s' "$RUN_OUT" | grep -q 'PREMISE-FAILED: STALE-STAMP'; then
   ok "11f: refined bead on a clean tree -> the stamp gate still runs and a stale stamp still routes"
 else bad "11f: expected the stamp gate to run (exit 1, STALE-STAMP), got $RUN_RC: $RUN_OUT"; fi
+
+# ---------------------------------------------------------------------------------------
+echo "flight-check.test: case 12 — accumulated premise failures, -f receipt posting, AC2_BR_CMD, --help"
+# ---------------------------------------------------------------------------------------
+cat >"$WORK/bodies/multi-premise.md" <<'BODY'
+## Consumes
+- blocker-silent -> `skills/never-built/absent-artifact.md`
+
+## Preconditions
+Requires-env: AC2_DEFINITELY_UNSET_VAR_XYZ
+Perishable: stale external fact :: false
+
+## Acceptance Criteria
+1. Red probe — Probe: `false`
+BODY
+run "$WORK/bodies/multi-premise.md"
+if [ "$RUN_RC" -eq 1 ] \
+   && printf '%s' "$RUN_OUT" | grep -q 'PREMISE-FAILED: CONSUMES' \
+   && printf '%s' "$RUN_OUT" | grep -q 'PREMISE-FAILED: ENVIRONMENT' \
+   && printf '%s' "$RUN_OUT" | grep -q 'PREMISE-FAILED: PERISHABLE'; then
+  ok "12a: accumulates CONSUMES + ENVIRONMENT + PERISHABLE failures into one refusal report"
+else bad "12a: expected all 3 premise failures accumulated, got rc=$RUN_RC: $RUN_OUT"; fi
+
+# 12b: receipt posted via temp file (-f) using AC2_BR_CMD
+BR_WRAP="$WORK/custom-br"
+BR_LOG="$WORK/custom-br.log"
+cat >"$BR_WRAP" <<WRAP
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$BR_LOG"
+if [ "\${1:-}" = "comments" ] && [ "\${2:-}" = "add" ]; then
+  for a in "\$@"; do
+    [ "\$prev" = "-f" ] && [ -s "\$a" ] && grep -q 'FLIGHT-RECEIPT v1' "\$a" && echo "FILE_OK" >>"$BR_LOG"
+    prev="\$a"
+  done
+  exit 0
+fi
+exec "$WORK/bin/br" "\$@"
+WRAP
+chmod +x "$BR_WRAP"
+: >"$BR_LOG"
+R12_DIR="$WORK/receipts12"; mkdir -p "$R12_DIR"
+RUN_OUT=$(env AC2_BR_CMD="$BR_WRAP" AC2_FLIGHT_DIR="$R12_DIR" \
+  bash "$GATE" ac-test-0001 --body-file "$WORK/bodies/clear.md" --root "$WORK/root" 2>&1); RUN_RC=$?
+if [ "$RUN_RC" -eq 0 ] && grep -q -- 'comments add ac-test-0001 -f ' "$BR_LOG" && grep -q 'FILE_OK' "$BR_LOG"; then
+  ok "12b: posts receipt via -f temp file using AC2_BR_CMD"
+else bad "12b: rc=$RUN_RC log=$(cat "$BR_LOG") out=$RUN_OUT"; fi
+
+# 12c: --help exits 0 with full usage
+HELP_OUT=$(bash "$GATE" --help 2>&1); HELP_RC=$?
+if [ "$HELP_RC" -eq 0 ] && printf '%s' "$HELP_OUT" | grep -q 'Usage:' && printf '%s' "$HELP_OUT" | grep -q 'Exit 3'; then
+  ok "12c: --help exits 0 with full usage"
+else bad "12c: rc=$HELP_RC out=$HELP_OUT"; fi
 
 # ---------------------------------------------------------------------------------------
 echo ""

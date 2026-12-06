@@ -77,8 +77,8 @@ reset
 show h-task "$R"
 check "hold exits 0" "return-hold: h-task held (human-gate + 'Gate-reason: authorization'), claim released" 0 \
   bash "$HOLD" h-task --reason authorization --actor w1
-expect_log "human-gate label applied" "update h-task --add-label human-gate"
-expect_log "marker written atop the body" "update h-task --description Gate-reason: authorization — returned by w1"
+expect_log "human-gate label applied and refined stripped atomically" "update h-task --add-label human-gate --remove-label refined"
+expect_log "marker written atop the body" "update h-task --description-file "
 refute_log "no marker comment" "comments add"
 if grep -q -- "--status open" "$FIX/calls.log" && grep -q -- "--assignee <empty>" "$FIX/calls.log"; then PASS=$((PASS + 1))
 else FAIL=$((FAIL + 1)); echo "FAIL claim released with open+empty-assignee"; fi
@@ -87,9 +87,9 @@ else FAIL=$((FAIL + 1)); echo "FAIL body update recorded"; fi
 
 expect_log "first hold sets P1" "--status open .*--priority 1"
 
-# 2 — re-run is a no-op: label and marker already present, still exit 0.
+# 2 — re-run is a no-op: label and marker already present (and refined already stripped), still exit 0.
 reset
-show h-task '["refined","human-gate"]' 'Gate-reason: authorization — returned by w0\n\n## Intent'
+show h-task '["human-gate"]' 'Gate-reason: authorization — returned by w0\n\n## Intent'
 : >"$FIX/calls.log"
 check "re-run exits 0" "return-hold: h-task held (human-gate + 'Gate-reason: authorization'), claim released" 0 \
   bash "$HOLD" h-task --reason authorization --actor w1

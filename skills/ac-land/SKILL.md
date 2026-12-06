@@ -13,19 +13,17 @@ Run this LAST — the final stage of the pipeline (`ac-pipeline/references/stage
 
 ### Gather Session Context
 
-Resolve `ARTIFACTS_DIR` deterministically per `ac-pipeline/references/run-id.md` — ac-land never claimed a batch itself, so it CANNOT mint a claim id; the orchestrator hands it the key, or the newest dir is a logged guess. Mechanics: `references/initialize.md`.
+Drive Phase 0 from live repo and flight state — no `_scratch/bead-work-*` or `progress.md` hard-stop and no `/tmp/loop-retro-*` carrier:
 
-Substitute the resolved `$ARTIFACTS_DIR` into every sub-agent prompt below — never pass the variable name (sub-agents don't share the parent shell).
+- `git log --oneline -20` (and `git status`, `git diff --stat`) for what landed
+- `br list --json` for bead state
+- the `ac-flight/` directory inside `$(git rev-parse --git-common-dir)` for this session's flight receipts and hand-back notes
 
-Read `$ARTIFACTS_DIR/progress.md` — the record of what was accomplished. If it doesn't exist, STOP: "No bead-work progress found. Run `/ac-implement` first."
-
-**Also read the loop-retro friction carrier** — `/tmp/loop-retro-<RUN_ID>.md`, one `## <stage>` section per stage that hit friction. Hold the parsed items with `stage`/`cost`/`lesson`/`class` typing intact — they feed `reflect` directly in Phase 3 Step 0 (never through the Phase 2 prose analyst, which would destroy the structural key). Graceful degrade: carrier absent → skip and proceed as today.
-
-Also gather: `br list --json`, `git log --oneline -20`, `git status`, `git diff --stat`.
+If an orchestrator passed an explicit `ARTIFACTS_DIR` (or `RUN_ID`), substitute the resolved path into sub-agent prompts below (never pass a shell variable name). Mechanics: `references/initialize.md`.
 
 ### Declare the Run Ledger
 
-ac-land runs LAST and can compact mid-flight — teardown that never runs leaves zombies. Declare the run ledger per `ac-pipeline/references/run-ledger.md`, with each of Phase 1's three sub-steps as its own task so a resume never skips teardown. TaskCreate unavailable → track the same sections inline in `$ARTIFACTS_DIR/progress.md`. Mechanics: `references/initialize.md`.
+ac-land runs LAST and can compact mid-flight — teardown that never runs leaves zombies. Declare the run ledger per `ac-pipeline/references/run-ledger.md`, with each of Phase 1's three sub-steps as its own task so a resume never skips teardown. TaskCreate unavailable → track the same sections inline in your working notes. Mechanics: `references/initialize.md`.
 
 ---
 
@@ -96,10 +94,6 @@ Classify each surviving proposal per disposition.md: DISREGARD (no named waste �
 ### Session Summary
 
 Output the summary (beads completed/remaining, commits, gates, learnings, open issues) and, interactive only, `AskUserQuestion` for next step. Headless → just emit. Mechanics + summary template: `references/handoff.md`.
-
-### Preserve the raw friction carrier (before teardown discards /tmp)
-
-Copy `/tmp/loop-retro-<RUN_ID>.md` into `.compounds/reviews/loop-retro/` and commit it FIRST — `stage`/`cost`/`lesson`/`class` typing intact.
 
 ### Cleanup Temp Files + Teardown (operational — part of landing)
 

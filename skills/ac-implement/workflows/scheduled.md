@@ -26,8 +26,8 @@ ceiling, then a stall report), and only then run Phase 2 and § 4 onward.
 
 Run Phase 0 of `ac-implement/SKILL.md` (register with Agent Mail, roster and claim snapshot,
 agent-staleness check, `refly.sh`, `pick.sh --count`). Anything UNKNOWN or stale, or any gate
-reporting `NEXT: handback`, is not a prompt: send the line
-`slack-send "AUTOPILOT DEGRADED: <reason>"`, write the report (§ 5) with `degraded` set, exit 0.
+reporting `NEXT: handback`, is not a prompt: write the report (§ 5) with `degraded` set,
+print `AUTOPILOT DEGRADED: <reason>` in the thread, and exit 0.
 
 ## 2 — Polish
 
@@ -75,5 +75,5 @@ The object:
 list makes the card `degraded`.
 
 `closed` is a number and `pushed` an array of push.sh head SHAs (`[]` when none): the gate's
-`--verdict` reads exactly those two. Then send ONE Slack card from it with
-`slack-send --card --status <healthy|degraded> --title "Autopilot" --field k=v ...`, and exit 0.
+`--verdict` reads exactly those two. Then print a concise run summary (`healthy` or `degraded`,
+with counts and any pushed SHAs) directly in the thread, and exit 0.

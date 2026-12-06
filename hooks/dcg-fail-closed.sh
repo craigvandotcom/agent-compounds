@@ -12,11 +12,20 @@ if [ ! -x "$DCG" ]; then
   echo "dcg-fail-closed: dcg missing or not executable at $DCG — BLOCKED (fail-closed)" >&2
   exit 2
 fi
+if ! command -v jq >/dev/null 2>&1; then
+  echo "dcg-fail-closed: jq not found on PATH — BLOCKED (fail-closed)" >&2
+  exit 2
+fi
 OUT="$("$DCG" "$@")"
 RC=$?
 if [ "$RC" -eq 0 ] && { [ -z "$OUT" ] || printf '%s' "$OUT" | jq -e . >/dev/null 2>&1; }; then
   printf '%s' "$OUT"
   exit 0
 fi
-echo "dcg-fail-closed: dcg exited ${RC:-0} without a parseable decision — BLOCKED (fail-closed ruling ac-dcg-fails-closed-u7hj)" >&2
+SNIP="$(printf '%s' "$OUT" | tr '\r\n' ' ' | cut -c1-160)"
+if [ -n "$SNIP" ]; then
+  echo "dcg-fail-closed: dcg exited ${RC:-0} without a parseable decision (output: ${SNIP}) — BLOCKED (fail-closed ruling ac-dcg-fails-closed-u7hj)" >&2
+else
+  echo "dcg-fail-closed: dcg exited ${RC:-0} without a parseable decision — BLOCKED (fail-closed ruling ac-dcg-fails-closed-u7hj)" >&2
+fi
 exit 2

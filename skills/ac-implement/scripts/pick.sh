@@ -136,6 +136,56 @@ for r in docs[1]:
 ' "$BEAD_PY_TOOL") \
   || { echo "NOT-GATED: bead Delivers overlap unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
 
+# Batch all sensitive-prod DECISION-edge checks into ONE python3 call with a memoized
+# read_bead cache (eliminates N Python startups and redundant br show calls on shared blockers).
+PROD_IDS=$(printf '%s\n' "$rows" | awk -F'\t' '$3 == "true" { print $1 }')
+declare -A PROD_EDGES=()
+if [ -n "$PROD_IDS" ]; then
+  _prod_out=$(printf '%s\n' "$PROD_IDS" | python3 -c '
+import os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import bead
+
+cache = {}
+def cached_read(bid):
+    if bid not in cache:
+        cache[bid] = bead.read_bead(bid)
+    return cache[bid]
+
+for line in sys.stdin:
+    bid = line.strip()
+    if not bid:
+        continue
+    canon, err = cached_read(bid)
+    if err:
+        print(f"ERR\t{bid}\t{err}")
+        sys.exit(2)
+    total = 0
+    closed_n = 0
+    for blocker in bead.blocking_ids(canon):
+        bcanon, berr = cached_read(blocker)
+        if berr:
+            print(f"ERR\t{bid}\t{berr}")
+            sys.exit(2)
+        if bcanon["title"].startswith("DECISION"):
+            total += 1
+            if bcanon["status"] == "closed":
+                closed_n += 1
+    print(f"OK\t{bid}\t{total} {closed_n}")
+' "$BEAD_PY_TOOL")
+  _prod_rc=$?
+  if [ "$_prod_rc" -ne 0 ]; then
+    echo "NOT-GATED: bead.py could not read the DECISION edges — $_prod_out" >&2
+    echo "NEXT: handback" >&2
+    exit 2
+  fi
+  while IFS=$'\t' read -r _st _pid _ec; do
+    [ "$_st" = "OK" ] && PROD_EDGES["$_pid"]="$_ec"
+  done <<EOF
+$_prod_out
+EOF
+fi
+
 n=0
 while IFS=$'\t' read -r id type prod; do
   [ -n "$id" ] || continue
@@ -143,38 +193,7 @@ while IFS=$'\t' read -r id type prod; do
   case $'\n'"$OVERLAP_IDS"$'\n' in *$'\n'"$id"$'\n'*) echo "OVERLAP $id" >&2; continue ;; esac
   case "$PROTECTED_IDS" in *" $id "*) echo "PROTECTED $id" >&2; continue ;; esac
   if [ "$prod" = true ]; then
-    # DECISION edge via bead.py: total/closed counts of this bead's `blocks` edges onto a
-    # DECISION-titled bead. `blocking_ids` (public, bead.py) selects the `blocks` axis; the
-    # title/closed check reads each blocking id's own `read_bead` (title/status are dropped
-    # from the canonical dependency dict on purpose, so each edge target is re-read once).
-    edges=$(python3 -c '
-import os, sys
-sys.path.insert(0, os.path.dirname(sys.argv[1]))
-import bead
-
-canon, err = bead.read_bead(sys.argv[2])
-if err:
-    print("ERR " + err)
-    sys.exit(2)
-total = 0
-closed_n = 0
-for bid in bead.blocking_ids(canon):
-    bcanon, berr = bead.read_bead(bid)
-    if berr:
-        print("ERR " + berr)
-        sys.exit(2)
-    if bcanon["title"].startswith("DECISION"):
-        total += 1
-        if bcanon["status"] == "closed":
-            closed_n += 1
-print("%d %d" % (total, closed_n))
-' "$BEAD_PY_TOOL" "$id")
-    rc=$?
-    if [ "$rc" -ne 0 ]; then
-      echo "NOT-GATED: bead.py could not read the DECISION edges for $id — $edges" >&2
-      echo "NEXT: handback" >&2
-      exit 2
-    fi
+    edges="${PROD_EDGES[$id]:-0 0}"
     if [ "${edges#* }" -eq 0 ]; then
       if [ "${edges% *}" -gt 0 ]; then echo "GATED $id" >&2
       else echo "MALFORMED $id: no DECISION blocks edge" >&2; fi

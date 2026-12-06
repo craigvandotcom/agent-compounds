@@ -745,6 +745,87 @@ expect "$RC" 2 "cannot-check after a collected refusal -> exit 2"
 expect "$(grep -c 'REFUSED needs-human' <<<"$OUT")" 1 "cannot-check after a collected refusal -> the refusal so far is printed"
 expect "$(grep -q 'NOT-GATED' <<<"$OUT" && echo seen)" seen "cannot-check after a collected refusal -> NOT-GATED printed"
 
+# 45 — missing <plan> arg in approve/ready/check returns NOT-GATED exit 2 (never unbound variable)
+for m in approve ready check; do
+  cap "$SCRIPT" "$m"
+  expect "$RC" 2 "$m with no <plan> -> exit 2"
+  expect "$(grep -c 'NOT-GATED' <<<"$OUT")" 1 "$m with no <plan> -> NOT-GATED"
+done
+cap "$SCRIPT" check --approved
+expect "$RC" 2 "check --approved with no <plan> -> exit 2"
+expect "$(grep -c 'NOT-GATED' <<<"$OUT")" 1 "check --approved with no <plan> -> NOT-GATED"
+
+# 46 — trailing spaces on ## Seams and ## Planned Layer (capital L), bold/case/quote
+# variants in Done when: and vision:, and check <plan> --approved (flag after path).
+cat > "$W/variants.md" <<'EOF'
+---
+status: draft
+---
+# Variants
+
+## Vision
+
+The system writes clean output.
+
+## Deliverables
+
+- **D1** something
+  **done when:** it works
+- **D2** another
+  *Done when:* it passes
+
+## Decisions
+
+- **Bold settled card?**
+  + **Settled:** yes (Alex).
+  + **Vision:** 'The system writes clean output.'
+
+## Seams   
+
+| object | finding | disposition |
+| --- | --- | --- |
+| none | n/a | n/a |
+
+## Planned Layer   
+
+- none
+
+## Out of scope
+
+- nothing
+
+## Success criterion
+
+Works.
+EOF
+cap "$SCRIPT" approve "$W/variants.md" "Alex"
+expect "$RC" 0 "trailing-space Seams/Planned Layer + bold/case/quote Done when & vision -> APPROVED"
+cap "$SCRIPT" check "$W/variants.md" --approved
+expect "$RC" 0 "check <plan> --approved (flag after plan) -> exit 0"
+
+# 47 — refusal lines name failing cards/bullets; ready & check collect all refusals
+mk_plan "$W/named-fail.md" "- **D1** missing observable" "$OPEN_CARD" "a"
+sed -i.bak '/Done when:/d' "$W/named-fail.md"; rm -f "$W/named-fail.md.bak"
+cap "$SCRIPT" approve "$W/named-fail.md" "Alex"
+expect "$RC" 1 "named-fail -> exit 1"
+expect "$(grep -c 'D1 missing observable' <<<"$OUT")" 1 "no-done-when names failing bullet"
+expect "$(grep -c 'REFUSED needs-human 1:.*(' <<<"$OUT")" 1 "needs-human names failing card"
+
+# ready collects not-polished + not-approved together
+mk_plan "$W/ready-multi.md" "- D1 x" "$SETTLED_CARD" "a"
+cap "$SCRIPT" ready "$W/ready-multi.md"
+expect "$RC" 1 "ready on unpolished+unapproved -> exit 1"
+expect "$(grep -c 'REFUSED not-polished' <<<"$OUT")" 1 "ready collects not-polished"
+expect "$(grep -c 'REFUSED not-approved' <<<"$OUT")" 1 "ready collects not-approved in same run"
+
+# check collects status + digest-mismatch together
+cap "$SCRIPT" approve "$W/ready-multi.md" "Alex"
+sed -i.bak 's/writes the vision/Changed vision/' "$W/ready-multi.md"; rm -f "$W/ready-multi.md.bak"
+cap "$SCRIPT" check "$W/ready-multi.md"
+expect "$RC" 1 "check on approved+mutated -> exit 1"
+expect "$(grep -c 'REFUSED status approved' <<<"$OUT")" 1 "check collects status refusal"
+expect "$(grep -c 'REFUSED digest-mismatch' <<<"$OUT")" 1 "check collects digest-mismatch in same run"
+
 rm -rf "$W"
 printf 'plan-approve.test: %s cases, %s failures\n' "$CASES" "$FAILURES"
 [ "$FAILURES" -eq 0 ]

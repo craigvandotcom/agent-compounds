@@ -41,9 +41,9 @@ day" rather than firing every time. Fail-open on any exception (never brick a se
 Env: SKILL_EDIT_GUARD_FLAG_DIR (default /tmp/skill-edit-guard).
 """
 import datetime
-import fnmatch
 import os
 import re
+import shlex
 import sys
 
 # Shell constructs that WRITE into skills/. Edit|Write is not the only way to change a
@@ -56,8 +56,14 @@ BASH_WRITES_SKILLS = re.compile(
     r"""|\btee\s+(?:-\S+\s+)*"?[^"'|;&\s]*skills/"""  # tee into skills/
     r"""|\bsed\s+[^|;&\n]*-i[^|;&\n]*skills/"""    # in-place sed
     r"""|\bperl\s+[^|;&\n]*-[a-zA-Z0-9]*i[^|;&\n]*skills/"""  # in-place perl (-i, -pi, -0pi)
-    r"""|\b(?:cp|mv|install|truncate)\s+[^|;&\n]*skills/"""  # copy/move/truncate
+    r"""|\b(?:install|truncate)\s+[^|;&\n]*skills/"""  # install/truncate
 )
+SKILLS_PATH_RE = re.compile(r"(?:^|/)skills/")
+HARNESS_SKILLS_RE = re.compile(r"(?:^|/)\.(?:claude|agents)/skills/")
+SKILL_ROOT_RE = re.compile(r"^(.*(?:^|/)skills/[^/]+)/")
+CMD_SPLIT_RE = re.compile(r"(?:\n|&&|\|\||[;|])")
+ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+REDIR_TOK_RE = re.compile(r"^\d*[><]")
 # A write is one command line: `\n` ends it, so a copy on one line and a skills/ path on a
 # later one is two commands. A backslash before a newline continues the line — those are
 # joined (to a space) before matching, so a write split across a continuation still blocks.
@@ -79,9 +85,7 @@ MAINTENANCE.md, tools/.
     as names. No dates, no run ids, no "measured", no discovery narrative.
   - NO-NET-GROWTH: SKILL.md core is loaded every invocation, so it holds or shrinks.
     Growth is bought with an offsetting DELETION or a move to references/ — never with
-    a written justification. No stamp, no textual exception. Run
-    `node scripts/skill-diet-conservation.mjs` when moving content, to confirm nothing
-    unique is lost.
+    a written justification. No stamp, no textual exception.
   - PROMOTION LADDER (skills/skill-builder/references/promotion-ladder.md): UP needs
     PROOF (N green runs / probe-verified, + maintainer sign-off for conductor core); DOWN
     needs only disuse. A NEW LESSON enters at the BOTTOM (FRICTIONS.md / references),
@@ -103,23 +107,95 @@ def allow():
     sys.exit(0)
 
 
-def session_key(target=""):
-    # Key on session + TARGET FILE, not on the agent.
-    #
-    # No environment variable identifies a subagent. CLAUDE_CODE_SESSION_ID, CLAUDE_PID
-    # and AGENT_NAME are all shared with the parent (PID is the session's own process;
-    # AGENT_NAME falls back to a shared default chore identity when unset), so any
-    # agent-keyed flag collapses every child onto the conductor's. A session-only key is
-    # worse still: in a delegation-heavy pipeline the conductor's first edit disarms the
-    # guard for the children who do nearly all the editing.
-    #
-    # Per-file is deterministic, needs no env, and scales with blast radius: whoever
-    # first edits a given skill file this session gets the doctrine for it.
-    slug = re.sub(r"[^A-Za-z0-9._-]", "_", target)[-120:] if target else ""
-    sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or (
-        "daily-" + datetime.date.today().isoformat()
+def is_skill_file_path(path):
+    """True only for actual skill/registry paths, not app code like src/skills/SkillCard.tsx."""
+    rel = path.replace(os.sep, "/")
+    if rel == "SKILL.md" or rel.endswith("/SKILL.md"):
+        return True
+    if HARNESS_SKILLS_RE.search(rel):
+        return True
+    parent = os.path.dirname(path)
+    if parent and os.path.isfile(os.path.join(parent, "SKILL.md")):
+        return True
+    m = SKILL_ROOT_RE.match(rel)
+    if m and os.path.isfile(os.path.join(m.group(1), "SKILL.md")):
+        return True
+    return False
+
+
+def _cp_mv_writes_skills(command):
+    """True if any cp/mv simple command in `command` has a destination targeting skills/."""
+    for seg in CMD_SPLIT_RE.split(command):
+        seg = seg.strip()
+        if not seg:
+            continue
+        try:
+            tokens = shlex.split(seg, comments=False, posix=True)
+        except ValueError:
+            tokens = seg.split()
+        i = 0
+        while i < len(tokens) and ENV_ASSIGN_RE.match(tokens[i]):
+            i += 1
+        if i >= len(tokens):
+            continue
+        cmd = tokens[i].rsplit("/", 1)[-1]
+        if cmd not in ("cp", "mv"):
+            continue
+        args = tokens[i + 1:]
+        dest = None
+        positional = []
+        end_opts = False
+        j = 0
+        while j < len(args):
+            tok = args[j]
+            if REDIR_TOK_RE.match(tok):
+                # Skip redirection token (and its target if separate, e.g. `2> /dev/null`).
+                if tok in (">", ">>", "<", "2>", "2>>", "&>", "&>>") and j + 1 < len(args):
+                    j += 2
+                else:
+                    j += 1
+                continue
+            if not end_opts and tok == "--":
+                end_opts = True
+                j += 1
+                continue
+            if not end_opts and tok in ("-t", "--target-directory"):
+                if j + 1 < len(args):
+                    dest = args[j + 1]
+                    j += 2
+                    continue
+            if not end_opts and tok.startswith("--target-directory="):
+                dest = tok.split("=", 1)[1]
+                j += 1
+                continue
+            if not end_opts and tok.startswith("-") and tok != "-":
+                j += 1
+                continue
+            positional.append(tok)
+            j += 1
+        if dest is None and len(positional) >= 2:
+            dest = positional[-1]
+        if dest and SKILLS_PATH_RE.search(dest.replace(os.sep, "/")):
+            return True
+    return False
+
+
+def bash_writes_skills(command):
+    command = CONTINUATION.sub(" ", command)
+    if BASH_WRITES_SKILLS.search(command):
+        return True
+    return _cp_mv_writes_skills(command)
+
+
+def session_key(session_id=None):
+    # Fires once per session (matching the reminder footer). Key on session_id alone
+    # (CLAUDE_CODE_SESSION_ID env, stdin payload session_id, or a daily fallback).
+    sid = (
+        os.environ.get("CLAUDE_CODE_SESSION_ID")
+        or session_id
+        or ("daily-" + datetime.date.today().isoformat())
     )
-    return sid + ("-" + slug if slug else "")
+    return re.sub(r"[^A-Za-z0-9._-]", "_", str(sid))[-120:]
 
 
 def already_fired(key):
@@ -148,23 +224,15 @@ def main():
     command = tool_input.get("command")
 
     if path:
-        rel = path.replace(os.sep, "/")
-        if not (fnmatch.fnmatch(rel, "*/skills/*") or fnmatch.fnmatch(rel, "skills/*")):
+        if not is_skill_file_path(path):
             allow()
-        # Key on the skill DIRECTORY, not the exact file: a pass that edits SKILL.md and
-        # its references/ in one sitting is one piece of work and warrants one reminder.
-        m = re.search(r"skills/([^/]+)/", rel)
-        target = m.group(1) if m else rel
     elif isinstance(command, str) and command:
-        command = CONTINUATION.sub(" ", command)
-        if not BASH_WRITES_SKILLS.search(command):
+        if not bash_writes_skills(command):
             allow()
-        m = re.search(r"skills/([^/\s\"';|&]+)/", command)
-        target = m.group(1) if m else "bash"
     else:
         allow()
 
-    if already_fired(session_key(target)):
+    if already_fired(session_key(data.get("session_id"))):
         allow()
 
     print(REMINDER, file=sys.stderr)

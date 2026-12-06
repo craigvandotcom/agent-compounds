@@ -125,6 +125,14 @@ br create -t decision --labels origin:<skill>,human-gate \
 decision: Which push-notification provider do we standardize on for the example app's
 reminder system?
 Gate-reason: fork — provider choice is a product/risk fork only the operator can resolve
+evidence: (1) real — both OneSignal and direct APNs/FCM satisfy the reminder plan;
+(2) unsettled — Decisions, epic comments, constitution, and qmd do not pick a provider for
+this app; (3) not evidence-settleable — no code or test separates SDK maintenance vs own-stack
+preference; (4) human-owned — affects native build footprint and future vendor cost;
+(5) costlier wrong — migrating push providers post-launch exceeds one round-trip.
+consequence: user-visible
+recommendation: a) OneSignal — fits the tighter v1 timeline on the free tier while keeping
+migration bounded behind the reminder adapter.
 
 options:
   a) OneSignal — free tier covers current scale, fastest to wire, but adds a

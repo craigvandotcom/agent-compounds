@@ -37,20 +37,13 @@ checkout disagrees; a newer `updated_at` is not newer semantics). Stamp the othe
 
 ## 3. Reconcile — provable, apply
 
-| Condition | Action |
-|---|---|
-| backlog item: every task checked, or `status: complete` | move to `_backlog/_done/` |
-| backlog `captured` but a plan names it | `status: planned`, add `plans:` |
-| plan `beadified:` and its epic closed | move to `_plans/_done/`, stamp `delivered:` |
-| plan with no frontmatter | infer status from content, add it, report the inference |
-| closed bead still labelled `unrefined` | `br label remove` |
-| open non-epic bead with none of `unrefined` / `refined` / `human-gate` | `br label add unrefined` (never `refined`) |
-| open or `in_progress` bead whose assignee is retired (`retired_at` set in `agents.json` from `python3 "$APP_ROOT/.claude/skills/_tools/agent-roster.py" --snapshot "$(mktemp -d)"`) | `br update <id> --assignee "" --status open` + a comment naming the holder; an assignee absent from `agents.json` is a human — never touch it |
-| label `beads-standards` does not name | correct or remove, report it |
-| open `pipeline-proposal` bead whose target epic is closed | record `DECISION (ac-tidy): moot — target <epic> closed`, then `close-gate.sh <id> --reason "obsolete: moot — target closed"` |
-| `blocked` bead with no open `blocks` edge (tidy-scan.sh's `reopen-blocked` row) | `br update <id> --status open` + a comment naming the reason |
+Drive Step 3 directly from `tidy-scan.sh`'s TAB-separated rows (`rule`, `target`, `action`, `evidence`) — never maintain a second diverging rule set in prose:
+- `backlog-archive` → move to `_backlog/_done/`; `plan-deliver` → run `plan-deliver.sh` (`delivered:` + `_plans/_done/`); `plan-move` → move already-stamped plan to `_plans/_done/`.
+- `strip-unrefined` / `add-unrefined` → `br label remove/add <id> unrefined` (never `refined`); `reopen-blocked` → `br update <id> --status open` + comment.
+- `draft-stale` · `label-review` · `type-review` → report in Step 5 only (never mutate mechanically); `finding-*` → route `file` rows to Step 4 (`skip-open` / `suppressed` honoured).
+- Supplemental provable checks: (1) retired assignee (`retired_at` in `agent-roster.py --snapshot`) → unassign + comment (absent = human, never touch); (2) open `pipeline-proposal` whose target epic is closed → `DECISION (ac-tidy): moot` + `close-gate.sh`.
 
-Open `human-gate` and `qa-blocker` beads are untouchable except by the last row. A condition needing a judgment call ("looks done", "probably a duplicate") is not provable: step 4. A `task`-typed proposal skips the ruling path (routed by `issue_type`) and LEG-2 NOT-CHECKs; report that exit as the skip, not a failure.
+Open `human-gate` and `qa-blocker` beads are untouchable except by `reopen-blocked`. A condition needing a judgment call ("looks done", "probably a duplicate") is not provable: step 4. A `task`-typed proposal skips the ruling path (routed by `issue_type`) and LEG-2 NOT-CHECKs; report that exit as the skip, not a failure.
 
 ## 4. Findings — judgment, never apply
 
@@ -62,6 +55,6 @@ fails its row above · duplicate or mergeable items · a `post-merge` tail bead 
 
 ## 5. Land
 
-Commit the exact paths touched, per `ac-pipeline/references/commit-discipline.md`: `AGENT_NAME=FoggyCreek git commit -m "chore(tidy): <what>" -- <paths>`, then push (NIGHTLY: `bash <this skill>/../ac-pipeline/scripts/push.sh --branch "$TRUNK"`, never a hook-skipping push, then verify from the live checkout that `git -C "$APP_ROOT" rev-parse "origin/$TRUNK"` equals HEAD — rejected means degraded, do not retry).
+Commit the exact paths touched, per `ac-pipeline/references/commit-discipline.md`: `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-tidy}" git commit -m "chore(tidy): <what>" -- <paths>`, then push (NIGHTLY: `bash <this skill>/../ac-pipeline/scripts/push.sh --branch "$TRUNK"`, never a hook-skipping push, then verify from the live checkout that `git -C "$APP_ROOT" rev-parse "origin/$TRUNK"` equals HEAD — rejected means degraded, do not retry).
 Slack card via `slack-send --card --status <healthy|degraded>` on the app's ops channel, one line of counts (`drift-skipped:` — § 2b gates skipped on ledger-copy disagreement — plus `post-merge-tail:` (§ 2) and the since-last-run app-board counts `foreign status:` / `off-canon receipts:` / `unrecorded closes:` against D4/D1's canon grammar).
 Before committing, append one line to `.compounds/state/tidy-runs.jsonl` at the repo root you commit from (history — never rewrite a line): `{date, mode, machine, counts, scan, applied, match}` — `scan` the tidy-scan mechanical rows, `applied` the step-3 actions taken, `match` whether they are equal (it rides the commit unless the project ignores `.compounds/state/`); then remove the worktree and prune — teardown runs on every exit path, abort included.

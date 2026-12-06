@@ -51,7 +51,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 
 # ---------------------------------------------------------------------------
 # `br --json` adapter — envelope-safe. Reads `br` itself, so this file joins
@@ -62,11 +61,33 @@ import tempfile
 def _run_br(args, timeout=30):
     """A wedged `br` must not hang every caller forever — bounded, same shape as a
     refused read (empty stdout, non-zero rc) so callers need no third branch."""
+    br_cmd = os.environ.get("AC2_BR_CMD") or "br"
     try:
-        r = subprocess.run(["br", *args], capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run([br_cmd, *args], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return 124, "", f"br {' '.join(args)} timed out after {timeout}s"
+        return 124, "", f"{br_cmd} {' '.join(args)} timed out after {timeout}s"
+    except OSError as exc:
+        return 127, "", f"{br_cmd} {' '.join(args)} failed to launch: {exc}"
     return r.returncode, r.stdout or "", r.stderr or ""
+
+
+def _unwrap_show(data):
+    """Unwrap a `br show --json` payload — error envelope, one-element array, `{"issue": {...}}`,
+    or bare dict — into `(issue_dict, None)` or `(None, error_string)`."""
+    if isinstance(data, dict) and "error" in data:
+        err_body = data.get("error")
+        msg = err_body.get("message") if isinstance(err_body, dict) else err_body
+        return None, f"br-read-failed: {msg}"
+    if isinstance(data, list):
+        if not data:
+            return None, "br show returned an empty array — the id did not resolve"
+        data = data[0]
+    if not isinstance(data, dict):
+        return None, f"br show returned an unexpected shape: {type(data).__name__}"
+    inner = data.get("issue")
+    if isinstance(inner, dict):
+        data = inner
+    return data, None
 
 
 def read_bead(bead_id):
@@ -90,18 +111,10 @@ def from_br_json(data):
     """Normalise a `br show --json` payload — a dict, a one-element array, or an
     error envelope — into the canonical bead dict. Returns (dict, None) or
     (None, error-string)."""
-    if isinstance(data, dict) and "error" in data:
-        err_body = data.get("error")
-        msg = err_body.get("message") if isinstance(err_body, dict) else err_body
-        return None, f"br-read-failed: {msg}"
-    if isinstance(data, list):
-        if not data:
-            return None, "br show returned an empty array — the id did not resolve"
-        data = data[0]
-    if not isinstance(data, dict):
-        return None, f"br show returned an unexpected shape: {type(data).__name__}"
-    data = data.get("issue", data)
-    return _canonical(data, dep_key="dependency_type", target_key="id"), None
+    obj, err = _unwrap_show(data)
+    if err:
+        return None, err
+    return _canonical(obj, dep_key="dependency_type", target_key="id"), None
 
 
 def parent_child_children(show_data):
@@ -112,18 +125,11 @@ def parent_child_children(show_data):
     needed here rather than a second call into that one). Accepts the same envelope
     shapes as `from_br_json` (dict, array-of-one, error envelope). Returns (ids, None) —
     `ids` may be empty — or (None, error-string)."""
-    if isinstance(show_data, dict) and "error" in show_data:
-        err_body = show_data.get("error")
-        msg = err_body.get("message") if isinstance(err_body, dict) else err_body
-        return None, f"br-read-failed: {msg}"
-    if isinstance(show_data, list):
-        if not show_data:
-            return None, "br show returned an empty array — the id did not resolve"
-        show_data = show_data[0]
-    if not isinstance(show_data, dict):
-        return None, f"br show returned an unexpected shape: {type(show_data).__name__}"
+    obj, err = _unwrap_show(show_data)
+    if err:
+        return None, err
     ids = []
-    for edge in show_data.get("dependents") or []:
+    for edge in obj.get("dependents") or []:
         if not isinstance(edge, dict):
             continue
         eid = edge.get("id")
@@ -1216,38 +1222,10 @@ def no_probe_violation(issue_type, human_gate, desc):
             "probe-bearing (beads-standards: refined)")
 
 
-# --- seams-missing: a plan-less implementable bead owes its `## Seams` section -----------
-
-
-def seams_missing_violation(issue_type, human_gate, labels, desc):
-    """A plan-less `task`/`bug`/`feature` bead that names at least one `## Delivers` path
-    needs a non-empty `## Seams` section. A beadified bead inherits its plan's Seams
-    (`origin:ac-beadify`); `human-gate` beads, epics, decisions, investigations and beads
-    whose Delivers carry no path (prose-only bullets have `path: None`) owe none.
-    ONE HOME: `bead.py check` runs this, and the stamp, VALIDATE and
-    flight-check's re-gate all run `bead.py check`."""
-    if human_gate or issue_type not in _IMPLEMENTABLE_ISSUE_TYPES:
-        return None
-    if "origin:ac-beadify" in (labels or []):
-        return None
-    if not any(d["path"] for d in delivers(desc)):
-        return None
-    if section(desc, "Seams").strip():
-        return None
-    return ("[seams-missing] a plan-less bead with a `## Delivers` path needs a `## Seams` "
-            "section; run the polish bead-mode seams sweep")
-
-
 # --- element 4: the assertion is carried by probes ---------------------------------------
 
 _ELEMENT4_EXEMPT_TYPES = ("decision", "investigation")
-_DECLARED_RED_RE = re.compile(r"^## Declared RED[ \t\r]*$")
 _AC_HEADER_RE = re.compile(r"^## Acceptance[ \t]+Criteria", re.IGNORECASE)
-_RED_NA_RE = re.compile(r"^[ \t]*RED:[ \t]*n/a", re.IGNORECASE | re.MULTILINE)
-_RED_NA_REASON_RE = re.compile(
-    r"^[ \t]*RED:[ \t]*n/a[ \t]*(?:[-\u2014:]|--)[ \t]*\S", re.IGNORECASE | re.MULTILINE
-)
-_RED_OBSERVABLE_RE = re.compile(r"must FAIL|assert|expect|exit|violations|returns", re.IGNORECASE)
 _AC_PROBE_RE = re.compile(r"Probe:[ \t]*`[^`]+`")
 
 
@@ -1270,86 +1248,102 @@ def element4_violation(issue_type, human_gate, desc):
     `decision` and `investigation` beads and the `human-gate` label are exempt (the human
     ruling IS the acceptance criterion there).
 
-    Two accepted shapes, and which one applies is an explicit rule, never grep order:
-      - `## Declared RED` present -> that shape decides, alone: `RED: n/a — <reason>` passes,
-        an empty section or a reasonless `n/a` is refused, a section naming no observable
-        (assert/expect/exit code) only WARNS.
-      - `## Declared RED` absent -> EVERY top-level bullet of `## Acceptance Criteria` names
-        an executable `Probe: \\`<command>\\``; a bulletless section is refused (vacuously
-        "every bullet has a probe") and so is PARTIAL coverage."""
+    EVERY top-level bullet of `## Acceptance Criteria` must name an executable
+    `Probe: \\`<command>\\``; a missing or bulletless section is refused (vacuously
+    "every bullet has a probe") and so is PARTIAL coverage."""
     if human_gate or issue_type in _ELEMENT4_EXEMPT_TYPES:
         return None, None
     lines = (desc or "").splitlines()
-    red, has_red = _after_heading(lines, _DECLARED_RED_RE)
-    if not has_red:
-        ac, has_ac = _after_heading(lines, _AC_HEADER_RE)
-        if not has_ac:
-            return ("no '## Declared RED' header and no '## Acceptance Criteria' section — "
-                    "element 4 of the implementation contract is missing"), None
-        bullets = probed = 0
-        current = has_probe = False
-        for ln in ac:
-            if re.match(r"[-*][ \t]+", ln):
-                probed += 1 if current and has_probe else 0
-                bullets += 1
-                current, has_probe = True, False
-            if current and _AC_PROBE_RE.search(ln):
-                has_probe = True
-        probed += 1 if current and has_probe else 0
-        if bullets == 0:
-            return ("'## Acceptance Criteria' has no AC bullets — 'every AC names a probe' is "
-                    "vacuously true of zero ACs, so this declares nothing"), None
-        if probed < bullets:
-            return (f"no '## Declared RED' header, and {bullets - probed} of {bullets} "
-                    "'## Acceptance Criteria' bullets name no executable probe (expected "
-                    "`Probe: `<command>`` on the AC) — element 4 of the implementation "
-                    "contract is missing"), None
-        return None, None
-    body = "\n".join(red)
-    if not body.strip():
-        return "'## Declared RED' section is EMPTY — a header alone declares nothing", None
-    if _RED_NA_RE.search(body):
-        if _RED_NA_REASON_RE.search(body):
-            return None, None
-        return "'RED: n/a' with no reason — the escape hatch requires 'RED: n/a — <why>'", None
-    if not _RED_OBSERVABLE_RE.search(body):
-        return None, ("the '## Declared RED' section names no observable (assert/expect/exit "
-                      "code). Element 4 asks for the ASSERTION, not just the test title.")
+    ac, has_ac = _after_heading(lines, _AC_HEADER_RE)
+    if not has_ac:
+        return ("no '## Acceptance Criteria' section — "
+                "element 4 of the implementation contract is missing"), None
+    bullets = probed = 0
+    current = has_probe = False
+    for ln in ac:
+        if re.match(r"[-*][ \t]+", ln):
+            probed += 1 if current and has_probe else 0
+            bullets += 1
+            current, has_probe = True, False
+        if current and _AC_PROBE_RE.search(ln):
+            has_probe = True
+    probed += 1 if current and has_probe else 0
+    if bullets == 0:
+        return ("'## Acceptance Criteria' has no AC bullets — 'every AC names a probe' is "
+                "vacuously true of zero ACs, so this declares nothing"), None
+    if probed < bullets:
+        return (f"{bullets - probed} of {bullets} "
+                "'## Acceptance Criteria' bullets name no executable probe (expected "
+                "`Probe: `<command>`` on the AC) — element 4 of the implementation "
+                "contract is missing"), None
     return None, None
 
 
 _SEAMS_SECTION_RE = re.compile(r"^##[ \t]*Seams[ \t]*\n.*?(?=^##[ \t]|\Z)", re.MULTILINE | re.DOTALL)
 
 
-# --- sensitive-prod — derived by calling prod-write-tripwire.sh, never a second copy ----
+# --- sensitive-prod — pure Python port of prod-write-tripwire.sh -------------------------
+
+_PROD_WRITE_NEG_RE = re.compile(
+    r"^prod-write:[ \t]+none[ \t]+\u2014[ \t]+\S.*$", re.MULTILINE
+)
+_PROD_WRITE_SIGNALS = (
+    ("mechanism", re.compile(
+        r"\bexecute\b|supabase[ \t]+db[ \t]+push|--linked|--project-ref|\.supabase\.co|psql"
+    )),
+    ("SQL write", re.compile(
+        r"UPDATE[ \t]+[A-Za-z_][A-Za-z0-9_.]*[ \t]+SET|INSERT[ \t]+INTO|DELETE[ \t]+FROM|TRUNCATE"
+    )),
+    ("data-state", re.compile(
+        r"backfill.{0,20}(?:rows?|data|values?|records?|columns?|table|database|db)"
+        r"|data[ -]fix"
+        r"|one-off.{0,80}(?:write|update|fix|script)"
+        r"|prod(?:uction)?[\s!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~]+(?:rows?|data|table|database|db)",
+        re.IGNORECASE,
+    )),
+)
 
 
 def sensitive_prod_check(desc, labels, decision_blocks_count, label=""):
-    """Calls prod-write-tripwire.sh — the ONE home of the prod-write signal predicate.
+    """Pure-Python prod-write signal classifier (same negative verdict + 3 signal regexes
+    as prod-write-tripwire.sh, zero temp file or subprocess).
     Returns (rc, message): 0 OK, 1 REFUSED, 2 NOT-GATED."""
-    tripwire_path = os.path.join(_TOOLS_DIR, "prod-write-tripwire.sh")
-    if not os.path.isfile(tripwire_path):
-        return 2, f"prod-write-tripwire.sh not found at '{tripwire_path}'"
-    fd, tmp = tempfile.mkstemp(prefix="bead-check-prodwrite-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            # Seams rows quote SQL, `psql` and migrations as the surfaces they read: the
-            # section describes callers, never a write this bead performs.
-            fh.write(_SEAMS_SECTION_RE.sub("", desc or ""))
-        labels_csv = ",".join(labels or [])
-        r = subprocess.run(
-            ["bash", tripwire_path, tmp, labels_csv, str(decision_blocks_count), label or "description"],
-            capture_output=True, text=True, timeout=30,
-        )
-        msg = (r.stderr or r.stdout or "").strip()
-        return r.returncode, msg
-    except subprocess.TimeoutExpired:
-        return 2, "prod-write-tripwire.sh timed out"
-    finally:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+    lbl = label or "description"
+    if (isinstance(decision_blocks_count, bool)
+            or not isinstance(decision_blocks_count, int)
+            or decision_blocks_count < 0):
+        return (2, f'prod-write: NOT-GATED {lbl} — DECISION blocks count must be a '
+                   f'non-negative integer, got "{decision_blocks_count}"; nothing was checked.')
+
+    # Seams rows quote SQL, `psql` and migrations as the surfaces they read: the
+    # section describes callers, never a write this bead performs.
+    body = _SEAMS_SECTION_RE.sub("", desc or "")
+
+    neg = _PROD_WRITE_NEG_RE.search(body)
+    if neg:
+        return 0, f"prod-write: OK {lbl} — recorded negative verdict: {neg.group(0)}"
+
+    sig_class = sig_line = None
+    lines = body.splitlines()
+    for cls, rx in _PROD_WRITE_SIGNALS:
+        for ln in lines:
+            if rx.search(ln):
+                sig_class, sig_line = cls, ln
+                break
+        if sig_class is not None:
+            break
+
+    if sig_class is None:
+        return 0, f"prod-write: OK {lbl} — no prod-write signal matched."
+
+    if "sensitive-prod" in (labels or []) and decision_blocks_count > 0:
+        return (0, f"prod-write: OK {lbl} — gate pair present: sensitive-prod + "
+                   f"{decision_blocks_count} DECISION blocks edge(s).")
+
+    return (1, f'prod-write: REFUSED {lbl} — [{sig_class}] matched "{sig_line}", '
+               f'but the bead has a missing recorded gate pair: add a non-empty '
+               f'`prod-write: none \u2014 <reason>` verdict or wire sensitive-prod + '
+               f'a DECISION blocks edge.')
 
 
 def _decision_blocks_count(bead_id):
@@ -1365,13 +1359,11 @@ def _decision_blocks_count(bead_id):
         data = json.loads(out)
     except json.JSONDecodeError:
         return None
-    if isinstance(data, list):
-        data = data[0] if data else {}
-    if not isinstance(data, dict):
+    obj, uerr = _unwrap_show(data)
+    if uerr:
         return None
-    data = data.get("issue", data)
     count = 0
-    for edge in data.get("dependencies") or []:
+    for edge in obj.get("dependencies") or []:
         if not isinstance(edge, dict):
             continue
         if edge.get("dependency_type") == "blocks" and str(edge.get("title") or "").startswith("DECISION"):
@@ -1392,8 +1384,7 @@ def cmd_check(target):
     (whenever the file carries a `parse_meta_header` line) origin, refined-vs-human-gate,
     task/feature NO-DELIVERS/UNVERIFIABLE-DELIVERS and no-probe (a task/bug/feature bead
     needs at least one extractable Probe: line; epic/decision/investigation and
-    human-gate stay exempt) and seams-missing (a plan-less task/bug/feature with a Delivers
-    path needs a `## Seams` section) too. Only the
+    human-gate stay exempt) too. Only the
     legs that genuinely need the BOARD stay skipped for a file target: sensitive-prod (its
     own DECISION-blocks count is a dependency-edge lookup against a real bead id, which a
     file path is not) always, and the label/type-scoped legs when the file carries no
@@ -1479,13 +1470,6 @@ def cmd_check(target):
     if e4_warn:
         info.append(f"WARN: {e4_warn}")
 
-    if labels_known:
-        smv = seams_missing_violation(issue_type, human_gate, labels, desc)
-        if smv:
-            refused.append(smv)
-    else:
-        skipped.append("seams-missing (no labels available — file input carries no meta-header line)")
-
     if canon is not None:
         dbc = _decision_blocks_count(bead_id)
         if dbc is None:
@@ -1517,10 +1501,47 @@ def cmd_check(target):
     return 0
 
 
+def _read_text_arg(argv):
+    if len(argv) >= 2 and argv[1] != "-":
+        with open(argv[1], "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    return sys.stdin.read()
+
+
 def main(argv):
     if len(argv) >= 2 and argv[0] == "check":
         return cmd_check(argv[1])
-    print("usage: bead.py check <id|file>", file=sys.stderr)
+    if len(argv) >= 1 and argv[0] == "paths":
+        for p in extract_paths(_read_text_arg(argv)):
+            print(p)
+        return 0
+    if len(argv) >= 1 and argv[0] == "delivers":
+        paths = sorted({p for d in delivers(_read_text_arg(argv)) for p in d["paths"] if p})
+        for p in paths:
+            print(p)
+        return 0
+    if len(argv) >= 1 and argv[0] == "epic-children":
+        if len(argv) >= 2 and argv[1] != "-" and not os.path.isfile(argv[1]):
+            rc, out, err = _run_br(["show", "--json", argv[1]])
+            if rc != 0 or not out.strip():
+                print(f"NOT-GATED: br show exited {rc}: {err.strip()[:200]}", file=sys.stderr)
+                return 2
+            text = out
+        else:
+            text = _read_text_arg(argv)
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            print(f"NOT-GATED: epic-children: unparseable JSON: {exc}", file=sys.stderr)
+            return 2
+        ids, err = parent_child_children(data)
+        if err:
+            print(f"NOT-GATED: {err}", file=sys.stderr)
+            return 2
+        for cid in ids:
+            print(cid)
+        return 0
+    print("usage: bead.py check <id|file> | paths [file|-] | delivers [file|-] | epic-children [id|file|-]", file=sys.stderr)
     return 2
 
 

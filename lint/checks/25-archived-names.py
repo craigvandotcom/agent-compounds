@@ -135,33 +135,30 @@ def scan_archived(root, names):
 
 
 def scan_dead_patterns(root):
-    """The fixed-list TEXT leg. Every *.md under skills/ or agents/, zero
+    """The fixed-list TEXT leg. Every committable *.md under skills/ or agents/
+    (excluding ledger files such as FRICTIONS.md / MAINTENANCE.md), zero
     tolerance, no allowlist. Returns (scanned, findings)."""
     patterns = tuple(p for kind, p, _ in RETIRED_NAMES if kind == "text")
+    candidates = [
+        p for p in scope.COMMITTABLE
+        if (p.startswith("skills/") or p.startswith("agents/"))
+        and p.endswith(".md")
+        and p.rsplit("/", 1)[-1] not in scope.LEDGER_NAMES
+    ]
     scanned = 0
     findings = []
-    for sub in ("skills", "agents"):
-        base = os.path.join(root, sub)
-        if not os.path.isdir(base):
+    for path in scope.scan(candidates, root):
+        scanned += 1
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            findings.append(f"unreadable file {os.path.relpath(path, root)}: {exc}")
             continue
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = [d for d in dirnames
-                           if d not in ("node_modules", "__pycache__", ".git")]
-            for fn in filenames:
-                if not fn.endswith(".md"):
-                    continue
-                path = os.path.join(dirpath, fn)
-                scanned += 1
-                try:
-                    with open(path, encoding="utf-8", errors="replace") as fh:
-                        text = fh.read()
-                except OSError as exc:
-                    findings.append(f"unreadable file {os.path.relpath(path, root)}: {exc}")
-                    continue
-                for pattern in patterns:
-                    if pattern in text:
-                        findings.append(
-                            f"dead pattern '{pattern}' found in {os.path.relpath(path, root)}")
+        for pattern in patterns:
+            if pattern in text:
+                findings.append(
+                    f"dead pattern '{pattern}' found in {os.path.relpath(path, root)}")
     return scanned, findings
 
 
@@ -194,15 +191,17 @@ def run(root):
         return 1
 
     scanned_any = False
+    archive_not_gated = False
 
     # Leg 1: archive-derived. _archive/ is adopter-local and gitignored — this leg
-    # alone may have nothing to derive or nothing to scan against; it notes that
-    # and steps aside, it never speaks for the other two legs.
+    # alone may have nothing to derive; when it DOES derive names, an empty
+    # LIVE_TEXT means it hunted against nothing and must fail NOT-GATED (exit 2).
     if names:
         if scope.LIVE_TEXT:
             scanned_any = True
             scan_archived(root, names)
         else:
+            archive_not_gated = True
             notes.append(
                 "archive-derived leg NOT-CHECKED: archived name(s) derived but no live text "
                 "under this root to scan them against")
@@ -223,11 +222,6 @@ def run(root):
         scanned_any = True
     violations.extend(alias_findings)
 
-    if not scanned_any:
-        print("25-archived-names NOT-CHECKED: no live text, no *.md under skills/ or agents/, "
-              "and no agents/ directory under this root — verified nothing", file=sys.stderr)
-        return 2
-
     for n in notes:
         print(f"NOTE: {n}")
 
@@ -237,6 +231,17 @@ def run(root):
         for v in violations:
             print(f"  - {v}")
         return 1
+
+    if archive_not_gated:
+        print("25-archived-names NOT-CHECKED: archived name(s) derived but no live text "
+              "under this root to scan them against", file=sys.stderr)
+        return 2
+
+    if not scanned_any:
+        print("25-archived-names NOT-CHECKED: no live text, no *.md under skills/ or agents/, "
+              "and no agents/ directory under this root — verified nothing", file=sys.stderr)
+        return 2
+
     print("25-archived-names: PASS")
     return 0
 

@@ -372,6 +372,23 @@ if [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -q 'REFUSED' \
   pass "a brand-new branch (absent on origin) is pushed, exit 0, origin's new ref equals HEAD"
 else fail "new-branch: rc=$rc out=$out"; fi
 
+# 9. omitting --branch resolves trunk via skills/_tools/trunk.sh (e.g. master).
+T_BARE="$WORKDIR/trunk-master.git"
+T_WORK="$WORKDIR/trunk-master"
+git init -q --bare "$T_BARE"
+git clone -q "$T_BARE" "$T_WORK"
+git -C "$T_WORK" config user.email t@t; git -C "$T_WORK" config user.name t
+git -C "$T_WORK" checkout -q -b master
+printf 'init\n' >"$T_WORK/a.txt"; git -C "$T_WORK" add a.txt; git -C "$T_WORK" commit -qm "init"
+git -C "$T_WORK" push -q -u origin master
+git --git-dir="$T_BARE" symbolic-ref HEAD refs/heads/master
+git -C "$T_WORK" remote set-head origin -a >/dev/null 2>&1
+printf 'v2\n' >"$T_WORK/a.txt"; git -C "$T_WORK" add a.txt; git -C "$T_WORK" commit -qm "update master"
+out="$(cd "$T_WORK" && "$PUSH" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git --git-dir="$T_BARE" rev-parse master)" = "$(git -C "$T_WORK" rev-parse HEAD)" ]; then
+  pass "omitting --branch resolves master via trunk.sh and pushes to origin/master"
+else fail "trunk-master: rc=$rc out=$out"; fi
+
 echo "---"
 echo "CASES=$CASES FAILURES=$FAILURES"
 exit $([ "$FAILURES" -eq 0 ] && echo 0 || echo 1)

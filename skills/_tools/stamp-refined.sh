@@ -69,22 +69,23 @@ stamp_refined() {
   # shellcheck source=br-call.sh
   . "$_STAMP_REFINED_DIR/br-call.sh" 2>/dev/null \
     || { echo "stamp_refined: FATAL — br-call.sh helper missing; refusing to read $id" >&2; return 2; }
+  local br_cmd="${AC2_BR_CMD:-br}"
   _show_json() {
-    br_call show --json "$1" | jq 'if type=="array" then . else [.] end' 2>/dev/null
+    br_one show --json "$1"
   }
 
   _downgrade() {
-    local id="$1" why="$2" held labels_now
+    local id="$1" why="$2" held labels_now raw_now
     # The HELD read is a cannot-check, never "no stale stamp held": a dead `br` or
     # `jq` must not read as "nothing to strip" (D1).
-    held=$(_show_json "$id" | jq -r '[ .[0].labels // [] | .[] | select(. == "refined") ] | length' 2>/dev/null)
+    held=$(_show_json "$id" | jq -r '[ .labels // [] | .[] | select(. == "refined") ] | length' 2>/dev/null)
     if [ -z "$held" ]; then
       echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board before the downgrade" >&2
       return 2
     fi
     [ "${held:-0}" -gt 0 ] || return 0
-    br label remove "$id" "refined" 2>/dev/null || true
-    br label add "$id" "unrefined" 2>/dev/null || true
+    "$br_cmd" label remove "$id" "refined" 2>/dev/null || true
+    "$br_cmd" label add "$id" "unrefined" 2>/dev/null || true
     # READ-BACK, not a trusted exit: the downgrade meant to produce refined-absent
     # and unrefined-present. A dead re-read is a cannot-check; a board that did not
     # accept the writes is a mismatch — both are the single WRITE-FAILED line.
@@ -93,7 +94,7 @@ stamp_refined() {
       echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board after the downgrade" >&2
       return 2
     fi
-    labels_now=$(printf '%s' "$raw_now" | jq -r '.[0].labels // [] | join(",")' 2>/dev/null)
+    labels_now=$(printf '%s' "$raw_now" | jq -r '.labels // [] | join(",")' 2>/dev/null)
     if printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'refined' \
        || ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'unrefined'; then
       echo "stamp_refined: WRITE-FAILED $id — the board holds: [$labels_now]" >&2
@@ -121,7 +122,7 @@ stamp_refined() {
   # once it already (wrongly) carries both.
   local human_gate_hits
   human_gate_hits=$(printf '%s' "$meta" \
-    | jq -r '[ .[0].labels // [] | .[] | select(. == "human-gate") ] | length' 2>/dev/null)
+    | jq -r '[ .labels // [] | .[] | select(. == "human-gate") ] | length' 2>/dev/null)
   if [ -z "$human_gate_hits" ]; then
     echo "stamp_refined: REFUSED $id — could not read labels to check for human-gate; refusing rather than guessing. No label written." >&2
     return 2
@@ -143,7 +144,7 @@ stamp_refined() {
   # mutated between the read above and here.
   local ruling_idx receipt_idx
   ruling_idx=$(printf '%s' "$meta" | jq -r '
-    [ .[0].comments // [] | to_entries[]
+    [ .comments // [] | to_entries[]
       | select(.value.text != null and (.value.text | test("^DECISION \\([^)]+\\):")))
       | .key ] | if length > 0 then max else -1 end' 2>/dev/null)
   if [ -z "$ruling_idx" ]; then
@@ -152,7 +153,7 @@ stamp_refined() {
   fi
   if [ "$ruling_idx" -ge 0 ]; then
     receipt_idx=$(printf '%s' "$meta" | jq -r '
-      [ .[0].comments // [] | to_entries[]
+      [ .comments // [] | to_entries[]
         | select(.value.text != null and (.value.text | test("^POLISH-FIXPOINT:")))
         | .key ] | if length > 0 then max else -1 end' 2>/dev/null)
     if [ -z "$receipt_idx" ]; then
@@ -170,9 +171,9 @@ stamp_refined() {
   # keeps it out of the worker pool (bead-schema.md § The probe rule). A stamp-only
   # precondition: it reads a label, not the description's content.
   local _allp
-  _allp=$(printf '%s\n' "$meta" | jq -r '.[0].description // ""' | grep -o 'Probe: `[^`]*`' || true)
+  _allp=$(printf '%s\n' "$meta" | jq -r '.description // ""' | grep -o 'Probe: `[^`]*`' || true)
   if printf '%s\n' "$_allp" | grep -q 'DEVICE VERDICT' \
-     && ! printf '%s' "$meta" | jq -e '.[0].labels // [] | index("device")' >/dev/null 2>&1; then
+     && ! printf '%s' "$meta" | jq -e '.labels // [] | index("device")' >/dev/null 2>&1; then
     echo "stamp_refined: REFUSED $id — DEVICE-UNLABELLED: a probe waits on a DEVICE VERDICT but the bead lacks the 'device' label. Add it: br update $id --add-label device. No label written." >&2
     _downgrade "$id" "device verdict without device label" || return $?
     return 1
@@ -189,7 +190,7 @@ stamp_refined() {
   # A header alone declares nothing: a receipt without a round count and a digest is
   # treated as ABSENT.
   receipt=$(printf '%s' "$meta" \
-    | jq -r '[.[0].comments // [] | .[] | .text // ""] | join("\n")' 2>/dev/null \
+    | jq -r '[.comments // [] | .[] | .text // ""] | join("\n")' 2>/dev/null \
     | grep -E '^POLISH-FIXPOINT:[[:space:]].*rounds=[0-9]+.*sha256=[0-9a-f]{8,}' | tail -1)
   if [ -z "$receipt" ]; then
     echo "stamp_refined: REFUSED $id — no conforming fixpoint receipt (expected a 'POLISH-FIXPOINT: … rounds=<n> sha256=<digest>' comment from skills/_tools/polish-fixpoint.sh). No label written." >&2
@@ -248,18 +249,19 @@ stamp_refined() {
   # refined present, unrefined absent, path_label present. A mismatch, or a board that
   # cannot be re-read, exits 2 with a single WRITE-FAILED line. STAMPED prints ONLY on
   # a verified stamp — bead-artifact.py classifies a run by that substring.
-  br label remove "$id" "unrefined" 2>/dev/null || true
-  br label add "$id" "refined" 2>/dev/null || true
-  br label add "$id" "$path_label" 2>/dev/null || true
+  "$br_cmd" label remove "$id" "unrefined" 2>/dev/null || true
+  "$br_cmd" label add "$id" "refined" 2>/dev/null || true
+  "$br_cmd" label add "$id" "$path_label" 2>/dev/null || true
   # READ-BACK, not a trusted exit: the stamp meant to produce refined-present,
   # unrefined-absent, and path_label-present. A dead re-read is a cannot-check; a
   # board that did not accept the writes is a mismatch — both are WRITE-FAILED.
+  local raw_now labels_now
   raw_now=$(_show_json "$id")
   if [ -z "$raw_now" ]; then
     echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board after the stamp" >&2
     return 2
   fi
-  labels_now=$(printf '%s' "$raw_now" | jq -r '.[0].labels // [] | join(",")' 2>/dev/null)
+  labels_now=$(printf '%s' "$raw_now" | jq -r '.labels // [] | join(",")' 2>/dev/null)
   if ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'refined' \
      || printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'unrefined' \
      || ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx "$path_label"; then

@@ -113,7 +113,7 @@ the start of a seams or load run and the human runs whenever they open the binde
 
 ## Hand-off
 
-`seams-merge.py handoff` writes: the three maps · **seams seen by more than one lens, first**
+`scripts/seams-merge.py handoff --state <STATE> --artifact <STATE>/plan.md --keep _docs/seams/<object> --repo <root>` writes the kept asset (`_docs/seams/<object>/map.json` + `map.html`) and updates the plan with: the three maps · **seams seen by more than one lens, first**
 (a path with an unasserted edge that is also an unsensed step on an unchecked boundary) ·
 seams derived per lens (hole · competing writers · unasserted edge · step with no sensor ·
 failure not handled · assumption nothing asserts · untrusted input nothing validates ·

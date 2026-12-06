@@ -58,7 +58,7 @@ def discover(root):
     for fn in sorted(os.listdir(checks_dir)):
         # a leading underscore names a shared helper (_bootstrap.py), not a
         # check: it carries no header and is never discovered as one.
-        if fn.endswith(".test.sh") or fn.startswith("00-meta") or fn.startswith("_"):
+        if fn.endswith((".test.sh", ".test.py")) or fn.startswith("00-meta") or fn.startswith("_"):
             continue
         if fn.endswith(".py") or fn.endswith(".sh"):
             out.append(os.path.join(checks_dir, fn))

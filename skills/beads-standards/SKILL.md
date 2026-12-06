@@ -99,7 +99,7 @@ inherited machine-wide, not repeated here.
 
 | Label | Meaning |
 |---|---|
-| `refined` | Implementation-ready **and probe-bearing**: every AC names an executable probe — a `Probe:` line a gate can run. Stamped **exclusively** by `skills/_tools/stamp-refined.sh` at refine convergence, which refuses probe-less descriptions — no conductor or capture step ever applies it directly. A plan-less `task`/`feature`/`bug` with a `## Delivers` path also carries a non-empty `## Seams` section (`bead.py check` refuses `[seams-missing]`; `origin:ac-beadify` inherits its plan's). |
+| `refined` | Implementation-ready **and probe-bearing**: every AC names an executable probe — a `Probe:` line a gate can run. Stamped **exclusively** by `skills/_tools/stamp-refined.sh` at refine convergence, which refuses probe-less descriptions — no conductor or capture step ever applies it directly. |
 | `unrefined` | Needs a refinement pass before agent pickup. Default at creation. |
 | *(neither)* | **Ungraded — never assume ready.** Missing-both is not "not ready" either; it's unknown. Fail-safe: treat as unrefined until graded. |
 

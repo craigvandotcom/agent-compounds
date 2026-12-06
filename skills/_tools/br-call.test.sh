@@ -12,7 +12,6 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 TOOL="$DIR/br-call.sh"
-MOCK="$DIR/fixtures/br-call/mock-br"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -42,6 +41,20 @@ if [ "${BR_MOCK:-ok}" = "err-exit" ]; then
   exit 7
 elif [ "${BR_MOCK:-ok}" = "err-zero" ]; then
   printf '%s' '{"error":{"code":"ISSUE_NOT_FOUND","message":"Issue not found: ac-missing","hint":"Run br list","retryable":false}}'
+  exit 0
+elif [ "${BR_MOCK:-ok}" = "wrapped" ]; then
+  printf '%s' '{"issues":[{"id":"ac-1","title":"wrapped"}]}'
+  exit 0
+elif [ "${BR_MOCK:-ok}" = "bare-obj" ]; then
+  printf '%s' '{"id":"ac-2","title":"bare"}'
+  exit 0
+elif [ "${BR_MOCK:-ok}" = "empty" ]; then
+  printf '%s' '[]'
+  exit 0
+elif [ "${BR_MOCK:-ok}" = "blank" ]; then
+  exit 0
+elif [ "${BR_MOCK:-ok}" = "non-json" ]; then
+  printf '%s\n' 'Error: plain text warning, not json'
   exit 0
 else
   printf '%s' '[{"id":"ac-demo","title":"mock happy path","labels":["refined"]}]'
@@ -77,6 +90,42 @@ grep -q 'Issue not found: ac-missing' "$WORK/err-b" \
   && pass "rc-0 envelope: error message surfaced on stderr" \
   || fail "rc-0 envelope: message missing from stderr ($(cat "$WORK/err-b"))"
 [ -z "$ERR_ZERO" ] || fail "rc-0 envelope: stdout not silent, got $ERR_ZERO"
+
+# br_issues normalizes wrapped {"issues":[...]}, bare object, and array into one array.
+OUT_W="$(BR_MOCK=wrapped br_issues list --json)"
+[ "$?" -eq 0 ] && [ "$(printf '%s' "$OUT_W" | jq -r '.[0].id')" = "ac-1" ] \
+  && pass "br_issues unwraps {issues:[...]} into array" \
+  || fail "br_issues wrapped failed: $OUT_W"
+
+OUT_B="$(BR_MOCK=bare-obj br_issues show ac-2 --json)"
+[ "$?" -eq 0 ] && [ "$(printf '%s' "$OUT_B" | jq -r '.[0].id')" = "ac-2" ] \
+  && pass "br_issues wraps bare object into array" \
+  || fail "br_issues bare-obj failed: $OUT_B"
+
+# br_one normalizes array-of-one and bare object into a single object; empty returns 2.
+OUT_O="$(BR_MOCK=ok br_one show ac-demo --json)"
+[ "$?" -eq 0 ] && [ "$(printf '%s' "$OUT_O" | jq -r '.id')" = "ac-demo" ] \
+  && pass "br_one unwraps [{...}] into single object" \
+  || fail "br_one array failed: $OUT_O"
+
+OUT_E="$(BR_MOCK=empty br_one show ac-none --json 2>/dev/null)"
+[ "$?" -eq 2 ] && [ -z "$OUT_E" ] \
+  && pass "br_one returns 2 on empty array" \
+  || fail "br_one empty should return 2, got $OUT_E"
+
+# Failure shape (c): rc 0 with empty stdout -> return 2, silent stdout.
+OUT_BLANK="$(BR_MOCK=blank br_call show ac-blank --json 2>"$WORK/err-blank")"
+RC=$?
+[ "$RC" -eq 2 ] && [ -z "$OUT_BLANK" ] \
+  && pass "empty stdout returns 2 with silent stdout" \
+  || fail "empty stdout should return 2 with silent stdout (rc=$RC out=$OUT_BLANK)"
+
+# Failure shape (d): rc 0 with non-JSON stdout -> return 2, silent stdout.
+OUT_NJ="$(BR_MOCK=non-json br_call show ac-nj --json 2>"$WORK/err-nj")"
+RC=$?
+[ "$RC" -eq 2 ] && [ -z "$OUT_NJ" ] \
+  && pass "non-JSON stdout returns 2 with silent stdout" \
+  || fail "non-JSON stdout should return 2 with silent stdout (rc=$RC out=$OUT_NJ)"
 
 echo
 if [ "$FAILURES" -eq 0 ]; then

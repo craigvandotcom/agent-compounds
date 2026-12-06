@@ -75,25 +75,31 @@ def _git(root, *args):
 def base_ref(root, default=DEFAULT_BASE_REF):
     """The commit an allowlist may not have grown since.
 
-    `LINT_BASE_REF` env wins when set and resolvable — CI sets it to the
-    pre-push SHA (`${{ github.event.before }}`, or the PR base sha on a
-    pull_request event) so the ratchet judges against what was actually on
-    the branch before, not a `origin/main` that a squash or force-push can
-    move out from under a commit still in flight. Otherwise `default`
-    (merge-base with HEAD). Falls back to HEAD^ (one commit back — the unit
-    of review) when neither resolves. Returns "" when nothing does (a
-    shallow or standalone checkout) — the caller's cue to skip the ratchet
-    this run and say so, never a crash and never a false pass.
+    `LINT_BASE_REF` env wins when set: validated with `^{commit}`, returning ""
+    when unresolvable instead of falling back (CI sets it to the pre-push SHA
+    or PR base sha; an unresolvable explicit ref must skip rather than silently
+    comparing against an unrelated commit). Otherwise `default` (merge-base with
+    HEAD). Falls back to HEAD^ when merge-base == HEAD (already-committed growth)
+    or when `default` does not resolve. Returns "" when nothing does (a shallow
+    or standalone checkout) — the caller's cue to skip the ratchet this run and
+    say so, never a crash and never a false pass.
     """
-    ref = os.environ.get("LINT_BASE_REF") or default
-    if ref and _git(root, "rev-parse", "--verify", "--quiet", ref):
-        b = _git(root, "merge-base", ref, "HEAD")
-        if b:
+    head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    parent = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^^{commit}") if head else ""
+    env_ref = os.environ.get("LINT_BASE_REF")
+    if env_ref:
+        if not _git(root, "rev-parse", "--verify", "--quiet", f"{env_ref}^{{commit}}"):
+            return ""
+        b = _git(root, "merge-base", env_ref, "HEAD") if head else ""
+        if b and b != head:
             return b
-    head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD")
-    if head and _git(root, "rev-parse", "--verify", "--quiet", "HEAD^"):
-        return _git(root, "rev-parse", "HEAD^")
-    return ""
+        return parent or b
+    if default and _git(root, "rev-parse", "--verify", "--quiet", f"{default}^{{commit}}"):
+        b = _git(root, "merge-base", default, "HEAD") if head else ""
+        if b and b != head:
+            return b
+        return parent or b
+    return parent
 
 
 def committed_keys(root, base, rel_path):

@@ -198,6 +198,21 @@ mkrepo r9
 [ "$( AC2_TEST_FLUSH_FAIL=1 rc_of "$W/r9" --run R --actor A )" -eq 2 ] \
   && ok "a failed flush is NOT-GATED — the disk ledger is not trusted" || bad "failed flush was not NOT-GATED"
 
+echo "coordinator.test: relative invocation resolves helpers via SCRIPT_DIR before cd"
+mkrepo r10
+( cd "$W/r10" && git fetch -q origin && git branch -q --set-upstream-to=origin/main >/dev/null 2>&1 )
+B10=$( cd "$W/r10" && git rev-parse HEAD )
+AC_ROOT="$(cd "$(dirname "$GATE")/../../.." && pwd)"
+out=$( ( cd "$AC_ROOT" && AC2_TEST_LEDGER="$W/r10/.beads/issues.jsonl" \
+  bash skills/ac-implement/scripts/coordinator.sh --run R10 --root "$W/r10" --actor A ) 2>&1 )
+rc=$?
+AFTER10=$( cd "$W/r10" && git rev-parse HEAD )
+if [ "$rc" -eq 0 ] && [ "$B10" != "$AFTER10" ]; then
+  ok "relative BASH_SOURCE invocation with --root resolves BR_CALL and swarm-commit.sh"
+else
+  bad "relative invocation failed (rc=$rc): $out"
+fi
+
 echo "coordinator.test: the script declares its own assurance"
 miss=""
 for f in "PROBE:" "SCHEDULE:" "MODE:" "ON-FAILURE:"; do grep -q "$f" "$GATE" || miss="$miss $f"; done

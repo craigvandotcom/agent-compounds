@@ -46,9 +46,9 @@ docket presents its human rungs (3 · 7 · 8 · 9) in the same order. Code: `scr
 | 2 | implement ready beads | `ac-implement` |
 | 3 | human gates that block beads, most beads freed first | `ac-human` |
 | 4 | polish unrefined beads | `ac-polish bead` |
-| 5 | plans nearest beads: `bead-ready` → beadify · `refined` (a needs-human card) → `/ac-plan` · approved and polished → `/ac-plan` (regate: re-approve, then ready) | `ac-beadify` · `/ac-plan` |
-| 6 | polish approved plans | `ac-polish plan` |
-| 7 | approve draft plans | `/ac-plan` |
+| 5 | plans nearest beads: `bead-ready` → beadify · `refined` (a needs-human card) → `/ac-plan` · polished (`draft` or legacy `approved` with `polish_*` stamp) → `/ac-plan` (final approval, then ready) | `ac-beadify` · `/ac-plan` |
+| 6 | polish plans (`draft` or legacy `approved` without `polish_*` stamp) | `ac-polish plan` |
+| 7 | draft plans not yet ready for polish | `/ac-plan` |
 | 8 | human gates that block nothing, then promote the pool | `ac-human` · `ac-align` |
 | 9 | human gates still waiting on loop work: after the steps before them | `ac-human` |
 

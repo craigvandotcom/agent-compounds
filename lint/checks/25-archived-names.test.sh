@@ -136,6 +136,30 @@ else
   bad "RED (fixed file leg) reviewer case: expected exit 1, got $rc"; cat "$OUT"
 fi
 
+# --- 9 LEDGER EXCLUSION: FRICTIONS.md carrying a dead pattern is never scanned -
+t="$work/ledger-excl"
+mkdir -p "$t/skills/some-skill"
+printf '# clean\n' > "$t/skills/some-skill/SKILL.md"
+printf 'historical note: browser-qa-agent\n' > "$t/skills/some-skill/FRICTIONS.md"
+rc=$(run_check "$t")
+if [ "$rc" = 0 ]; then
+  ok "LEDGER EXCLUSION: FRICTIONS.md dead-pattern hit is not flagged"
+else
+  bad "LEDGER EXCLUSION: expected exit 0, got $rc"; cat "$OUT"
+fi
+
+# --- 10 NOT-GATED: archive has names to hunt against empty LIVE_TEXT even with agents/ -
+t="$work/archive-empty-live"
+mkdir -p "$t/_archive/skills/ac-loop" "$t/agents"
+printf '# retired\n' > "$t/_archive/skills/ac-loop/SKILL.md"
+printf '# implementer\n' > "$t/agents/implementer.md"
+rc=$(run_check "$t")
+if [ "$rc" = 2 ] && grep -qi "NOT-CHECKED" "$OUT"; then
+  ok "NOT-GATED: archive names with empty LIVE_TEXT -> exit 2 even when agents/ exists"
+else
+  bad "NOT-GATED archive-empty-live: expected exit 2 NOT-CHECKED, got $rc"; cat "$OUT"
+fi
+
 echo
 if [ "$fails" -eq 0 ]; then
   echo "All 25-archived-names contract cases passed."

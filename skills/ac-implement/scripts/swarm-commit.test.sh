@@ -732,6 +732,29 @@ if [ "$rc" -eq 6 ] && printf '%s' "$out" | grep -q 'NOT-GATED' && printf '%s' "$
   pass "autopilot: a malformed protect ERE is NOT-GATED (exit 6) and commits nothing"
 else fail "autopilot malformed ERE: rc=$rc out=$out"; fi
 
+# Trunk resolution: omitting --branch resolves default branch via trunk.sh (e.g. master).
+TRUNK_BARE="$WORKDIR/trunk-master.git"
+TRUNK_WORK="$WORKDIR/trunk-master"
+git init -q --bare "$TRUNK_BARE"
+git clone -q "$TRUNK_BARE" "$TRUNK_WORK"
+git -C "$TRUNK_WORK" config user.email t@t; git -C "$TRUNK_WORK" config user.name t
+git -C "$TRUNK_WORK" checkout -q -b master
+printf 'init\n' >"$TRUNK_WORK/a.txt"; git -C "$TRUNK_WORK" add a.txt; git -C "$TRUNK_WORK" commit -qm "chore: init master"
+git -C "$TRUNK_WORK" push -q -u origin master
+git --git-dir="$TRUNK_BARE" symbolic-ref HEAD refs/heads/master
+git -C "$TRUNK_WORK" remote set-head origin -a >/dev/null 2>&1
+printf 'v2\n' >"$TRUNK_WORK/a.txt"
+printf 'feat: update on master trunk\n\nBody explaining the change on master.\n' >"$TRUNK_WORK/msg.txt"
+out="$(cd "$TRUNK_WORK" && bash "$LANE" --identity w1 --message-file "$TRUNK_WORK/msg.txt" --path a.txt 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$TRUNK_WORK" show HEAD:a.txt)" = "v2" ]; then
+  pass "trunk: omitting --branch resolves master via trunk.sh"
+else fail "trunk master: rc=$rc out=$out"; fi
+
+# Amend failure message: truthful about HEAD having moved, surfaces NEXT: handback (not repair hook).
+if grep -q 'NEXT: handback' "$LANE" && ! grep -q 'worktree still diverges after one repair pass; nothing was committed' "$LANE"; then
+  pass "lint-staged repair: no lying 'nothing was committed' after HEAD moved; amend failure routes to handback"
+else fail "lint-staged repair error prose check failed"; fi
+
 echo "---"
 echo "swarm-commit.test.sh: $CASES case(s), $FAILURES failure(s)"
 [ "$FAILURES" -eq 0 ]

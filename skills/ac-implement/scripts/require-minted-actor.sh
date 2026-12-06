@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # require-minted-actor.sh — a swarm worker with no minted name must hand back.
 #
-# The static `ac-<ts>-<pid>` form, FoggyCreek, the OS user, and the git user are not
+# The static `ac-<ts>-<pid>` form, `${AC_CHORE_IDENTITY:-}`, the OS user, and the git user are not
 # identities. On refusal this writes a hand-back receipt and exits 1, so the claim
 # that would have followed does not run. A minted name exits 0 and writes nothing.
 #
@@ -30,7 +30,7 @@ refuse() {
 }
 
 [ -n "$ACTOR" ] || refuse "no actor"
-[ "$ACTOR" = "FoggyCreek" ] && refuse "chore identity cannot claim"
+[ -n "${AC_CHORE_IDENTITY:-}" ] && [ "$ACTOR" = "$AC_CHORE_IDENTITY" ] && refuse "chore identity cannot claim"
 if printf '%s' "$ACTOR" | grep -qxE 'ac-[0-9]{8}-[0-9]{6}-[0-9]+'; then
   refuse "static ac-<ts>-<pid> fallback"
 fi

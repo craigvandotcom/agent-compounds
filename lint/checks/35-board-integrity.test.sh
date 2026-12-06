@@ -70,6 +70,16 @@ board "$WORK/h" "$OPEN_TASK_NOPROBE"
 rc=$(run_check "$WORK/h")
 [ "$rc" -eq 1 ] && grep -q "carries no Probe: line" "$OUT" && grep -q 'ac-noprobe' "$OUT" && ok "probe-less implementable bead is RED" || bad "probe-less bead: rc=$rc out=$(cat "$OUT")"
 
+# --- RED: in_progress post-cutover bead missing origin/Probe (and bad epic title) ---
+INPROG_BAD='{"id":"ac-inprog","status":"in_progress","created_at":"2026-08-25T10:00:00Z","labels":[],"issue_type":"task","title":"in-progress without origin or probe"}'
+INPROG_EPIC_BAD='{"id":"ac-inprog-epic","status":"in_progress","created_at":"2026-09-26T10:00:00Z","labels":["origin:ac-beadify"],"issue_type":"epic","title":"Bare in-progress epic"}'
+board "$WORK/inprog" "$INPROG_BAD" "$INPROG_EPIC_BAD"
+rc=$(run_check "$WORK/inprog")
+[ "$rc" -eq 1 ] && grep -q 'ac-inprog' "$OUT" && grep -q "origin: label" "$OUT" \
+  && grep -q "carries no Probe: line" "$OUT" && grep -q 'ac-inprog-epic' "$OUT" \
+  && ok "in_progress post-cutover bead (rules 3 & 7) is RED" \
+  || bad "in_progress bead: rc=$rc out=$(cat "$OUT")"
+
 # --- GREEN: probed task, exempt decision, probe-less human-gate ACTION card--------------------------------
 board "$WORK/i" "$OPEN_TASK_PROBED" "$OPEN_DECISION" "$OPEN_ACTION"
 rc=$(run_check "$WORK/i")

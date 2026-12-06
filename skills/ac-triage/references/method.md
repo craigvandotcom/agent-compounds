@@ -60,8 +60,24 @@ on a failed or partial fetch.
 
 **Configured-but-failing ≠ not-configured.** A source that CORE/triage.md marks live but
 that errors at fetch (auth 401, network, schema change) is an **escalation**, not a skip:
-mark it `✗ FAILING (<error>)` in the Phase-4 report and file ONE ops bead
-(`br create -t task --labels origin:ac-triage,unrefined,triage,ops`) so it surfaces in `ac-human`.
+mark it `✗ FAILING (<error>)` in the Phase-4 report and file ONE ops bead so it surfaces in `ac-human`:
+
+```
+br create -t task --labels origin:ac-triage,unrefined,triage,ops \
+  --title "Triage fetch failing: <source> (<error>)" \
+  --description "## Context
+<source> fetch failed during daily triage (<error>, <timestamp>).
+
+## Delivers
+- \`<config/script path or CORE/triage.md>\` — restored working fetch for <source>
+
+## Consumes
+none
+
+## Acceptance Criteria
+1. <source> fetch exits 0 without auth/schema error — Probe: \`<the exact fetch command for this source>\`"
+```
+
 Add `human-gate` ONLY if the body states `Gate-reason: authorization —`.
 Dedupe first, update the existing open ops bead if one already tracks this failure.
 Silent-skip is reserved for sources that were never wired.
@@ -96,14 +112,22 @@ For each confirmed, deduped **defect**, create a typed bead directly via `br cre
 is the deliberate pattern here — `ac-backlog` is the human quick-capture skill).
 
 ```
-br create -t bug --labels origin:ac-triage,triage,<source>,prod-finding,unrefined  \
+br create -t bug --labels origin:ac-triage,triage,<source>,prod-finding,unrefined \
   --title "<crash culprit / error signature> (<freq>× / <users> users)" \
   --description "<source link · first-seen release · suspected wave · top stack frames
-                 ## Steps to Reproduce (repro hints / crash path)
-                 ## Acceptance Criteria (crash signature gone in next release's source; every AC carries a
-                 Probe: line, written as beads-standards/reference/bead-schema.md § Example bead — no probe → -t investigation)
-                 ## Test Scope (real test file/describe anchors — grep them first)>"
-# body headers per beads-standards/reference/bead-conventions.md §Body template — emit at creation
+
+## Steps to Reproduce
+<repro hints / crash path>
+
+## Delivers
+- \`<suspected source file(s) and regression test path — grep them first>\`
+
+## Consumes
+none
+
+## Acceptance Criteria
+1. <crash signature / defect fixed and covered by regression test> — Probe: \`<runnable test/check command per beads-standards/reference/bead-schema.md>\`>"
+# body headers per beads-standards/reference/bead-conventions.md §Body template — emit at creation (no probe → -t investigation)
 ```
 
 - **Catch-stage at filing, per source.** Every triage source is external real-user signal,
@@ -118,10 +142,10 @@ br create -t bug --labels origin:ac-triage,triage,<source>,prod-finding,unrefine
   release, suspected wave/commit, stack frames/repro, verification path) is not a stamping
   decision: it is how completely to evidence the bead now, so refinement converges in one
   pass instead of needing investigative rounds.
-- **`## Test Scope` at creation, with grep-verified anchors** (same bar as `ac-hygiene`):
-  name the real file(s)/describe block(s) a validator would run — grep each before citing it,
-  never invent a describe you have not seen — plus the QA modality for user-facing surfaces
-  (`browser:`/`device:` + journey). A finding with no test plan is a test the implementer authors cold.
+- **`## Delivers` and `## Consumes` at creation, with grep-verified paths:** name the real
+  file(s) and regression test path(s) the fix touches (grep each before citing it — never
+  invent a path you have not seen) and list `## Consumes` (`none` if standalone), plus the
+  QA modality in the AC when user-facing (`browser:`/`device:` + journey).
 - **Product findings to the board; process observations to the ac2 family ledger.** The same
   signal yields both, and conflating them is how a board fills with beads about ourselves
   (measured 39%). A defect in the shipped thing → a bead, here. An observation about how the

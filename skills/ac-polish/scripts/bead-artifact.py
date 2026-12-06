@@ -58,7 +58,6 @@ Exit 0 all good · 1 at least one bead failed (`validate`: any RED) · 2 NOT-GAT
 attempted; `validate`: any CANNOT-CHECK and no RED).
 """
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -119,8 +118,7 @@ def die(code, msg):
 
 
 def br(args):
-    r = subprocess.run(["br", *args], capture_output=True, text=True)
-    return r.returncode, r.stdout or "", r.stderr or ""
+    return bead._run_br(args)
 
 
 def require_board():
@@ -141,26 +139,7 @@ def base_digest(live):
 
 
 def show(bead_id):
-    rc, out, err = br(["show", "--json", bead_id])
-    if rc != 0 or not out.strip():
-        return None, f"br show exited {rc}: {err.strip()[:200]}"
-    try:
-        d = json.loads(out)
-    except json.JSONDecodeError as exc:
-        return None, f"br show returned unparseable JSON: {exc}"
-    if isinstance(d, dict) and "error" in d:
-        # With --json a br failure is a VALID error envelope on STDOUT at rc 0 with an
-        # EMPTY stderr (error_envelope_on_stderr: false) — the shape that used to decode
-        # into "a bead with nothing on it". br-read-failed: a refused read is a FAILED
-        # READ with a named refusal, never a bead and never an empty label set.
-        err_body = d.get("error")
-        msg = err_body.get("message") if isinstance(err_body, dict) else err_body
-        return None, f"br-read-failed: br show {bead_id} refused — {msg}"
-    if isinstance(d, list):
-        if not d:
-            return None, "br show returned an empty array — the id did not resolve"
-        d = d[0]
-    return d.get("issue", d), None
+    return bead.read_bead(bead_id)
 
 
 def certify(bead_id, timeout=600):
@@ -213,6 +192,10 @@ def cmd_export(args):
         if d.get("status") == "closed":
             failed.append((bead_id, "closed — a closed description is a record of what shipped, "
                                     "never a polish artifact; export the epic's OPEN children"))
+            continue
+        ov = bead.origin_violation(d.get("labels") or [])
+        if ov:
+            failed.append((bead_id, f"unpolishable ({ov}) — add origin:<skill> before export"))
             continue
         placeholders = unresolved_consumes_placeholders(d.get("description") or "")
         if placeholders:
@@ -294,17 +277,12 @@ def artifact_labels(meta_line):
 def parse_consumes(description):
     """The blocker ids a description's `## Consumes` section declares, in order, deduped.
 
-    Pure: no `br`, no I/O. A lone `none`, a bullet carrying no arrow, and a wrapped
-    continuation line each declare no blocker and yield nothing — as does a description with
-    no `## Consumes` section at all. The caller therefore reads "[]" as "declares no edge",
-    which is exactly what the additive sync below needs: nothing to add, nothing to remove.
+    Pure: no `br`, no I/O. Delegates parsing to `bead.consumes(bead.section(...))`.
     """
-    m = CONSUMES_SECTION.search(description or "")
-    if not m:
-        return []
     out = []
-    for blocker in CONSUMES_LINE.findall(m.group(1)):
-        if blocker not in out:
+    for entry in bead.consumes(bead.section(description or "", "Consumes")):
+        blocker = entry.get("blocker")
+        if blocker and blocker not in out:
             out.append(blocker)
     return out
 
@@ -356,7 +334,7 @@ def blocking_deps(live):
     return bead.blocking_ids(live)
 
 
-def restamp_sweep(bead_ids):
+def restamp_sweep(bead_ids, live_by_id=None):
     """Re-gate every implementable bead through stamp-refined.sh (the sole writer).
 
     Decisions are skipped: element 4 exempts them and a receipt records polish,
@@ -372,7 +350,10 @@ def restamp_sweep(bead_ids):
     """
     targets = []
     for bead_id in bead_ids:
-        live, err = show(bead_id)
+        if live_by_id is not None and bead_id in live_by_id:
+            live, err = live_by_id[bead_id], None
+        else:
+            live, err = show(bead_id)
         if live is None:
             print(f"bead-artifact: RESTAMP SKIP {bead_id} — could not re-read: {err}")
             continue
@@ -431,6 +412,7 @@ def cmd_writeback(args):
     # set with nothing written: a partial landing over a moving board is the stale write
     # this gate exists to stop.
     stale = []
+    live_by_id = {}
     for bead_id, title, desc in beads:
         m = re.search(rf"<!-- BEAD:{re.escape(bead_id)} -->\n[^\n]*\n([^\n]*)", raw)
         meta = m.group(1) if m else ""
@@ -445,6 +427,8 @@ def cmd_writeback(args):
         elif b.group(1) != base_digest(live):
             stale.append((bead_id, f"moved since export (board {base_digest(live)} vs export {b.group(1)}) "
                                    "— another writer edited it; re-export and re-run, never overwrite"))
+        else:
+            live_by_id[bead_id] = live
     if stale:
         for bead_id, why in stale:
             print(f"bead-artifact: STALE {bead_id} — {why}", file=sys.stderr)
@@ -452,10 +436,7 @@ def cmd_writeback(args):
                "export. NOTHING was written.")
 
     for bead_id, title, desc in beads:
-        live, err = show(bead_id)
-        if live is None:
-            failed.append((bead_id, f"could not re-read before writing: {err}"))
-            continue
+        live = live_by_id[bead_id]
         have = set(live.get("labels") or [])
         edge_plan.append((bead_id, parse_consumes(desc), blocking_deps(live)))
 
@@ -499,6 +480,8 @@ def cmd_writeback(args):
             rc, _, err = br(["label", "add", bead_id, label])
             if rc != 0:
                 failed.append((bead_id, f"label add {label!r} exited {rc}"))
+        if add:
+            live_by_id[bead_id] = dict(live, labels=sorted(have | set(add)))
         tail = f" shrink={len(current)}B->{len(desc)}B" if shrink else ""
         print(f"bead-artifact: WROTE {bead_id:46} +labels={add or '-'}{tail}")
 
@@ -516,8 +499,8 @@ def cmd_writeback(args):
     if dry:
         sweepable = 0
         for bead_id, _, _ in beads:
-            live, err = show(bead_id)
-            if live is not None and live.get("issue_type") != "decision" \
+            live = live_by_id[bead_id]
+            if live.get("issue_type") != "decision" \
                     and "human-gate" not in (live.get("labels") or []):
                 sweepable += 1
         print(f"bead-artifact: DRY  RESTAMP SWEEP would re-gate {sweepable} implementable "
@@ -526,7 +509,7 @@ def cmd_writeback(args):
         tail = " — pass --apply to write."
         count = len(beads)
     else:
-        refused = restamp_sweep([bead_id for bead_id, _, _ in beads])
+        refused = restamp_sweep([bead_id for bead_id, _, _ in beads], live_by_id=live_by_id)
         if refused:
             die(1, f"REFUSED — the restamp sweep refused {refused} bead(s). The bodies and "
                    "edges landed above; re-gating did not. See RESTAMP RESULT above, fix the "
@@ -562,21 +545,31 @@ def cmd_validate(args):
                 # The block's own meta-header line, then the description: the file form
                 # `bead.py check` reads type and labels from (`parse_meta_header`).
                 fh.write(m.group(1) + "\n" + desc)
-            # cwd is the CALLER's repo, as in restamp_sweep: BEAD_PY is a tool path.
-            r = subprocess.run([sys.executable, BEAD_PY, "check", path],
-                               capture_output=True, text=True, cwd=os.getcwd())
+            # In-process fast path when BEAD_PY is the imported bead.py (eliminates N Python
+            # subprocess startups per polish round); falls back to subprocess when tests stub BEAD_PY.
+            if BEAD_PY == os.path.join(_TOOLS_DIR, "bead.py"):
+                import contextlib
+                import io
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    rc = bead.cmd_check(path)
+                out = buf.getvalue().strip()
+            else:
+                r = subprocess.run([sys.executable, BEAD_PY, "check", path],
+                                   capture_output=True, text=True, cwd=os.getcwd())
+                rc = r.returncode
+                out = ((r.stdout or "") + (r.stderr or "")).strip()
         finally:
             os.unlink(path)
-        out = ((r.stdout or "") + (r.stderr or "")).strip()
-        if r.returncode == 0:
+        if rc == 0:
             print(f"bead-artifact: VALIDATE OK {bead_id}")
             continue
-        verdict = "RED" if r.returncode == 1 else "CANNOT-CHECK"
-        if r.returncode == 1:
+        verdict = "RED" if rc == 1 else "CANNOT-CHECK"
+        if rc == 1:
             red += 1
         else:
             cannot += 1
-        print(f"bead-artifact: VALIDATE {verdict} {bead_id} (exit {r.returncode})")
+        print(f"bead-artifact: VALIDATE {verdict} {bead_id} (exit {rc})")
         for line in out.splitlines():
             print(f"  {line}")
     print(f"bead-artifact: VALIDATE RESULT — {len(beads) - red - cannot} ok, {red} red, "

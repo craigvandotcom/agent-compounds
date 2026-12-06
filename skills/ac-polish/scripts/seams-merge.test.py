@@ -581,5 +581,75 @@ for _cell in ("`project.pbxproj`", "`dir/.gitattributes`"):
     else:
         fail(f"extractor still skips {_cell}", f"got {_got!r}")
 
+# --- 9. --help exits 0; tolerant parse_report headings/lens; tolerant + collect-all load ----
+rc, out = run("--help")
+if rc == 0 and "usage:" in out.lower() and "NOT-GATED" not in out:
+    ok("--help exits 0 with usage, never NOT-GATED bad arguments")
+else:
+    fail("--help", f"rc={rc}\n{out}")
+
+rc, out = run("round", "--help")
+if rc == 0 and "usage:" in out.lower() and "NOT-GATED" not in out:
+    ok("subcommand --help exits 0 with usage")
+else:
+    fail("round --help", f"rc={rc}\n{out}")
+
+# parse_report: markdown headings (## MAP, ## DIAGNOSIS) and trailing prose on LENS:
+S14, ART14 = f"{W}/s14", f"{W}/plan14.md"; write(ART14, f"---\nstatus: findings\n---\n\n{MARKER}\n")
+write(f"{W}/r14/o.md",
+      "## LENS: object — tracing foods.image_urls\n"
+      "**TARGET RESOLVED TO:** foods.image_urls\n\n"
+      "## MAP\n" + OH + "| read | `lib/foods.ts:1` | reads it | — | — | none | `true` |\n\n"
+      "## DIAGNOSIS\n" + DH + "| drift | `lib/foods.ts:1` | silent drift | `true` |\n")
+rc, out = run("round", "--state", S14, "--artifact", ART14, "--round", "1", f"{W}/r14/o.md")
+if rc == 0 and "lenses=object" in out and "new_edges=1" in out:
+    ok("parse_report: `## LENS: object — ...`, `## MAP` and `## DIAGNOSIS` parse cleanly")
+else:
+    fail("parse_report headings/lens", f"rc={rc}\n{out}")
+
+# parse_load_report: bold/backticked header, colon/paren/comma/semicolon prefixes, case-insensitive ORACLE:
+S15 = f"{W}/loadstate15"
+LH_MD = "| **edge** | `time` | **trust** | money |\n|---|---|---|---|\n"
+m_tol = base_cells()
+m_tol[MEASTIME] = ("**measured**: 12ms · ORACLE: rg -n image_urls lib/foods.ts",
+                   "n/a: internal, typed",
+                   "unmeasured (no meter)")
+for k in LKEYS:
+    if k != MEASTIME:
+        m_tol[k] = ("unmeasured; pending", "n/a, internal", "n/a — no metered call")
+write(f"{W}/l15/load.md",
+      "LOAD REPORT\n\n" + LH_MD + "".join(
+          f"| {k} | {m_tol[k][0]} | {m_tol[k][1]} | {m_tol[k][2]} |\n" for k in LKEYS))
+rc, out = run("load", "--map", mj, "--state", S15, "--round", "1", "--repo", REPO, "--validate", f"{W}/l15/load.md")
+if rc == 0 and "edges=6 changed=0 dropped=0" in out and "unmeasured-time=5" in out and "unmeasured-money=1" in out:
+    ok("parse_load_report: bold/backticked header, colon/paren/comma/semicolon cell prefixes and case-insensitive ORACLE: parse and validate")
+else:
+    fail("parse_load_report tolerant", f"rc={rc}\n{out}")
+
+# parse_load_report: collect ALL malformed rows/cells + missing edges in one NOT-GATED error report
+S16 = f"{W}/loadstate16"
+bad_rows = [
+    f"| {LKEYS[0]} | badform — nope | | measured — 5ms no oracle |\n",   # bad form + empty cell + missing oracle
+    f"| {LKEYS[1]} | only-two-cells |\n",                                # wrong cell count
+    f"| {LKEYS[0]} | unmeasured | unmeasured | unmeasured |\n",          # duplicate edge
+]
+# LKEYS[2:] are all missing
+write(f"{W}/l16/load.md", "LOAD REPORT\n\n" + LH + "".join(bad_rows))
+rc, out = run("load", "--map", mj, "--state", S16, "--round", "1", "--repo", REPO, "--validate", f"{W}/l16/load.md")
+want_errs = [
+    "must start with measured, n/a or unmeasured",
+    "empty trust cell",
+    "carries no `oracle: <command>`",
+    "expected 4",
+    "appears twice",
+    "Missing:",
+    *[f"`{k}`" for k in LKEYS[1:]],
+]
+missing_errs = [w for w in want_errs if w not in out]
+if rc == 2 and "NOT-GATED" in out and not missing_errs and not os.path.exists(f"{S16}/load-ledger.json"):
+    ok("parse_load_report: collects all malformed rows/cells + duplicate + missing edges into one NOT-GATED report, writes nothing")
+else:
+    fail("parse_load_report collect-all", f"rc={rc} missing={missing_errs}\n{out}")
+
 print("---"); print(f"PASS={PASS} FAIL={FAIL}")
 sys.exit(0 if FAIL == 0 else 1)

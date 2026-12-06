@@ -1,7 +1,7 @@
 ---
 name: ac-pipeline
 disable-model-invocation: true
-description: 'The pipeline CONSTITUTION + the operating contracts. Constitution: Invariants (hold at any model capability) + Calibrations (each naming the telemetry that retires it) — read before writing, tuning or reviewing any lean-pipeline skill or script. Triggers: "pipeline constitution", "pipeline invariants", "tune the pipeline", "ac-pipeline". Operating contracts: the owner-hosted runtime canons every ceremony consults live in references/ of this same skill (commit-discipline, delegation-contract, run-ledger, run-id, verification-gate, board-scan, risk/consensus/disposition, degraded-mode, shell-guardrails), the QA methodology lives in ac-qa/references/qa-shared.md, and the deterministic gates live in scripts/ (beads-closed-gate, validate-qa-run, close-evidence-check, board-truth). NOT for RUNNING anything: one stage (that stage''s own skill), or a gate/script this skill merely hosts (the calling ceremony fires it).'
+description: 'The pipeline CONSTITUTION + the operating contracts. Constitution: Invariants (hold at any model capability) + Calibrations (each naming the telemetry that retires it) — read before writing, tuning or reviewing any lean-pipeline skill or script. Triggers: "pipeline constitution", "pipeline invariants", "tune the pipeline", "ac-pipeline". Operating contracts: the owner-hosted runtime canons every ceremony consults live in references/ of this same skill (commit-discipline, delegation-contract, run-ledger, run-id, verification-gate, board-scan, risk/consensus/disposition, degraded-mode, shell-guardrails), the QA methodology lives in ac-qa/references/qa-shared.md, and the deterministic gates live in scripts/ (validate-qa-run, close-evidence-check, board-truth). NOT for RUNNING anything: one stage (that stage''s own skill), or a gate/script this skill merely hosts (the calling ceremony fires it).'
 ---
 
 # ac-pipeline — the constitution + the operating contracts
@@ -121,6 +121,6 @@ AC-path gate) · `assurance-declarations` (PROBE/SCHEDULE/MODE/ON-FAILURE contra
 `schedule` (cross-cadence table — the single home for when each headless job runs).
 
 `scripts/` hosts the deterministic gates, each with its own test file:
-`beads-closed-gate.sh` · `board-truth.sh` · `validate-qa-run.sh` · `close-evidence-check.sh` ·
-`claim-race-harness.sh`, plus gate fixture suites (`ci-gate-health`,
+`board-truth.sh` · `validate-qa-run.sh` · `close-evidence-check.sh` · `push.sh`,
+plus gate fixture suites (`ci-gate-health`,
 `run-id-concurrent-dir`, `verification-gate-class`) — the preamble-anchor audit moved into lint's `16-mirror-fidelity`.

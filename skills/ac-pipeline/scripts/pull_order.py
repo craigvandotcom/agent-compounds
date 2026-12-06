@@ -41,10 +41,11 @@ def front(text):
 
 
 def plan_stage(fm):
-    """The frontmatter status, with an approved plan that carries the polish stamp (the keys
-    plan-approve.sh ready checks) reported as `polished`. None when there is no status."""
+    """The frontmatter status, unified on ac-plan's polish-then-approve state machine:
+    a `draft` (or legacy `approved`) plan carrying the polish stamp (`polish_*` keys) is
+    reported as `polished` (ready for final approval). None when there is no status."""
     st = fm.get("status")
-    if st == "approved" and "polish_rounds" in fm and any(k.startswith("polish_fixpoint_") for k in fm):
+    if st in ("draft", "approved") and any(k.startswith("polish_") for k in fm):
         return "polished"
     return st
 

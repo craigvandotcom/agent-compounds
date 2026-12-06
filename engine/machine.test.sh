@@ -299,15 +299,24 @@ else
   bad "harnesses non-object file: expected 2, got $rc"; printf '%s\n' "$out"
 fi
 
-# Only the `harnesses` value is merged: org_root and targets must not reach a harness.
-printf '{"org_root": "%s/org", "targets": [], "harnesses": {"droid": {"enabled": true}}}\n' \
-  "$W" > "$W/harnesses-scoped.json"
+# Only the `harnesses` (and optional `retired_roots`) values are merged: org_root and targets must not reach a harness.
+printf '{"org_root": "%s/org", "targets": [], "retired_roots": ["%s/old-root/.claude"], "harnesses": {"droid": {"enabled": true}}}\n' \
+  "$W" "$W" > "$W/harnesses-scoped.json"
 out="$(AC_MACHINE_FILE="$W/harnesses-scoped.json" "$MACHINE" --harnesses 2>&1)"; rc=$?
 leak="$(printf '%s' "$out" | jq -r 'has("org_root") or has("targets")' 2>/dev/null)"
-if [ "$rc" = 0 ] && [ "$leak" = "false" ] && ! printf '%s' "$out" | grep -q 'org_root'; then
-  ok "harnesses: the merge carries no org_root/targets"
+retired="$(printf '%s' "$out" | jq -c '.retired_roots // null' 2>/dev/null)"
+if [ "$rc" = 0 ] && [ "$leak" = "false" ] && ! printf '%s' "$out" | grep -q 'org_root' && [ "$retired" = "[\"$W/old-root/.claude\"]" ]; then
+  ok "harnesses: the merge carries retired_roots and no org_root/targets"
 else
-  bad "harnesses leak: expected 0 with no org_root/targets, got rc=$rc leak=$leak"
+  bad "harnesses leak/retired_roots: expected 0 with retired_roots and no org_root/targets, got rc=$rc leak=$leak retired=$retired"
+fi
+
+printf '{"retired_roots": "not-an-array"}\n' > "$W/harnesses-bad-retired.json"
+out="$(AC_MACHINE_FILE="$W/harnesses-bad-retired.json" "$MACHINE" --harnesses 2>&1)"; rc=$?
+if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'retired_roots'; then
+  ok "harnesses: a non-array retired_roots value -> 2 naming the key"
+else
+  bad "harnesses bad retired_roots: expected 2 naming retired_roots, got $rc"; printf '%s\n' "$out"
 fi
 
 # --- --memory: lane/link lines, the memory key alone validated ---------------------------

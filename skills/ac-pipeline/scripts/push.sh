@@ -54,7 +54,10 @@
 #
 set -uo pipefail
 
-BRANCH="main"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+TOOLS_DIR="$(cd "$SCRIPT_DIR/../../_tools" 2>/dev/null && pwd -P)"
+
+BRANCH=""
 REMOTE="origin"
 CHECK_ONLY=0
 
@@ -71,6 +74,13 @@ done
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) \
   || { echo "NOT-GATED: not inside a git repository" >&2; exit 2; }
 cd "$ROOT" || { echo "NOT-GATED: cannot enter repo root '$ROOT'" >&2; exit 2; }
+
+if [ -z "$BRANCH" ]; then
+  if [ -f "$TOOLS_DIR/trunk.sh" ]; then
+    BRANCH=$(bash "$TOOLS_DIR/trunk.sh" 2>/dev/null || true)
+  fi
+  [ -n "$BRANCH" ] || BRANCH="main"
+fi
 
 # --- 1. NOTE a dirty tree — it does not block the push ----------------------------------
 # The step-3 checks read a working tree, so a dirty file would make their verdict describe

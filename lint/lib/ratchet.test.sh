@@ -93,6 +93,34 @@ else
   bad "base_ref: expected HEAD^ ($C2), got $out"
 fi
 
+# --- 4b base_ref(): unresolvable LINT_BASE_REF returns "" (no fallback) ------
+out="$(LINT_BASE_REF="0000000000000000000000000000000000000000" PYTHONPATH="$LIB" python3 - "$t" <<'EOF'
+import sys
+import ratchet
+print(repr(ratchet.base_ref(sys.argv[1])))
+EOF
+)"
+if [ "$out" = "''" ]; then
+  ok "base_ref: unresolvable LINT_BASE_REF returns '' instead of falling back"
+else
+  bad "base_ref: expected '' for unresolvable LINT_BASE_REF, got $out"
+fi
+
+# --- 4c base_ref(): merge-base == HEAD falls back to HEAD^ -------------------
+C3=$(git -C "$t" rev-parse HEAD)
+git -C "$t" update-ref refs/remotes/origin/main "$C3"
+out="$(PYTHONPATH="$LIB" python3 - "$t" <<'EOF'
+import sys
+import ratchet
+print(ratchet.base_ref(sys.argv[1], default="origin/main"))
+EOF
+)"
+if [ "$out" = "$C2" ]; then
+  ok "base_ref: merge-base == HEAD falls back to HEAD^"
+else
+  bad "base_ref: expected HEAD^ ($C2) when merge-base == HEAD, got $out"
+fi
+
 # --- 5 committed_keys(): None when the path is absent at base (seed case) ----
 out="$(PYTHONPATH="$LIB" python3 - "$t" "$C1" <<'EOF'
 import sys

@@ -82,9 +82,33 @@ _PL_PLANS_DIR="${AC2_PLANS_DIR:-$_PL_ROOT/_plans}"
 # write_device_paths_py already paid for) — every call below travels via a temp FILE
 # argument instead. The loader is bead-load.sh's `bead_python`.
 _PL_BEAD_HELPER="$(mktemp)"
-trap 'rm -f "$_PL_BEAD_HELPER"' EXIT
+_PL_LIST_CACHE="$(mktemp)"
+trap 'rm -f "$_PL_BEAD_HELPER" "$_PL_LIST_CACHE"' EXIT
 { bead_python; cat <<'PY'
-import json, os, sys
+import json, os, re, sys
+
+
+def _section_body(text, heading):
+    lines = []
+    on = False
+    for line in text.splitlines():
+        if line.startswith(heading):
+            on = True
+            continue
+        if line.startswith("## "):
+            on = False
+        if on:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _delivers_paths(bead, desc):
+    body = _section_body(desc or "", "## Delivers")
+    filtered = "\n".join(
+        line for line in body.splitlines()
+        if not re.match(r"^\s*touchers:", line)
+    )
+    return bead.extract_paths(filtered)
 
 
 def main():
@@ -94,6 +118,33 @@ def main():
         with open(sys.argv[2], "r") as f:
             text = f.read()
         for p in bead.extract_paths(text):
+            print(p)
+        return 0
+    if mode == "bead-layer":
+        with open(sys.argv[2], "r") as f:
+            data = json.load(f)
+        issues = data.get("issues", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        for issue in issues:
+            if not isinstance(issue, dict):
+                continue
+            if issue.get("status") == "closed" or issue.get("issue_type") == "epic":
+                continue
+            bid = issue.get("id") or ""
+            title = (issue.get("title") or "").replace("\t", " ").replace("\n", " ")
+            paths = _delivers_paths(bead, issue.get("description") or "")
+            print(f"{bid}\t{title}\t{','.join(paths)}")
+        return 0
+    if mode == "epic-subject-paths":
+        with open(sys.argv[2], "r") as f:
+            data = json.load(f)
+        child_ids = set(sys.argv[3:])
+        issues = data.get("issues", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        out = set()
+        for issue in issues:
+            if isinstance(issue, dict) and issue.get("id") in child_ids:
+                for p in _delivers_paths(bead, issue.get("description") or ""):
+                    out.add(p)
+        for p in sorted(out):
             print(p)
         return 0
     if mode == "epic-children":
@@ -215,9 +266,20 @@ _pl_canon_path() {
   esac
 }
 
-# One real board read, failing loud rather than reading a dead board as empty.
+# One real board read, cached for the whole invocation and failing loud rather than reading
+# a dead board as empty.
 _pl_preflight() {
-  br_call list --status all --limit 0 --json >/dev/null || { printf 'NOT-GATED: br list failed — the board could not be read\n' >&2; exit 2; }
+  local json
+  json=$(br_call list --status all --limit 0 --json) || { printf 'NOT-GATED: br list failed — the board could not be read\n' >&2; exit 2; }
+  printf '%s' "$json" > "$_PL_LIST_CACHE"
+}
+
+_pl_ensure_list_cache() {
+  if [ ! -s "$_PL_LIST_CACHE" ]; then
+    local json
+    json=$(br_call list --status all --limit 0 --json) || { printf 'NOT-GATED: br list failed\n' >&2; return 2; }
+    printf '%s' "$json" > "$_PL_LIST_CACHE"
+  fi
 }
 
 # ---------------------------------------------------------------------------------------
@@ -225,20 +287,10 @@ _pl_preflight() {
 # ---------------------------------------------------------------------------------------
 
 # TSV: id \t title \t comma-separated Delivers paths (empty = unindexed).
+# Batched in one Python call over the cached list JSON instead of N+1 subprocesses.
 _pl_bead_layer() {
-  local json line id title desc body paths_raw paths rc
-  json=$(br_call list --status all --limit 0 --json) || { printf 'NOT-GATED: br list failed\n' >&2; return 2; }
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    id=$(printf '%s' "$line" | jq -r '.id')
-    title=$(printf '%s' "$line" | jq -r '.title')
-    desc=$(printf '%s' "$line" | jq -r '.description // ""')
-    body=$(printf '%s\n' "$desc" | _pl_section_body "## Delivers")
-    paths_raw=$(printf '%s\n' "$body" | _pl_delivers_paths_from_body); rc=$?
-    [ "$rc" -eq 0 ] || { printf 'NOT-GATED: bead.py failed extracting Delivers paths for %s\n' "$id" >&2; return 2; }
-    paths=$(printf '%s' "$paths_raw" | tr '\n' ',' | sed 's/,$//')
-    printf '%s\t%s\t%s\n' "$id" "$title" "$paths"
-  done < <(printf '%s' "$json" | jq -c '.issues[] | select(.status != "closed" and .issue_type != "epic")')
+  _pl_ensure_list_cache || return 2
+  BEAD_PY_PATH="$_BEAD_PY_HOME" python3 "$_PL_BEAD_HELPER" bead-layer "$_PL_LIST_CACHE"
 }
 
 # ---------------------------------------------------------------------------------------
@@ -273,31 +325,29 @@ _pl_full_layer() {
 # ---------------------------------------------------------------------------------------
 
 _pl_epic_children() {
-  local epic="$1" show_json list_json edge rc dotted
-  show_json=$(br_call show "$epic" --json) || return 2
+  local epic="$1" show_json="${2:-}" edge rc dotted
+  if [ -z "$show_json" ]; then
+    show_json=$(br_call show "$epic" --json) || return 2
+  fi
   edge=$(_pl_bead_epic_children "$show_json"); rc=$?
   [ "$rc" -eq 0 ] || return 2
-  list_json=$(br_call list --status all --limit 0 --json) || return 2
-  dotted=$(printf '%s' "$list_json" | jq -r --arg p "$epic." '.issues[] | select(.id | startswith($p)) | .id')
+  _pl_ensure_list_cache || return 2
+  dotted=$(jq -r --arg p "$epic." '.issues[] | select(.id | startswith($p)) | .id' "$_PL_LIST_CACHE")
   { printf '%s\n' "$edge"; printf '%s\n' "$dotted"; } | grep -v '^$' | sort -u
 }
 
 _pl_epic_subject_paths() {
-  local epic="$1" children list_json id desc body paths rc out=""
-  children=$(_pl_epic_children "$epic") || return 2
-  list_json=$(br_call list --status all --limit 0 --json) || return 2
+  local children="$1"
+  local -a child_arr=()
+  local id
   while IFS= read -r id; do
-    [ -n "$id" ] || continue
-    desc=$(printf '%s' "$list_json" | jq -r --arg id "$id" '.issues[] | select(.id==$id) | .description // empty')
-    [ -n "$desc" ] || continue
-    body=$(printf '%s\n' "$desc" | _pl_section_body "## Delivers")
-    paths=$(printf '%s\n' "$body" | _pl_delivers_paths_from_body); rc=$?
-    [ "$rc" -eq 0 ] || return 2
-    out="${out}${paths}"$'\n'
+    [ -n "$id" ] && child_arr+=("$id")
   done <<EOF
 $children
 EOF
-  printf '%s\n' "$out" | grep -v '^$' | sort -u
+  [ "${#child_arr[@]}" -gt 0 ] || return 0
+  _pl_ensure_list_cache || return 2
+  BEAD_PY_PATH="$_BEAD_PY_HOME" python3 "$_PL_BEAD_HELPER" epic-subject-paths "$_PL_LIST_CACHE" "${child_arr[@]}"
 }
 
 # ---------------------------------------------------------------------------------------
@@ -380,9 +430,10 @@ mode_scan() {
     [ "$subj_rc" -eq 0 ] || { printf 'NOT-GATED: bead.py failed extracting Deliverables paths for %s\n' "$subject" >&2; exit 2; }
     exclude=" $subj_id "
   else
-    br_call show "$subject" --json >/dev/null 2>&1 || { printf 'NOT-GATED: %s is not a readable plan file or a known bead id\n' "$subject" >&2; exit 2; }
-    subj_paths_list=$(_pl_epic_subject_paths "$subject") || { printf 'NOT-GATED: could not derive %s child Delivers paths\n' "$subject" >&2; exit 2; }
-    children=$(_pl_epic_children "$subject") || { printf 'NOT-GATED: could not derive %s children\n' "$subject" >&2; exit 2; }
+    local show_json
+    show_json=$(br_call show "$subject" --json 2>/dev/null) || { printf 'NOT-GATED: %s is not a readable plan file or a known bead id\n' "$subject" >&2; exit 2; }
+    children=$(_pl_epic_children "$subject" "$show_json") || { printf 'NOT-GATED: could not derive %s children\n' "$subject" >&2; exit 2; }
+    subj_paths_list=$(_pl_epic_subject_paths "$children") || { printf 'NOT-GATED: could not derive %s child Delivers paths\n' "$subject" >&2; exit 2; }
     exclude=" $subject $(printf '%s' "$children" | tr '\n' ' ') "
   fi
   if ! printf '%s\n' "$subj_paths_list" | grep -q .; then

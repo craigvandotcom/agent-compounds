@@ -97,17 +97,16 @@ def _load_bead_module():
     return module
 
 
-# Loaded at import time (never lazily inside main()): lint 19 execs this module WITHOUT
-# ever calling main(), and its `guard.all_labels` calls must work regardless. A load
-# failure is captured, never raised here — main() is the one place that turns it into the
-# fail-CLOSED crash this guard's own contract requires (§ FAIL-CLOSED above); a caller that
-# only wants the parsing helpers (lint 19's static templates) never touches `bead` at all.
-try:
-    bead = _load_bead_module()
-    _BEAD_IMPORT_ERROR = None
-except Exception as _bead_exc:  # pragma: no cover - exercised via BEAD_MODULE_PATH
-    bead = None
-    _BEAD_IMPORT_ERROR = _bead_exc
+# Loaded eagerly only when imported as a module (e.g. lint 19); when invoked directly as
+# the PreToolUse hook, main() loads it lazily AFTER the fast-path `if "br" not in command`
+# exit so 99% of Bash tool calls skip importing the 1,500-line bead.py module.
+bead = None
+_BEAD_IMPORT_ERROR = None
+if __name__ != "__main__":
+    try:
+        bead = _load_bead_module()
+    except Exception as _bead_exc:  # pragma: no cover - exercised via BEAD_MODULE_PATH
+        _BEAD_IMPORT_ERROR = _bead_exc
 
 # Readiness: `stamp-refined.sh` is the sole writer AND sole stripper of `refined`
 # (skills/beads-standards/SKILL.md) — applied at refine convergence, never at creation.
@@ -135,7 +134,9 @@ IMPLEMENTABLE_TYPES = {"bug", "task", "feature"}
 PROBE_EXEMPT_TYPES = {"epic", "decision", "investigation"}
 # The tier: must belong to THIS Probe: line — never reached across a following one, or a body
 # whose newlines arrive as a literal backslash-n would swallow its second probe unseen.
-PROBE = re.compile(r"Probe:\s*`([^`]+)`(?:(?!Probe:)[^\n])*?\btier:")
+# Accepts optional markdown bold around Probe: (e.g. **Probe:** or **Probe**:).
+PROBE = re.compile(r"(?:\*\*)?Probe(?:\*\*)?:(?:\*\*)?\s*`([^`]+)`(?:(?!(?:\*\*)?Probe(?:\*\*)?:)[^\n])*?\btier:")
+PROBE_HEADER = re.compile(r"(?:\*\*)?Probe(?:\*\*)?:(?:\*\*)?")
 
 # Probe-shape rules live in ONE place: skills/_tools/bead.py `probe_shape_violation`, the
 # union of the shapes this guard and bead.py once each banned on its own. This is a thin
@@ -602,13 +603,34 @@ def probe_reason(cmd):
         return ("the body path must be literal — the guard reads the file before the command "
                 "runs and cannot expand `$`; write one literal path per `br create`")
     if not body:
-        missing = _missing_body_file(cmd)
-        if missing is not None:
-            return (f"`--description-file {missing}` does not exist yet — the guard reads it "
-                    "before the command runs, so write the file in a prior command")
+        file_flag = flag_value(cmd, {"--description-file"}, ("--description-file=",))
+        if file_flag is not None:
+            if file_flag == "-" or file_flag.startswith("$"):
+                return (f"`--description-file {file_flag}` cannot be read before the command runs — "
+                        "pass a literal path to an existing file (not a shell variable or stdin)")
+            missing = _missing_body_file(cmd)
+            if missing is not None:
+                return (f"`--description-file {missing}` does not exist yet — the guard reads it "
+                        "before the command runs, so write the file in a prior command")
+        d = description(cmd)
+        if d is not None:
+            cat = _CAT_SUB.match(d)
+            if cat:
+                path = _plain_path(cat.group(1))
+                if path is None:
+                    return ("`-d \"$(cat ...)\"` must name a single literal file path (not a shell "
+                            "variable or pipeline) so the guard can read it before the command runs")
+                if not os.path.exists(path):
+                    return (f"`-d \"$(cat {path})\"` file does not exist yet — the guard reads it "
+                            "before the command runs, so write the file in a prior command")
+            elif d.startswith("$"):
+                return ("`-d` carries a shell variable/substitution the guard cannot read — "
+                        "write the body to a literal file and pass `--description-file <path>`")
         return "no `Probe:` line in the body"
     matches = list(PROBE.finditer(body))
     if not matches:
+        if PROBE_HEADER.search(body):
+            return "`Probe:` line found without inline `tier:` / backticks"
         return "no `Probe:` line in the body"
     bad = [(m.group(1), probe_shape_violation(m.group(1))) for m in matches]
     bad = [(c, r) for c, r in bad if r]
@@ -635,37 +657,31 @@ def scan_tokens(tokens, is_subagent):
         if is_subagent:
             print(SUBAGENT_MESSAGE.format(sub=sub), file=sys.stderr)
             sys.exit(2)
+        violations = []
         if not has_origin(cmd):
-            print(MESSAGE.format(sub=sub), file=sys.stderr)
-            sys.exit(2)
+            violations.append(MESSAGE.format(sub=sub))
         origins = origin_labels(cmd)
         if len(origins) > 1:
-            print(MULTI_ORIGIN_MESSAGE.format(sub=sub, origins=", ".join(origins)), file=sys.stderr)
-            sys.exit(2)
+            violations.append(MULTI_ORIGIN_MESSAGE.format(sub=sub, origins=", ".join(origins)))
         # Standalone axis, checked before the type-scoped ones below: `refined` is
         # refused whatever else rides beside it in --labels and whatever the type
         # (epic and an absent -t included) — sole-writer invariant, no exemption.
         if has_refined(cmd):
-            print(REFINED_MESSAGE.format(sub=sub), file=sys.stderr)
-            sys.exit(2)
+            violations.append(REFINED_MESSAGE.format(sub=sub))
         typ = bead_type(cmd)
         if typ is not None and typ not in READINESS_EXEMPT_TYPES and not has_readiness(cmd):
-            print(READINESS_MESSAGE.format(sub=sub, typ=typ), file=sys.stderr)
-            sys.exit(2)
+            violations.append(READINESS_MESSAGE.format(sub=sub, typ=typ))
         if typ is not None and typ in IMPLEMENTABLE_TYPES and "human-gate" not in all_labels(cmd):
             reason = probe_reason(cmd)
             if reason is not None:
-                print(PROBE_MESSAGE.format(sub=sub, typ=typ, reason=reason, template=example_bead()), file=sys.stderr)
-                sys.exit(2)
+                violations.append(PROBE_MESSAGE.format(sub=sub, typ=typ, reason=reason, template=example_bead()))
+        if violations:
+            print("\n\n".join(violations), file=sys.stderr)
+            sys.exit(2)
 
 
 def main():
-    if bead is None:
-        # bead.py missing or broken IS a crash, not a parse failure — the outer
-        # `__main__` handler turns this into a fail-CLOSED exit 2 (ac-m9y4.6). A guard
-        # that cannot resolve its own reader has no basis to judge anything below.
-        raise RuntimeError(f"bead.py could not be loaded: {_BEAD_IMPORT_ERROR}")
-
+    global bead, _BEAD_IMPORT_ERROR
     raw = sys.stdin.read()
     try:
         data = json.loads(raw) if raw.strip() else {}
@@ -674,6 +690,21 @@ def main():
 
     if data.get("tool_name") not in (None, "Bash"):
         allow()
+
+    command = (data.get("tool_input") or {}).get("command") or ""
+    if "br" not in command:
+        allow()
+
+    if bead is None and _BEAD_IMPORT_ERROR is None:
+        try:
+            bead = _load_bead_module()
+        except Exception as _bead_exc:
+            _BEAD_IMPORT_ERROR = _bead_exc
+    if bead is None:
+        # bead.py missing or broken IS a crash, not a parse failure — the outer
+        # `__main__` handler turns this into a fail-CLOSED exit 2 (ac-m9y4.6). A guard
+        # that cannot resolve its own reader has no basis to judge anything below.
+        raise RuntimeError(f"bead.py could not be loaded: {_BEAD_IMPORT_ERROR}")
 
     # A subagent files NOTHING — every `br create`/`br q`, a human-gate fork included, is
     # refused below and returned to the coordinator as a PROPOSED-BEAD (bead-create-
@@ -685,10 +716,6 @@ def main():
     # label/body axes apply. The seam is here so a wrapper can enforce it without a
     # guard change.
     is_subagent = bool(data.get("agent_id")) or os.environ.get("AC_SUBAGENT") == "1"
-
-    command = (data.get("tool_input") or {}).get("command") or ""
-    if "br" not in command:
-        allow()
 
     # Multi-line shapes first: a heredoc body is DATA (never a command position) and a
     # bare newline is a command separator. Both must be resolved while the raw line

@@ -199,26 +199,27 @@ def main():
                     "evidence resolving against the row; close-gate.sh's own landing "
                     "text is bypassed — close through skills/ac-implement/scripts/close-gate.sh")
 
-        # rule 3 — open beads only, forward-only by created_at, never scans closed rows.
-        if status != "open":
+        # rules 3 & 7 — active beads (open / in_progress / blocked), forward-only by
+        # created_at, never scans closed rows.
+        if status not in ("open", "in_progress", "blocked"):
             continue
         created = str(rec.get("created_at") or "")[:10]
         if rec.get("issue_type") == "epic" and created >= RULE7_CUTOVER:
             m = EPIC_TITLE_RE.match(str(rec.get("title") or ""))
             if not m or len(m.group(2).split()) < 6:
                 violations[7].append(
-                    f"{rel}:{lineno} — open epic '{rid}' created {created} is titled "
+                    f"{rel}:{lineno} — {status} epic '{rid}' created {created} is titled "
                     f"'{rec.get('title')}'")
         if created >= CUTOVER:
             labels = [str(label) for label in (rec.get("labels") or [])]
             if not any(label.startswith("origin:") for label in labels):
                 violations[3].append(
-                    f"{rel}:{lineno} — open bead '{rid}' created {created} (on/after origin "
+                    f"{rel}:{lineno} — {status} bead '{rid}' created {created} (on/after origin "
                     f"cutover {CUTOVER}) carries no origin: label")
             if (rec.get("issue_type") in IMPLEMENTABLE and "human-gate" not in labels
                     and not PROBE.search(rec.get("description") or "")):
                 violations[3].append(
-                    f"{rel}:{lineno} — open {rec.get('issue_type')} bead '{rid}' created "
+                    f"{rel}:{lineno} — {status} {rec.get('issue_type')} bead '{rid}' created "
                     f"{created} carries no Probe: line")
 
     if not any(violations.values()):

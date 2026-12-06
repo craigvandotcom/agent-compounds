@@ -76,10 +76,11 @@
 set -uo pipefail
 
 ORIG=("$@")
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LOCKED=0
 IDENTITY="${AC2_COMMIT_IDENTITY:-}"   # explicit lane channel ONLY — never AGENT_NAME
 MSGFILE=""
-BRANCH="main"
+BRANCH=""
 REMOTE="origin"
 TIMEOUT=600
 PATHS=()
@@ -146,7 +147,7 @@ _is_test_path() {
 # The ONE br_call invocation shape (ac-heyt.3). The witness read below is
 # informational; a refusal names itself on stderr instead of yielding a bare hash.
 # shellcheck source=br-call.sh
-TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)"
+TOOLS_DIR="$(cd "$SCRIPT_DIR/../../_tools" 2>/dev/null && pwd -P)"
 . "$TOOLS_DIR/br-call.sh" 2>/dev/null || true
 
 while [ $# -gt 0 ]; do
@@ -296,6 +297,13 @@ export AGENT_NAME="$IDENTITY" BR_AGENT_NAME="$IDENTITY"
 # the file the writer named. The guard's reading and git's reading must be the SAME reading,
 # or the lane admits one path and commits another.
 export GIT_LITERAL_PATHSPECS=1
+
+if [ -z "$BRANCH" ]; then
+  if [ -f "$TOOLS_DIR/trunk.sh" ]; then
+    BRANCH=$(bash "$TOOLS_DIR/trunk.sh" 2>/dev/null || true)
+  fi
+  [ -n "$BRANCH" ] || BRANCH="main"
+fi
 
 CUR="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
 [ "$CUR" = "$BRANCH" ] || { echo "REFUSED [foreign-branch]: HEAD is on '$CUR', this commit was written for '$BRANCH'; stop and touch nothing" >&2; echo "NEXT: handback" >&2; exit 9; }
@@ -560,10 +568,10 @@ if [ -n "$DIVERGED" ]; then
   fi
   # --no-verify on the AMEND only: the hook already ran and produced these exact bytes;
   # re-running it here would rewrite and diverge again, forever. Pathspec still scopes it.
-  git commit --amend --no-edit --no-verify -- "${PATHS[@]}" >/dev/null \
-    || { echo "swarm-commit: amend REJECTED" >&2; echo "NEXT: repair hook" >&2; exit 5; }
+  AMEND_ERR="$(git commit --amend --no-edit --no-verify -- "${PATHS[@]}" 2>&1)" \
+    || { echo "swarm-commit: amend REJECTED (commit already landed at $(git rev-parse --short HEAD)): $AMEND_ERR" >&2; echo "NEXT: handback" >&2; exit 5; }
   STILL="$(git diff --name-only HEAD -- "${PATHS[@]}")"
-  [ -z "$STILL" ] || { echo "REFUSED [lint-staged-unstable]: worktree still diverges after one repair pass; nothing was committed" >&2; echo "NEXT: repair lint-staged-unstable" >&2; exit 5; }
+  [ -z "$STILL" ] || { echo "REFUSED [lint-staged-unstable]: worktree still diverges after one repair pass (HEAD already moved to $(git rev-parse --short HEAD))" >&2; echo "NEXT: repair lint-staged-unstable" >&2; exit 5; }
 fi
 
 echo "swarm-commit: committed $(git rev-parse --short HEAD) as $IDENTITY"

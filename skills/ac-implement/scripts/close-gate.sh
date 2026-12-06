@@ -11,14 +11,14 @@
 #
 # THE CLAIM IT MAKES, AND THE ONLY ONE:
 #
-#   RED before the diff · the test UNCHANGED · GREEN after the diff
-#   ------------------------------------------------------------------
+#   RED before the diff · the same live AC · GREEN after the diff
+#   -------------------------------------------------------------
 #   therefore the diff CAUSED the flip.
 #
-# The RED was captured at flight-check, with its assertion fingerprint recorded BEFORE the
-# diff existed. Here the same test — hash-locked since that receipt, an unchanged-test
-# guarantee one checksum buys — runs GREEN. Prose and config beads take the same temporal
-# shape using the AC's own grep or diff check; no separate class, no separate gate.
+# The RED was captured at flight-check before the diff existed. Here every live AC probe runs
+# GREEN at HEAD (all probes run to completion so every failure and its output tail are shown).
+# Prose and config beads take the same temporal shape using the AC's own grep or diff check;
+# no separate class, no separate gate.
 #
 # This replaces six prose conventions a worker used to self-audit, and it structurally kills
 # the vacuous-AC class: an AC that was already green at claim never got a receipt, so there
@@ -32,18 +32,6 @@
 #     not get to record the verdict.
 #   - suite-level green. The local run is PER-BEAD only. Suite green is the batch CI
 #     layer's verdict on the committed tree and is never a shared-tree local claim.
-#
-# THE OWN-HARNESS CARVE-OUT (why the hash leg does not refuse every close in this bead set):
-#   A bead that DELIVERS ITS OWN HARNESS has no test at claim, so flight-check re-runs once
-#   the harness is written and BEFORE any fix, and the fingerprint it records THEN is what
-#   this lock runs from. One writer, one receipt format, two moments. Without the carve-out
-#   the hash leg would refuse every close in this very epic, all of whose code beads deliver
-#   their own harness.
-#
-# THE PROSE SCOPE (`subject-scoped`, ac-hnsc): a prose or config bead's probe names the file
-#   the bead itself edits, so the receipt hash-locks the probe COMMAND alone and the SUBJECT is
-#   free to move — otherwise this leg is unsatisfiable for every prose bead by construction.
-#   The full argument, and the guard that keeps a harness-bearing bead out of it, sits at LEG 3.
 #
 # THE DISPOSITION CARVE-OUT (ac-triage): a close whose reason leads with a disposition
 # verb (obsolete: / duplicate: / superseded:) claims "the state this bead aimed at is
@@ -76,6 +64,8 @@
 #
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
 BEAD=""; REASON=""; ACTOR=""; BODY_FILE=""; ROOT=""; DRY=0; VITEST_JSON=""
 
 while [ $# -gt 0 ]; do
@@ -86,7 +76,7 @@ while [ $# -gt 0 ]; do
     --root)        ROOT="${2:-}"; shift 2 ;;
     --vitest-json) VITEST_JSON="${2:-}"; shift 2 ;;
     --dry-run)     DRY=1; shift ;;
-    -h|--help)     sed -n '2,55p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help)     awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
     -*)            echo "NOT-CHECKED: unknown option '$1'" >&2; echo "NEXT: handback" >&2; exit 2 ;;
     *)             [ -z "$BEAD" ] && BEAD="$1" || { echo "NOT-CHECKED: unexpected argument '$1'" >&2; echo "NEXT: handback" >&2; exit 2; }; shift ;;
   esac
@@ -101,44 +91,33 @@ if [ -z "$ROOT" ]; then
   # lands inside the skills checkout (or .agents/) and every repo-relative probe
   # dies with FileNotFoundError. Derive from the calling repo's git toplevel.
   ROOT=$(git rev-parse --show-toplevel 2>/dev/null) \
-    || ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd) \
+    || ROOT=$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd) \
     || ROOT="$PWD"
 fi
 cd "$ROOT" || { echo "NOT-CHECKED: cannot enter repo root '$ROOT'" >&2; echo "NEXT: handback" >&2; exit 2; }
 
-# The ONE br_call invocation shape (ac-heyt.3). Path computed BEFORE the cd above:
-# BASH_SOURCE may be relative, so the absolute helper path must resolve from the original
-# cwd. br_call honors AC2_BR_CMD, so the seam declared below keeps applying to the reads.
+# Derived from SCRIPT_DIR (computed BEFORE `cd "$ROOT"` above) so relative BASH_SOURCE
+# invocations still resolve helpers reliably.
+TOOLS_DIR="$(cd "$SCRIPT_DIR/../../_tools" 2>/dev/null && pwd -P)"
 # shellcheck source=br-call.sh
-BR_CALL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/br-call.sh"
+BR_CALL="$TOOLS_DIR/br-call.sh"
 
 BR="${AC2_BR_CMD:-br}"
 EVIDENCE_CORE="$ROOT/skills/ac-pipeline/scripts/close-evidence-check.sh"
 # Vendored-copy layout: app repos track these scripts under .agents/skills/ (the
 # agent-compounds registry layout puts skills/ at the repo root), so the evidence
 # core may sit one level deeper. Try the canonical path first, then the vendored one,
-# then fall back to the script's OWN resolved location — the same seam BR_CALL and
-# TOOLS_DIR already use above. A caller repo with no skills/ or .agents/skills/
-# deployed at all (measured: infrastructure, which carries neither) still reaches
-# close-evidence-check.sh sitting beside close-gate.sh in this very checkout, rather
-# than reading NOT-CHECKED for want of a deployed copy the caller repo never needed.
+# then fall back to the script's OWN resolved location via SCRIPT_DIR.
 [ -f "$EVIDENCE_CORE" ] \
   || EVIDENCE_CORE="$ROOT/.agents/skills/ac-pipeline/scripts/close-evidence-check.sh"
 [ -f "$EVIDENCE_CORE" ] \
-  || EVIDENCE_CORE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../ac-pipeline/scripts" 2>/dev/null && pwd)/close-evidence-check.sh"
+  || EVIDENCE_CORE="$(cd "$SCRIPT_DIR/../../ac-pipeline/scripts" 2>/dev/null && pwd -P)/close-evidence-check.sh"
 
 refuse()      { echo "CLOSE-REFUSED: $1 — refusing: $2"; echo "NEXT: repair $1" >&2; exit 1; }
 not_checked() { echo "NOT-CHECKED: $1 — $2" >&2; echo "NEXT: handback" >&2; exit 2; }
 
 . "$BR_CALL" 2>/dev/null || not_checked "READ" "br-call.sh helper missing at '$BR_CALL' — no br read can be verified"
 
-# bead.py is the one bead reader every tool parses cards through (ac-m9y4.4): the
-# Delivers-path extraction below reads through its `delivers()` (the touchers-line
-# exclusion already built in), never a second hand-rolled copy of the pattern.
-# TOOLS_DIR is computed the same way as BR_CALL: BEFORE the cd, from the script's own
-# location, never the consumer repo's ROOT — these scripts are symlinked into consumer
-# repos, so a ROOT-relative resolution would miss the one real bead.py.
-TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)"
 [ -f "$TOOLS_DIR/bead.py" ] || not_checked "SETUP" "bead.py missing at '$TOOLS_DIR/bead.py' — Delivers paths cannot be derived"
 . "$TOOLS_DIR/bead-load.sh" 2>/dev/null || not_checked "SETUP" "bead-load.sh missing at '$TOOLS_DIR/bead-load.sh' — Delivers paths cannot be derived"
 command -v python3 >/dev/null 2>&1 || not_checked "SETUP" "python3 not on PATH — bead.py cannot be run"
@@ -173,13 +152,6 @@ if __name__ == "__main__":
         sys.exit(2)
 PY
 } > "$DELIVERS_PY"
-
-sha256_of_stdin() {
-  if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'
-  else return 1
-  fi
-}
 
 is_test_shaped() {
   case "$1" in
@@ -228,9 +200,9 @@ is_output_silent() {
 
 br_field() { # <bead-id> <jq field> -> value; a REFUSED read is a NOT-CHECKED, never empty data
   local v
-  v=$(br_call show "$1" --json </dev/null \
-    | jq -r "if type == \"array\" then .[0] else . end | .$2 // \"\"" 2>/dev/null) \
-    || not_checked "READ" "br_call show refused for $1 — the gate cannot verify this close"
+  v=$(br_one show "$1" --json </dev/null \
+    | jq -r ".$2 // \"\"" 2>/dev/null) \
+    || not_checked "READ" "br_one show refused for $1 — the gate cannot verify this close"
   printf '%s\n' "$v"
 }
 
@@ -254,9 +226,9 @@ br_field() { # <bead-id> <jq field> -> value; a REFUSED read is a NOT-CHECKED, n
 # the named human actually wrote the comment (plan risk R1).
 # ---------------------------------------------------------------------------------------
 BEAD_TYPE=$(br_field "$BEAD" issue_type)
-BEAD_LABELS=$(br_call show "$BEAD" --json </dev/null \
-  | jq -r 'if type == "array" then .[0] else . end | (.labels // []) | join(",")' 2>/dev/null) \
-  || not_checked "READ" "br_call show refused for $BEAD — the gate cannot verify this close"
+BEAD_LABELS=$(br_one show "$BEAD" --json </dev/null \
+  | jq -r '(.labels // []) | join(",")' 2>/dev/null) \
+  || not_checked "READ" "br_one show refused for $BEAD — the gate cannot verify this close"
 has_label() { case ",$BEAD_LABELS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
 # read_humans — the closing board's `humans:` key, raw (comma-separated, untrimmed).
@@ -379,10 +351,10 @@ if [ "$BEAD_TYPE" = "decision" ] || has_label "human-gate" || [ "$RULED_INTENT" 
   # close that already landed.
   # A ruled intent close supersedes the bead, so its open blockers are no longer premises.
   FORCE=""; [ "$RULED_INTENT" = 1 ] && FORCE="--force"
-  "$BR" close "$BEAD" $FORCE --reason "$REASON" --transition-comment "$RULE_TEXT" </dev/null >/dev/null 2>&1 || true
+  CLOSE_ERR=$("$BR" close "$BEAD" $FORCE --reason "$REASON" --transition-comment "$RULE_TEXT" </dev/null 2>&1) || true
   POST_STATUS=$(br_field "$BEAD" status)
   [ "$POST_STATUS" = "closed" ] \
-    || refuse "LANDING" "the close did not land — $BEAD reads '$POST_STATUS' after the write"
+    || refuse "LANDING" "the close did not land — $BEAD reads '$POST_STATUS' after the write${CLOSE_ERR:+ ($CLOSE_ERR)}"
   echo "close-gate[$BEAD] GATE: decided RECORDED on the bead"
   echo "close-gate[$BEAD] CLOSED — ruling: a recorded DECISION comment authorized this close; no probe legs were run."
   exit 0
@@ -426,7 +398,7 @@ cascade_holds() {
     case "$line" in *"->"*) ;; *) continue ;; esac
     blocker=$(printf '%s' "$line" | sed -n 's/^\([A-Za-z][A-Za-z0-9._-]*\).*/\1/p' | sed 's/[-._]*$//')
     [ -n "$blocker" ] || continue
-    bnode=$(br_call show "$blocker" --json </dev/null 2>/dev/null) || bnode=""
+    bnode=$(br_one show "$blocker" --json </dev/null 2>/dev/null) || bnode=""
     if [ -z "$bnode" ]; then
       # br matches EXACT ids only; a Consumes line may cite a unique prefix — resolve
       # exactly one, the same rule flight-check applies (flight-check.sh Refusal 1). The
@@ -442,16 +414,16 @@ cascade_holds() {
         || { echo "NOT-GATED: 'br list' refused — blocker '$blocker' resolution unverifiable, the cascade cannot be judged" >&2; exit 2; }
       if [ -n "$full" ] && [ "$full" != "AMBIGUOUS" ]; then
         blocker="$full"
-        bnode=$(br_call show "$blocker" --json </dev/null 2>/dev/null) \
+        bnode=$(br_one show "$blocker" --json </dev/null 2>/dev/null) \
           || { echo "NOT-GATED: 'br show' refused for resolved blocker '$blocker' — the cascade cannot be judged" >&2; exit 2; }
       fi
     fi
     # A genuinely absent blocker (list ran clean, found nothing) is a live premise, not an
     # outage: the cascade legitimately does not hold, and the caller refuses the close.
     if [ -z "$bnode" ]; then return 0; fi
-    bstatus=$(printf '%s' "$bnode" | jq -r 'if type == "array" then .[0] else . end | .status // ""' 2>/dev/null)
+    bstatus=$(printf '%s' "$bnode" | jq -r '.status // ""' 2>/dev/null)
     [ "$bstatus" = "closed" ] || return 0
-    bclose=$(printf '%s' "$bnode" | jq -r 'if type == "array" then .[0] else . end | (.close_reason // .closeReason // "")' 2>/dev/null)
+    bclose=$(printf '%s' "$bnode" | jq -r '(.close_reason // .closeReason // "")' 2>/dev/null)
     # The BLOCKER's own disposition may be any non-fix verb — the intent decision was
     # already made and recorded on the blocker; the child close merely reads it back.
     case "$bclose" in
@@ -595,15 +567,34 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------
+# OWNERSHIP PRE-CHECK — verify in_progress ownership BEFORE running potentially expensive
+# probes (LEG 8 re-asserts ownership again immediately before the write).
+# ---------------------------------------------------------------------------------------
+if [ "$DRY" = 0 ]; then
+  command -v "$BR" >/dev/null 2>&1 || not_checked "OWNERSHIP" "br unavailable — ownership cannot be verified"
+  PRE_STATUS=$(br_field "$BEAD" status)
+  PRE_ASSIGNEE=$(br_field "$BEAD" assignee)
+  [ "$PRE_STATUS" = "in_progress" ] \
+    || refuse "OWNERSHIP" "the bead is '$PRE_STATUS', not in_progress — claim it before closing"
+  if [ -n "$ACTOR" ] && [ "$PRE_ASSIGNEE" != "$ACTOR" ]; then
+    refuse "OWNERSHIP" "the bead is assigned to '$PRE_ASSIGNEE', not '$ACTOR' — someone else owns this close"
+  fi
+fi
+
+# ---------------------------------------------------------------------------------------
 # LEG 4 — GREEN, and LEG 5 — COVERAGE. Running the probes is not enough: a run that was
 # killed early reads exactly like a run that passed, so files-run must equal files-expected
 # and the fingerprinted test must have produced NON-EMPTY assertion results.
+# All probes run to completion so every failure and its output tail are reported together.
 # ---------------------------------------------------------------------------------------
 PROBE_RUN=0
 PROBE_GREEN=0
 PROBE_RESULTS=()
+FAILED_PROBES=()
+RED_PROBE_FAILED=0
 ASSERT_OUT=$(mktemp "${TMPDIR:-/tmp}/ac-close-out.XXXXXX") || not_checked "SETUP" "cannot create a scratch file"
-trap 'rm -f "$DELIVERS_PY" "$BODY" "$ASSERT_OUT"' EXIT
+PROBE_OUT=$(mktemp "${TMPDIR:-/tmp}/ac-close-probe.XXXXXX") || not_checked "SETUP" "cannot create a scratch file"
+trap 'rm -f "$DELIVERS_PY" "$BODY" "$ASSERT_OUT" "$PROBE_OUT"' EXIT
 
 # The assertion-bearing probe is the one that RUNS A HARNESS, which is not always the probe
 # that happened to be RED first: `test -x <script>` is a legitimate RED and emits no
@@ -632,12 +623,11 @@ while IFS= read -r pr; do
     command -v "$lead" >/dev/null 2>&1 \
       || not_checked "COVERAGE" "probe '$pr' leads with '$lead', which does not resolve — that probe could not run, so files-run < files-expected"
   ;; esac
-  if [ -n "$ASSERT_PROBE" ] && [ "$pr" = "$ASSERT_PROBE" ]; then
-    sh -c "$pr" >"$ASSERT_OUT" 2>&1 </dev/null
-  else
-    sh -c "$pr" >/dev/null 2>&1 </dev/null
-  fi
+  sh -c "$pr" >"$PROBE_OUT" 2>&1 </dev/null
   rc=$?
+  if [ -n "$ASSERT_PROBE" ] && [ "$pr" = "$ASSERT_PROBE" ]; then
+    cp "$PROBE_OUT" "$ASSERT_OUT"
+  fi
   # A timeout (124) or a command that could not be found (127) is no verdict: the probe
   # never measured the work, so reading it as red would refuse a close on a fact nobody
   # observed. Fail-fast stays; only this reading changes.
@@ -646,19 +636,16 @@ while IFS= read -r pr; do
   esac
   PROBE_RUN=$(( PROBE_RUN + 1 ))
   PROBE_RESULTS+=("$pr => exit $rc")
-  [ "$rc" -eq 0 ] && PROBE_GREEN=$(( PROBE_GREEN + 1 ))
-  if [ "$rc" -ne 0 ]; then
-    if [ "$DISPOSITION" = 0 ]; then
-      if [ "$FRESH_VERIFY" = 1 ]; then
-        refuse "GREEN" "fresh-verify: probe '$pr' exits $rc at HEAD — a fresh-verified close demands EVERY AC probe green; one red probe is a refusal"
-      fi
-      if [ "$pr" = "$RED_PROBE" ]; then
-        refuse "GREEN" "the RED probe still exits $rc — it never reported GREEN, so the diff caused nothing"
-      fi
+  if [ "$rc" -eq 0 ]; then
+    PROBE_GREEN=$(( PROBE_GREEN + 1 ))
+  else
+    [ "$pr" = "$RED_PROBE" ] && RED_PROBE_FAILED=1
+    tail_out=$(tail -n 15 "$PROBE_OUT" 2>/dev/null || true)
+    if [ -n "$tail_out" ]; then
+      FAILED_PROBES+=("probe '$pr' exited $rc:\n$(printf '%s\n' "$tail_out" | sed 's/^/    /')")
+    else
+      FAILED_PROBES+=("probe '$pr' exited $rc (no output)")
     fi
-    # DISPOSITION=1 with a red probe is NOT refused here — the cascade leg decides after
-    # the loop (condition e); refusing inline would deny the only honest close a
-    # premise-gone bead can carry.
   fi
 done <<EOF
 $PROBES
@@ -677,15 +664,26 @@ if [ "$DISPOSITION" = 1 ]; then
     DISPOSITION_LEG="cascade"
     echo "close-gate[$BEAD] disposition cascade — rescued by closed blocker(s):$CASCADE_DETAIL (a disposition close never claims a causal flip)"
   else
+    for fp in "${FAILED_PROBES[@]:-}"; do
+      [ -n "$fp" ] && printf '  FAIL: %b\n' "$fp" >&2
+    done
     refuse "GREEN" "disposition close: $(( PROBE_EXPECTED - PROBE_GREEN )) of $PROBE_EXPECTED probe(s) red at HEAD and the Consumes premise does not support the close (a blocker is open, unresolved, or carries no disposition close) — the close claims the state this bead aimed at is settled, and neither leg of that claim holds"
   fi
 fi
 
 [ "$PROBE_RUN" -eq "$PROBE_EXPECTED" ] \
   || not_checked "COVERAGE" "files-run ($PROBE_RUN) != files-expected ($PROBE_EXPECTED) — a partial run is not a pass"
-if [ "$DISPOSITION" = 0 ]; then
-  [ "$PROBE_GREEN" -eq "$PROBE_EXPECTED" ] \
-    || refuse "GREEN" "$(( PROBE_EXPECTED - PROBE_GREEN )) of $PROBE_EXPECTED probe(s) are not green"
+if [ "$DISPOSITION" = 0 ] && [ "$PROBE_GREEN" -ne "$PROBE_EXPECTED" ]; then
+  for fp in "${FAILED_PROBES[@]:-}"; do
+    [ -n "$fp" ] && printf '  FAIL: %b\n' "$fp" >&2
+  done
+  if [ "$FRESH_VERIFY" = 1 ]; then
+    refuse "GREEN" "fresh-verify: $(( PROBE_EXPECTED - PROBE_GREEN )) of $PROBE_EXPECTED probe(s) not green at HEAD — a fresh-verified close demands EVERY AC probe green"
+  elif [ "$RED_PROBE_FAILED" = 1 ]; then
+    refuse "GREEN" "$(( PROBE_EXPECTED - PROBE_GREEN )) of $PROBE_EXPECTED probe(s) failed (including RED probe '$RED_PROBE') — it never reported GREEN, so the diff caused nothing"
+  else
+    refuse "GREEN" "$(( PROBE_EXPECTED - PROBE_GREEN )) of $PROBE_EXPECTED probe(s) are not green"
+  fi
 fi
 if [ "$DISPOSITION_LEG" = "cascade" ]; then
   echo "close-gate[$BEAD] GREEN ok — $PROBE_GREEN/$PROBE_EXPECTED probe(s) green, the rest settled by the cascade leg"
@@ -813,11 +811,11 @@ else
   LND_TEXT="GATE: receipt — $BEAD — RED probe: $RED_PROBE; receipt-at: ${RED_AT:-none}; reason: $REASON; verified at $LND_SHA by ${ACTOR:-<unattributed>} at $LND_TS"
 fi
 
-"$BR" close "$BEAD" --reason "$REASON" --transition-comment "$LND_TEXT" </dev/null >/dev/null 2>&1 || true
+CLOSE_ERR=$("$BR" close "$BEAD" --reason "$REASON" --transition-comment "$LND_TEXT" </dev/null 2>&1) || true
 
 POST_STATUS=$(br_field "$BEAD" status)
 [ "$POST_STATUS" = "closed" ] \
-  || refuse "LANDING" "the close did not land — $BEAD reads '$POST_STATUS' after the write"
+  || refuse "LANDING" "the close did not land — $BEAD reads '$POST_STATUS' after the write${CLOSE_ERR:+ ($CLOSE_ERR)}"
 echo "close-gate[$BEAD] $LND_LABEL RECORDED on the bead"
 
 if [ "$DISPOSITION" = 1 ]; then

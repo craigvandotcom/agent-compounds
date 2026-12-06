@@ -17,7 +17,7 @@ check() { # <want-rc> <actor> <name>
 }
 check 1 "ac-20260919-231831-355190" "static ac-<ts>-<pid> hands back"
 check 1 "" "empty actor hands back"
-check 1 "FoggyCreek" "chore identity hands back"
+AC_CHORE_IDENTITY="ChoreBot" check 1 "ChoreBot" "AC_CHORE_IDENTITY chore identity hands back"
 check 1 "$(id -un)" "OS user hands back"
 check 1 "$(git config --get user.name)" "git user.name hands back"
 check 0 "BlackEagle" "minted name proceeds"
@@ -28,7 +28,7 @@ else
   fails=$((fails + 1))
 fi
 
-out="$(bash "$S" --actor "FoggyCreek" 2>&1)"
+out="$(AC_CHORE_IDENTITY="ChoreBot" bash "$S" --actor "ChoreBot" 2>&1)"
 if printf '%s' "$out" | grep -q 'NEXT: handback'; then
   echo "ok    a refusal tells the worker what to do next (NEXT: handback)"
 else

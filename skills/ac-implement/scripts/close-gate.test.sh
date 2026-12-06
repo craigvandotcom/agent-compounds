@@ -87,7 +87,7 @@ case "$cmd" in
     cat "$STATE/$id.json" ;;
   close)
     [ -f "$STATE/$id.json" ] || exit 1
-    [ "${AC2_TEST_BR_CLOSE_NOOP:-0}" = "1" ] && exit 0
+    [ "${AC2_TEST_BR_CLOSE_NOOP:-0}" = "1" ] && { [ -n "${AC2_TEST_BR_CLOSE_ERR:-}" ] && echo "$AC2_TEST_BR_CLOSE_ERR" >&2; exit 0; }
     # `--transition-comment <text>` (br 0.5.12) — the landing record commits ATOMICALLY
     # with the close: recorded into the same comments log/store a `comments add` would use,
     # so a fixture cannot tell the two write paths apart by their output.
@@ -1301,6 +1301,65 @@ GATE_RC=$(cat "$RCFILE")
 if [ "$GATE_RC" -eq 2 ] && printf '%s' "$out" | grep -q 'NOT-CHECKED'; then
   pass "AC-bead-py: a crashing bead.py (BEAD_MODULE_PATH override) is NOT-CHECKED, never a silent pass"
 else fail "AC-bead-py crash: rc=$GATE_RC out=$out"; fi
+
+# ============================================================================================
+# AC-cleanup — relative invocation SCRIPT_DIR, br close stderr in LANDING, OWNERSHIP pre-check
+# before probes, multi-probe failure accumulation + output tail, -h/--help full usage, dead code
+# ============================================================================================
+R="$(mk_green rel-invoke)"
+out=$( ( cd "$AC_ROOT" && AC2_FLIGHT_DIR="$R/.flight" AC2_TEST_BR_STATE="$R/.br" \
+  bash skills/ac-implement/scripts/close-gate.sh "$BEAD" --reason "$REASON" --body-file "$R/body.md" --root "$R" --dry-run ) 2>&1 )
+rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'DRY-RUN'; then
+  pass "AC-cleanup: relative BASH_SOURCE invocation with --root resolves helpers via SCRIPT_DIR before cd"
+else fail "AC-cleanup rel-invoke: rc=$rc out=$out"; fi
+
+R="$(mk_green landing-stderr)"
+out="$(AC2_TEST_BR_CLOSE_NOOP=1 AC2_TEST_BR_CLOSE_ERR="db locked: sqlite busy" gate "$R" --reason "$REASON")"
+GATE_RC=$(cat "$RCFILE")
+if [ "$GATE_RC" -eq 1 ] && printf '%s' "$out" | grep -q 'LANDING' && printf '%s' "$out" | grep -q 'db locked: sqlite busy'; then
+  pass "AC-cleanup: br close stderr is captured and surfaced in LANDING refusal"
+else fail "AC-cleanup landing-stderr: rc=$GATE_RC out=$out"; fi
+
+R="$(mk_green own-precheck)"
+board "$R" open ""
+cat >"$R/body.md" <<'BODY'
+## Acceptance Criteria
+1. Marker check — Probe: `touch own-probe-ran.marker && echo "ok 1" && exit 0`
+
+## Delivers
+- `subject.txt`
+BODY
+out="$(gate "$R" --reason "$REASON")"
+GATE_RC=$(cat "$RCFILE")
+if [ "$GATE_RC" -eq 1 ] && printf '%s' "$out" | grep -q 'OWNERSHIP' && [ ! -e "$R/own-probe-ran.marker" ]; then
+  pass "AC-cleanup: OWNERSHIP pre-check refuses before running any probes"
+else fail "AC-cleanup own-precheck: rc=$GATE_RC marker=$(ls "$R/own-probe-ran.marker" 2>/dev/null) out=$out"; fi
+
+R="$(mkcase multi-fail)"
+board "$R" in_progress worker
+cat >"$R/body.md" <<'BODY'
+## Acceptance Criteria
+1. First probe — Probe: `echo "FIRST_PROBE_BOOM"; exit 1`
+2. Second probe — Probe: `echo "SECOND_PROBE_BOOM"; exit 1`
+
+## Delivers
+- `subject.txt`
+BODY
+out="$(gate "$R" --reason "$REASON")"
+GATE_RC=$(cat "$RCFILE")
+if [ "$GATE_RC" -eq 1 ] && printf '%s' "$out" | grep -q 'FIRST_PROBE_BOOM' && printf '%s' "$out" | grep -q 'SECOND_PROBE_BOOM'; then
+  pass "AC-cleanup: runs all probes and reports all failures with output tails"
+else fail "AC-cleanup multi-fail: rc=$GATE_RC out=$out"; fi
+
+help_out=$(bash "$GATE" --help 2>&1); help_rc=$?
+if [ "$help_rc" -eq 0 ] && printf '%s' "$help_out" | grep -q 'Usage:' && printf '%s' "$help_out" | grep -q 'Exit 2'; then
+  pass "AC-cleanup: --help exits 0 with full usage"
+else fail "AC-cleanup help: rc=$help_rc out=$help_out"; fi
+
+if ! grep -q 'sha256_of_stdin' "$GATE"; then
+  pass "AC-cleanup: dead sha256_of_stdin removed"
+else fail "AC-cleanup: sha256_of_stdin still present"; fi
 
 echo "---"
 echo "close-gate.test.sh: $CASES case(s), $FAILURES failure(s)"

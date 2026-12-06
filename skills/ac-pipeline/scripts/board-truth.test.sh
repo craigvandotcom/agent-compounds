@@ -91,9 +91,15 @@ if [ -x "$TARGET" ]; then printf '  PASS  board-truth.sh is executable\n'
 else printf '  FAIL  board-truth.sh is not executable — the scan is dead\n'; FAILURES=$((FAILURES + 1)); fi
 
 CASES=$((CASES + 1))
-if "$TARGET" --repo /nonexistent-repo-probe 2>/dev/null | grep -q 'board-truth:'; then
-  printf '  PASS  degrades to a printed verdict on an unreadable repo\n'
-else printf '  FAIL  no verdict line on an unreadable repo — silence reads as clean\n'; FAILURES=$((FAILURES + 1)); fi
+OUT=$("$TARGET" --repo /nonexistent-repo-probe 2>&1 >/dev/null); RC=$?
+if [ "$RC" -eq 2 ] && printf '%s' "$OUT" | grep -q 'board-truth:'; then
+  printf '  PASS  exits 2 with verdict on stderr for an unreadable repo\n'
+else printf '  FAIL  unreadable repo: expected rc=2 and stderr verdict, got rc=%s out=%s\n' "$RC" "$OUT"; FAILURES=$((FAILURES + 1)); fi
+
+CASES=$((CASES + 1))
+if ! grep -q '/tmp/ac_board_truth"' "$TARGET" && grep -q 'mktemp -d' "$TARGET"; then
+  printf '  PASS  uses mktemp -d with cleanup trap when ARTIFACTS_DIR is unset\n'
+else printf '  FAIL  still hardcodes /tmp/ac_board_truth instead of mktemp -d\n'; FAILURES=$((FAILURES + 1)); fi
 
 echo "--- script contract: the unexaminable board says so (D6) ---"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT

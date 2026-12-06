@@ -42,6 +42,8 @@
 
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
 RUN=""; ROOT=""; DRY=0
 ACTORS=()
 while [ $# -gt 0 ]; do
@@ -74,17 +76,16 @@ if [ -z "$ROOT" ]; then
   # lands inside the skills checkout (or .agents/) and the ledger path is wrong before
   # any refusal can fire. Derive from the calling repo's git toplevel.
   ROOT=$(git rev-parse --show-toplevel 2>/dev/null) \
-    || ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd) \
+    || ROOT=$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd) \
     || ROOT="$PWD"
 fi
 cd "$ROOT" || { echo "NOT-GATED: cannot enter repo root '$ROOT'" >&2; exit 2; }
 
-# The ONE br_call invocation shape (ac-heyt.3). Path computed BEFORE the cd above:
-# BASH_SOURCE may be relative, so the absolute helper path must resolve from the original
-# cwd. br_call honors AC2_BR_CMD, so the seam declared below keeps reads and writes on the
-# same binary.
+# Derived from SCRIPT_DIR (computed BEFORE `cd "$ROOT"` above) so relative BASH_SOURCE
+# invocations still resolve helpers reliably.
+TOOLS_DIR="$(cd "$SCRIPT_DIR/../../_tools" 2>/dev/null && pwd -P)"
 # shellcheck source=br-call.sh
-BR_CALL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/br-call.sh"
+BR_CALL="$TOOLS_DIR/br-call.sh"
 
 BR="${AC2_BR_CMD:-br}"
 LEDGER=".beads/issues.jsonl"
@@ -154,7 +155,7 @@ printf '%s\n\n%s\n' \
 # swarm-commit.sh lives beside THIS script, never under "$ROOT/skills/": in consumer
 # repos these scripts are reached via the .agents/skills/ symlink, so a $ROOT-relative
 # path does not exist (measured on a real consumer-app swarm run, LEDGER-WRITE via missing file).
-bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/swarm-commit.sh" \
+bash "$SCRIPT_DIR/swarm-commit.sh" \
   --identity "coordinator-$RUN" --message-file "$MSG" --path "$LEDGER" \
   || refuse "LEDGER-WRITE" "swarm-commit.sh refused the ledger commit; read its refusal — the ledger is flushed to disk but UNCOMMITTED"
 

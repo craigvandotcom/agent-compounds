@@ -241,6 +241,13 @@ cases += [
           "description-file $D/path -> refused as non-literal"),
   (BLOCK, _labelled + '-d "$(cat $BODY)"',
           "cat of a $VAR path -> refused as non-literal"),
+  # --- optional markdown bold around Probe: ---
+  (ALLOW, _labelled + '-d "- AC: x. **Probe:** `true` - tier: none"',
+          "bold **Probe:** -> admitted"),
+  (ALLOW, _labelled + '-d "- AC: x. **Probe**: `true` - tier: none"',
+          "bold **Probe**: -> admitted"),
+  (BLOCK, _labelled + '-d "- AC: x. **Probe:** `pnpm test` - tier: none"',
+          "bold **Probe:** still goes through shape check"),
 ]
 fails = 0
 for case in cases:
@@ -324,6 +331,12 @@ _say = [
      "description-file $D/x.md -> 'path must be literal'", _two),
     (_refusal(_labelled + '-d "$(cat $F)"').stderr.count("path must be literal") == 1,
      "-d $(cat $F) -> 'path must be literal'", _two),
+    ("without inline `tier:` / backticks" in _refusal(_labelled + '-d "- AC: x. Probe: true - tier: none"').stderr,
+     "Probe: without backticks -> distinguishes malformed Probe: from absent Probe:", _two),
+    ("without inline `tier:` / backticks" in _refusal(_labelled + '-d "- AC: x. **Probe:** `true`"').stderr,
+     "bold **Probe:** without inline tier: -> distinguishes malformed Probe: from absent Probe:", _two),
+    ("no `Probe:` line in the body" in _refusal(_labelled + '-d "plain description"').stderr,
+     "no Probe: line -> reports 'no `Probe:` line in the body'", _two),
 ]
 for ok, name, _p in _say:
     extra_total += 1

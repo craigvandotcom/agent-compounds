@@ -167,19 +167,22 @@ Identity + reservations per `agent-mail/references/session-procedure.md` (mint �
 
 - Commit **from inside `$TRIAGE_WT`** (a detached checkout — there is no branch to re-check,
   and no concurrent session can switch it out from under this run), with `AGENT_NAME=<name>`
-  inline and a pathspec-scoped `--` file list; then push the detached HEAD onto the default
-  branch. Never `git add -A`.
+  inline and a pathspec-scoped `--` file list; then push via `push.sh --branch "$DEFAULT_BRANCH"`
+  (which handles detached HEAD by pushing `HEAD:refs/heads/$DEFAULT_BRANCH` after whole-tree checks).
+  Never `git add -A`.
 
   ```bash
   # cwd is still $TRIAGE_WT
   AGENT_NAME=<name> git commit -m "chore(triage): daily findings + report" -- <exact files touched>
-  git push origin "HEAD:$DEFAULT_BRANCH"   # HEAD:<resolved trunk> in every app
+  PUSH_TOOL="$APP_ROOT/.claude/skills/ac-pipeline/scripts/push.sh"
+  [ -x "$PUSH_TOOL" ] || PUSH_TOOL="$APP_ROOT/skills/ac-pipeline/scripts/push.sh"
+  bash "$PUSH_TOOL" --branch "$DEFAULT_BRANCH"
   ```
 
   `AGENT_NAME` inline — a fresh scheduler shell doesn't inherit the export and the pre-commit
   guard blocks its own commits without it (`precommit-guard-needs-agent-name-in-shell`).
   Hooks stay on: dcg blocks a hook-skipping push, and a headless run that stops for approval
-  strands its commit. Not `push.sh` here — it pushes the local `$BRANCH` ref, not this detached HEAD.
+  strands its commit.
 - **Verify the push landed:** `git rev-parse "origin/$DEFAULT_BRANCH"` must equal local `HEAD`.
   On non-ff/rejection (a concurrent-pusher race) → Slack `TRIAGE DEGRADED:` with the stranded
   SHA. Never leave work silently stranded.

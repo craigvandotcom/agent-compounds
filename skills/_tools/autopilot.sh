@@ -85,6 +85,15 @@ fi
 jq -e '.autopilot.max_priority | type == "number" and . >= 0 and . == floor' "$FILE" >/dev/null 2>&1 \
   || notgated "autopilot.max_priority in $FILE is missing or not a non-negative integer"
 
+jq -e '(.autopilot | has("implement") | not) or (.autopilot.implement | type == "boolean")' "$FILE" >/dev/null 2>&1 \
+  || notgated "autopilot.implement in $FILE is not a boolean"
+
+jq -e '(.autopilot | has("width") | not) or (.autopilot.width | type == "number" and . >= 1 and . == floor)' "$FILE" >/dev/null 2>&1 \
+  || notgated "autopilot.width in $FILE is not a positive integer"
+
+jq -e '(.autopilot | has("cap") | not) or (.autopilot.cap | type == "number" and . >= 0 and . == floor)' "$FILE" >/dev/null 2>&1 \
+  || notgated "autopilot.cap in $FILE is not a non-negative integer"
+
 PROTECT=$(jq -r '.autopilot.protect | if type == "string" then . else "" end' "$FILE")
 [ -n "$PROTECT" ] || notgated "autopilot.protect in $FILE is missing or empty"
 
@@ -107,10 +116,46 @@ case "$verb" in
     exit 0
     ;;
   protected)
+    normalize_path() {
+      local path="$1" abs=0 seg n=0 i
+      local -a parts=() stack=()
+      [[ "$path" == /* ]] && abs=1
+      local IFS='/'
+      read -r -a parts <<< "$path"
+      for seg in "${parts[@]}"; do
+        case "$seg" in
+          ''|'.') continue ;;
+          '..')
+            if [ "$n" -gt 0 ] && [ "${stack[$((n - 1))]}" != ".." ]; then
+              n=$((n - 1))
+              unset "stack[$n]"
+            elif [ "$abs" -eq 0 ]; then
+              stack[$n]=".."
+              n=$((n + 1))
+            fi
+            ;;
+          *)
+            stack[$n]="$seg"
+            n=$((n + 1))
+            ;;
+        esac
+      done
+      local out=""
+      for ((i = 0; i < n; i++)); do
+        [ "$i" -gt 0 ] && out+="/"
+        out+="${stack[$i]}"
+      done
+      if [ "$abs" -eq 1 ]; then
+        printf '/%s' "$out"
+      elif [ -n "$out" ]; then
+        printf '%s' "$out"
+      else
+        printf '.'
+      fi
+    }
     HIT=1
     for p in "$@"; do
-      norm=$p
-      while [ "${norm#./}" != "$norm" ]; do norm=${norm#./}; done
+      norm=$(normalize_path "$p")
       [ "$norm" = "$LEDGER" ] && continue
       printf '%s\n' "$norm" | grep -qE -- "$PROTECT"
       case $? in

@@ -65,7 +65,7 @@ needed: `migration` · `native`).
 |---|---|---|
 | `origin:<skill>` | The creating workflow — see § The origin label below. | EVERY bead |
 | Readiness | One of `unrefined` / `human-gate`. `refined` is stamped exclusively by a refine pass on convergence and is never applied at creation, whatever readiness label rides beside it and whatever the type (epic included) — and it never rides beside `human-gate`: a human bead is not implementation-ready by definition, however the refine pass reads it. | Every NON-EPIC bead |
-| Seams | A plan-less `task`/`feature`/`bug` with at least one `## Delivers` path owes a non-empty `## Seams` section: per Delivers path, the files that read or write it, the tests that must update, and the confirmed out-of-plan seams — or `<path> · new — no touchers` for an untracked path, or `<path> · none — <command> lists <K> files, all covered`. Written by the polish bead-mode seams sweep (`ac-polish/workflows/bead.md` § Seams sweep at export). `bead.py check` refuses `[seams-missing]`, so the stamp, VALIDATE and flight-check's re-gate agree. Exempt: `origin:ac-beadify` (inherits its plan's `## Seams`), `human-gate`, epics, decisions, investigations, and a bead whose Delivers carry no path. | Plan-less implementable beads, at refine |
+| Seams | Optional on plan-less beads (polish readers note callers inline as needed); plan-derived beads (`origin:ac-beadify`) inherit their plan's `## Seams`. | Plan-derived beads |
 | Probe | `## Acceptance Criteria` with at least one bullet of the shape ``Probe: `<command>` — tier: <slug>`` — born probe-bearing, so pickup has something runnable to verify against instead of a verdict someone will improvise later. Exempt: `epic` / `decision` / `investigation` by type, and any bead carrying the `human-gate` label regardless of type (the human ruling itself is the acceptance criterion — this is what makes an `ACTION:` card, typed `task`, legal with no `Probe:` line). A filer that cannot name a probe routes by WHY, never to a probe-less task: the cause is unknown and an agent can answer it → `investigation` (`bead-conventions.md` § Type admission); the fix needs design → the backlog pool (`ac-backlog`), then `ac-plan`; only a human can do it → an `ACTION:` card (`human-gate`). See § The device rule below for work only a device can verify. | Every `bug` / `task` / `feature` bead, at creation, unless `human-gate` |
 
 Put `origin:` FIRST in the label list. Epics are exempt from readiness: they are containers,
@@ -259,7 +259,7 @@ Extract it as a standalone description body with:
 
 <!-- ac-example-bead:start -->
 title: ac-implement: close-gate refuses a close whose named probe never ran
-type: task · priority: 1 · parent: `<epic-id>` · labels: none
+type: task · priority: 1 · parent: `<epic-id>` · labels: origin:ac-plan,unrefined
 
 ## Intent
 `br close` is reachable from any shell, so today "the named probe was actually executed" is

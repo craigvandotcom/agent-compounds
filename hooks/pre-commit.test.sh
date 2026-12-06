@@ -14,28 +14,32 @@ HOOK="$ROOT/hooks/pre-commit"
 command -v uvx >/dev/null 2>&1 || command -v ruff >/dev/null 2>&1 || { echo "SKIP: no ruff/uvx"; exit 77; }
 cd "$ROOT" || exit 2
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# Run registry-side cases in an isolated clone so we never mutate $ROOT/.git/objects
+# or $ROOT/_scratch/, and never read live gitignored FRICTIONS.md / .beads/.
+REG="$T/registry"
+git clone -q --no-hardlinks "$ROOT" "$REG"
 fails=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails+1)); }
-fresh() { cp "$(git rev-parse --git-path index)" "$1"; }
+fresh() { cp "$(git -C "$REG" rev-parse --git-path index)" "$1"; }
 stage() {  # stage <index> <path> <text-to-append>
-  local b; b=$( { GIT_INDEX_FILE="$1" git show ":$2"; printf '%s' "$3"; } | git hash-object -w --stdin)
-  GIT_INDEX_FILE="$1" git update-index --cacheinfo "$(git ls-files -s -- "$2" | cut -d' ' -f1),$b,$2"
+  local b; b=$( { GIT_INDEX_FILE="$1" git -C "$REG" show ":$2"; printf '%s' "$3"; } | git -C "$REG" hash-object -w --stdin)
+  GIT_INDEX_FILE="$1" git -C "$REG" update-index --cacheinfo "$(git -C "$REG" ls-files -s -- "$2" | cut -d' ' -f1),$b,$2"
 }
 
 fresh "$T/abs.index"
-GIT_INDEX_FILE="$T/abs.index" bash "$HOOK" >/dev/null 2>&1 && ok "clean index (absolute path) passes" || bad "clean index (absolute path) refused"
+( cd "$REG" && GIT_INDEX_FILE="$T/abs.index" bash "$HOOK" >/dev/null 2>&1 ) && ok "clean index (absolute path) passes" || bad "clean index (absolute path) refused"
 
-mkdir -p "$ROOT/_scratch"; REL="_scratch/pre-commit-test-$$.index"; fresh "$REL"
-GIT_INDEX_FILE="$REL" bash "$HOOK" >/dev/null 2>&1 && ok "clean index (relative path) passes" || bad "clean index (relative path) refused"
-rm -f "$REL"
+mkdir -p "$REG/_scratch"; REL="_scratch/pre-commit-test-$$.index"; fresh "$REG/$REL"
+( cd "$REG" && GIT_INDEX_FILE="$REL" bash "$HOOK" >/dev/null 2>&1 ) && ok "clean index (relative path) passes" || bad "clean index (relative path) refused"
+rm -f "$REG/$REL"
 
 fresh "$T/cite.index"; stage "$T/cite.index" skills/ac-board/SKILL.md $'\nRun `/ac-no-such-skill` next.\n'
-out="$(GIT_INDEX_FILE="$T/cite.index" bash "$HOOK" 2>&1)" && bad "staged dangling citation passed" \
+out="$(cd "$REG" && GIT_INDEX_FILE="$T/cite.index" bash "$HOOK" 2>&1)" && bad "staged dangling citation passed" \
   || { echo "$out" | grep -q 'ac-no-such-skill' && ok "staged dangling citation refused, named" || bad "refused, but not for the citation"; }
 
 fresh "$T/py.index"; stage "$T/py.index" skills/ac-board/scripts/render.py $'\nprint(undefined_name_xyz)\n'
-out="$(GIT_INDEX_FILE="$T/py.index" bash "$HOOK" 2>&1)" && bad "staged undefined Python name passed" \
+out="$(cd "$REG" && GIT_INDEX_FILE="$T/py.index" bash "$HOOK" 2>&1)" && bad "staged undefined Python name passed" \
   || { echo "$out" | grep -q 'undefined_name_xyz' && ok "staged undefined Python name refused by ruff (working tree clean)" || bad "refused, but not by ruff"; }
 
 # --- consumer repos: the shared 60-ac-lint entry judges THEIR board (ac-4hpn) ----

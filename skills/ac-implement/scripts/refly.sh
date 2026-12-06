@@ -142,7 +142,7 @@ TRIAGE_ACTOR="refly-triage-$(date -u +%Y%m%d-%H%M%S)-$$"
 # untouched. The reason names a Delivers artifact when the board declares one — the evidence
 # core (LEG 7) cross-references it; a bead with no checkable Delivers stays stamped.
 triage_disposition() {
-  local id="$1" flight_out="$2" body deliv deliv_rc cls reason f close_out close_rc
+  local id="$1" flight_out="$2" body deliv deliv_rc cls reason bf close_out close_rc
   if [ "$DRY" -eq 1 ]; then
     echo "refly (dry-run): $id — would attempt a disposition close through close-gate.sh"
     return 0
@@ -150,8 +150,12 @@ triage_disposition() {
   if ! br update "$id" --claim --actor "$TRIAGE_ACTOR" </dev/null >/dev/null 2>&1; then
     echo "refly: $id — triage skipped: the claim was refused (owned elsewhere)"; return 1
   fi
-  f=$(mktemp) && bf=$(mktemp) \
-    || { echo "refly: $id — triage skipped: cannot create a scratch file" >&2; return 1; }
+  if ! bf=$(mktemp); then
+    echo "refly: $id — triage skipped: cannot create a scratch file" >&2
+    br update "$id" --status open --assignee "" </dev/null >/dev/null 2>&1 \
+      || echo "warn: could not unclaim $id after mktemp failure" >&2
+    return 1
+  fi
   body=$(br_call show "$id" --json </dev/null \
     | jq -r 'if type == "array" then .[0] else . end | .description // ""' 2>/dev/null) || body=""
   printf '%s\n' "$body" >"$bf"
@@ -160,15 +164,14 @@ triage_disposition() {
     echo "refly: $id — triage skipped: bead.py could not be read (Delivers paths unavailable): $deliv" >&2
     br update "$id" --status open --assignee "" </dev/null >/dev/null 2>&1 \
       || echo "warn: could not unclaim $id after the broken-reader skip" >&2
-    rm -f "$f" "$bf"
+    rm -f "$bf"
     return 1
   fi
   cls=$(printf '%s\n' "$flight_out" | grep -m1 -oE 'PREMISE-FAILED: [A-Z-]+')
   reason="obsolete: TRIAGE — flight-check refuses ${cls:-the premises} at claim; the defect is resolved at HEAD by other work (${TREE}) or the bead is superseded by a disposition-closed blocker. Delivered: ${deliv:-see the ## Delivers section}"
-  printf '%s\n' "$reason" >"$f"
   close_out=$(bash "$CLOSE_GATE" "$id" --reason "$reason" --actor "$TRIAGE_ACTOR" \
     --body-file "$bf" --root "$ROOT" 2>&1); close_rc=$?
-  rm -f "$f" "$bf"
+  rm -f "$bf"
   if [ "$close_rc" -eq 0 ]; then
     echo "refly: $id — disposition-closed (obsolete)"
     return 0

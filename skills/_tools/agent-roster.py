@@ -236,20 +236,9 @@ def main():
         print("agent-roster: NOT-GATED — usage: agent-roster.py [--snapshot DIR]", file=sys.stderr)
         return 2
     print(f"#mail\t{mail_status()}")
-    root = project_root()
-    if not root:
-        print("agent-roster: NOT-GATED — no project root", file=sys.stderr)
-        return 2
-    if not os.path.isdir(root):
-        print(f"agent-roster: NOT-GATED — project root unreadable at {root}", file=sys.stderr)
-        return 2
-    key, reason = project_key(root)
-    if not key:
+    _, key, db, reason = gate()
+    if reason:
         print(f"agent-roster: NOT-GATED — {reason}", file=sys.stderr)
-        return 2
-    db = db_path()
-    if not os.path.isfile(db):
-        print(f"agent-roster: NOT-GATED — no Agent Mail DB at {db}", file=sys.stderr)
         return 2
     con = None
     try:

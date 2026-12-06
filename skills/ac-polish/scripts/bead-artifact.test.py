@@ -24,9 +24,13 @@ stamp-refined.sh, whose writes are the other gate's to make.
 Exit 0 = all cases pass.
 """
 import argparse
+import atexit
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -153,6 +157,7 @@ else:
 
 # --- 3. end to end over a stubbed `br` --------------------------------------------------------
 W = tempfile.mkdtemp(prefix="bead-artifact-")
+atexit.register(shutil.rmtree, W, True)
 # A real (if empty) git repo: certify() shells to bead.py check, which reads the repo root
 # (and a probe may shell out) — keep it inside a git repo. `git init` here is the one accommodation the
 # sandbox needs to exercise the certify gate for real — it never touches the actual board.
@@ -228,6 +233,11 @@ if not [ln for ln in log if ln.startswith("dep ") or ln.startswith("update ")]:
     ok("dry run: not one dep add and not one update reached `br`")
 else:
     fail("dry run wrote", log)
+dry_shows = [ln for ln in log if ln.startswith("show --json ")]
+if dry_shows == ["show --json ac-t1", "show --json ac-t2"]:
+    ok("dry run: show() is cached per bead (called once per bead, not 3 times)")
+else:
+    fail("dry run show cache", dry_shows)
 
 rc, out, log = run_writeback("--apply")
 if rc == 0 and "bead-artifact: EDGES — added 1; 1 edge(s) without a Consumes line: ac-t1->ac-t9" in out:
@@ -256,6 +266,11 @@ if out.index("bead-artifact: EDGES") > out.index("bead-artifact: WROTE") \
     ok("--apply: edges land AFTER the bodies and BEFORE the restamp sweep")
 else:
     fail("edge sync ordering", out)
+apply_shows = [ln for ln in log if ln.startswith("show --json ")]
+if apply_shows == ["show --json ac-t1", "show --json ac-t2"]:
+    ok("--apply: show() is cached per bead across freshness, writeback, and restamp loops")
+else:
+    fail("apply show cache", apply_shows)
 
 # a `show --json` response that is an ERROR ENVELOPE is a refused read (rc 0, empty stderr,
 # valid JSON on stdout) — never "a bead with nothing on it" for polish to proceed on air.
@@ -513,6 +528,7 @@ else:
 # this registry's. A throwaway fixture repo — its OWN `git init`, never this file's own tree
 # — proves it: the stub records `pwd` and the recorded path must be the fixture, not HERE or W.
 CROSS_REPO = tempfile.mkdtemp(prefix="bead-artifact-cross-repo-")
+atexit.register(shutil.rmtree, CROSS_REPO, True)
 subprocess.run(["git", "init", "-q"], cwd=CROSS_REPO, check=True)
 CROSS_REPO_REAL = os.path.realpath(CROSS_REPO)
 
@@ -522,22 +538,19 @@ write(STAMP_STUB, "#!/usr/bin/env bash\npwd >> \"%s\"\necho \"stamp_refined: STA
 os.chmod(STAMP_STUB, os.stat(STAMP_STUB).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def _stub_br_task(args):
-    if args[:2] == ["show", "--json"]:
-        node = {"id": args[2], "issue_type": "task", "labels": ["origin:test"], "status": "open"}
-        return 0, json.dumps([node]), ""
-    return 0, "[]", ""
+def _stub_show_task(bead_id):
+    return {"id": bead_id, "issue_type": "task", "labels": ["origin:test"], "status": "open"}, None
 
 
-_real_br, _real_stamp = ba.br, ba.STAMP_REFINED
-ba.br, ba.STAMP_REFINED = _stub_br_task, STAMP_STUB
+_real_show, _real_stamp = ba.show, ba.STAMP_REFINED
+ba.show, ba.STAMP_REFINED = _stub_show_task, STAMP_STUB
 _orig_cwd = os.getcwd()
 try:
     os.chdir(CROSS_REPO)
     cross_refused = ba.restamp_sweep(["ac-cross-repo"])
 finally:
     os.chdir(_orig_cwd)
-    ba.br, ba.STAMP_REFINED = _real_br, _real_stamp
+    ba.show, ba.STAMP_REFINED = _real_show, _real_stamp
 
 _recorded = read(CWD_LOG).strip().splitlines() if os.path.exists(CWD_LOG) else []
 _recorded_cwd = os.path.realpath(_recorded[-1]) if _recorded else ""
@@ -548,6 +561,27 @@ if cross_refused == 0 and _recorded_cwd == CROSS_REPO_REAL \
 else:
     fail("restamp sweep cwd", f"refused={cross_refused} recorded={_recorded_cwd!r} "
                               f"want={CROSS_REPO_REAL!r}")
+
+# --- restamp_sweep failures: stamp-refined.sh exiting 1 (refused) and 2 (NOT-GATED) ---------
+for _rc, _tag, _msg in (
+    (1, "refused (exit 1)", "stamp_refined: REFUSED $1 — bead.py check refused; no label written."),
+    (2, "NOT-GATED (exit 2)", "stamp_refined: REFUSED $1 — bead.py check could not be run (exit 2: NOT-GATED)"),
+):
+    _stub = os.path.join(W, f"stamp-fail-{_rc}.sh")
+    write(_stub, f"#!/usr/bin/env bash\necho \"{_msg}\" >&2\nexit {_rc}\n")
+    os.chmod(_stub, os.stat(_stub).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    _buf = io.StringIO()
+    ba.show, ba.STAMP_REFINED = _stub_show_task, _stub
+    try:
+        with contextlib.redirect_stdout(_buf):
+            _ref = ba.restamp_sweep([f"ac-fail-{_rc}"])
+    finally:
+        ba.show, ba.STAMP_REFINED = _real_show, _real_stamp
+    _out = _buf.getvalue()
+    if _ref == 1 and f"REFUSED    ac-fail-{_rc}" in _out and "1 refused." in _out:
+        ok(f"restamp sweep: stamp-refined.sh {_tag} counts as refused (returns 1)")
+    else:
+        fail(f"restamp sweep {_tag}", f"ref={_ref}\n{_out}")
 
 # --- validate: read-only per-bead `bead.py check` (ac-loq6, ac-stcs) ------------------------
 # The check is a stub bead.py: it records its arguments, cwd and the file it was handed, then

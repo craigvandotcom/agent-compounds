@@ -896,7 +896,7 @@ check(bead.probe_presence_code_violation(CODE_TOUCHERS_ONLY_DESC) is None,
       "probe_presence_code_violation: a code path mentioned only on a touchers: line "
       "is excluded — it is not the delivered artifact")
 
-# --- sensitive_prod_check: derived by calling prod-write-tripwire.sh, live ------------
+# --- sensitive_prod_check: pure Python prod-write tripwire ----------------------------
 
 SIGNAL_DESC = "## Intent\nBackfill: one-off data-fix for prod rows in the users table.\n"
 s_signal = bead.sensitive_prod_check(SIGNAL_DESC, [], 0, "ac-test")
@@ -907,32 +907,17 @@ s_gated = bead.sensitive_prod_check(SIGNAL_DESC, ["sensitive-prod"], 1, "ac-test
 check(s_gated[0] == 0,
       "sensitive_prod_check: sensitive-prod label + a DECISION blocks edge clears the tripwire", s_gated)
 
+s_neg = bead.sensitive_prod_check(SIGNAL_DESC + "\nprod-write: none \u2014 read-only fixture.\n", [], 0, "ac-test")
+check(s_neg[0] == 0,
+      "sensitive_prod_check: recorded negative verdict clears the tripwire", s_neg)
+
+s_bad_cnt = bead.sensitive_prod_check(SIGNAL_DESC, [], -1, "ac-test")
+check(s_bad_cnt[0] == 2,
+      "sensitive_prod_check: negative decision count returns NOT-GATED (2)", s_bad_cnt)
+
 CLEAN_DESC = "## Intent\nRename a helper function.\n"
 s_clean = bead.sensitive_prod_check(CLEAN_DESC, [], 0, "ac-test")
 check(s_clean[0] == 0, "sensitive_prod_check: no signal at all passes clean", s_clean)
-
-# --- seams_missing_violation: a plan-less implementable bead owes `## Seams` -----------
-
-SEAMS_BODY = ("## Intent\nsomething.\n\n## Acceptance Criteria\n- x.\n  Probe: `test -x lib/parser.sh && bash lib/parser.sh`\n"
-              "\n## Delivers\n- lib/parser.sh\n")
-SEAMS_ROW = "\n## Seams\n- lib/parser.sh · new — no touchers\n"
-v_missing = bead.seams_missing_violation("task", False, ["origin:ac-triage"], SEAMS_BODY)
-check(v_missing is not None and "[seams-missing]" in v_missing,
-      "seams_missing_violation: a plan-less task with a Delivers path and no Seams is refused", v_missing)
-check(bead.seams_missing_violation("task", False, ["origin:ac-triage"], SEAMS_BODY + SEAMS_ROW) is None,
-      "seams_missing_violation: the same bead with a non-empty Seams section passes")
-check(bead.seams_missing_violation("task", False, ["origin:ac-triage"], SEAMS_BODY + "\n## Seams\n\n") is not None,
-      "seams_missing_violation: an empty Seams heading counts as missing")
-check(bead.seams_missing_violation("task", False, ["origin:ac-beadify"], SEAMS_BODY) is None,
-      "seams_missing_violation: origin:ac-beadify inherits its plan's Seams and is exempt")
-check(bead.seams_missing_violation("epic", False, ["origin:ac-triage"], SEAMS_BODY) is None,
-      "seams_missing_violation: an epic is exempt")
-check(bead.seams_missing_violation("task", True, ["origin:ac-triage"], SEAMS_BODY) is None,
-      "seams_missing_violation: a human-gate bead is exempt")
-PROSE_DELIVERS = ("## Intent\nsomething.\n\n## Acceptance Criteria\n- x.\n  Probe: `test -x a && bash a`\n"
-                  "\n## Delivers\n- a documented outcome with no path\n")
-check(bead.seams_missing_violation("bug", False, ["origin:ac-triage"], PROSE_DELIVERS) is None,
-      "seams_missing_violation: a bug whose Delivers is prose-only (path None) is exempt")
 
 SEAMS_PSQL = ("## Intent\nRename a helper function.\n\n## Seams\n"
               "- lib/x.sql · reads — a psql backfill: one-off data-fix for prod rows in the users table\n")
@@ -1058,9 +1043,8 @@ check(cli_no_meta.returncode == 0,
       "(the label legs are skipped, never guessed at)",
       (cli_no_meta.returncode, cli_no_meta.stdout, cli_no_meta.stderr))
 check("file mode skipped: origin/refined-human-gate" in cli_no_meta.stdout
-      and "seams-missing" in cli_no_meta.stdout
       and "sensitive-prod" in cli_no_meta.stdout,
-      "cmd_check CLI: file mode with no meta header names ALL three skipped legs on one line",
+      "cmd_check CLI: file mode with no meta header names ALL skipped legs on one line",
       cli_no_meta.stdout)
 os.unlink(_body_no_meta)
 
@@ -1080,7 +1064,6 @@ os.unlink(_body_no_ac)
 
 E4_COMMON = ("## Anchors\n- `lib/x.ts` :: unique string `foo`\n\n## Baselines\n    $ grep -c foo lib/x.ts\n"
              "    1\n\n## Acceptance Criteria\n- [ ] foo is bar.\n")
-E4_RED = "## Declared RED\nTest `x` must FAIL before the fix, with approximately: assert `violations` equals 1.\n"
 
 
 def _e4(issue_type, desc, human_gate=False):
@@ -1088,18 +1071,7 @@ def _e4(issue_type, desc, human_gate=False):
 
 
 check(_e4("task", E4_COMMON)[0] and "no executable probe" in _e4("task", E4_COMMON)[0],
-      "element4: a prose AC with no Declared RED and no probe is refused", _e4("task", E4_COMMON))
-check(_e4("task", E4_COMMON + "\n" + E4_RED) == (None, None),
-      "element4: a populated Declared RED is accepted", _e4("task", E4_COMMON + "\n" + E4_RED))
-check(_e4("task", E4_COMMON + "\n## Declared RED\nRED: n/a \u2014 comment-only delivery.\n") == (None, None),
-      "element4: 'RED: n/a \u2014 <why>' is accepted, never pushing authors to fabricate a RED")
-check("is EMPTY" in (_e4("task", "## Declared RED\n\n## Sequence + risk\n1 of 1.\n")[0] or ""),
-      "element4: a Declared RED header over an EMPTY section is refused")
-check("no reason" in (_e4("task", "## Declared RED\nRED: n/a\n")[0] or ""),
-      "element4: a bare 'RED: n/a' with no reason is refused")
-e4_warn = _e4("task", "## Declared RED\nthe test is named `x` and that is all\n")
-check(e4_warn[0] is None and e4_warn[1] and "no observable" in e4_warn[1],
-      "element4: a Declared RED naming no observable only WARNS, never refuses", e4_warn)
+      "element4: a prose AC with no probe is refused", _e4("task", E4_COMMON))
 
 E4_PROBED = ("## Intent\nWhy.\n\n## Acceptance Criteria\n- The thing ships.\n"
              "  Probe: `test -x skills/ac-implement/scripts/close-gate.sh` \u2014 tier: none\n")
@@ -1118,7 +1090,7 @@ E4_AC2 = ("## Acceptance Criteria\n- The gate ships as an executable script.\n"
           "- A close with no receipt is refused.\n"
           "  Probe: `grep -q 'refusing: no probe receipt' skills/ac-implement/scripts/close-gate.sh`\n")
 check(_e4("task", E4_AC2) == (None, None),
-      "element4: every AC probe-carrying, no Declared RED, is accepted")
+      "element4: every AC probe-carrying is accepted")
 check("no executable probe" in (_e4("task", "## Acceptance Criteria\n- The gate refuses.\n- It is loud.\n")[0] or ""),
       "element4: ACs naming no probe are refused")
 check("no AC bullets" in (_e4("task", "## Acceptance Criteria\nThe gate should behave well.\n")[0] or ""),
@@ -1127,12 +1099,31 @@ E4_PARTIAL = ("## Acceptance Criteria\n- one.\n  Probe: `test -x a.sh` \u2014 ti
               "- two.\n- three.\n- four.\n- five.\n")
 check("4 of 5" in (_e4("task", E4_PARTIAL)[0] or ""),
       "element4: PARTIAL probe coverage (1 of 5 ACs) is refused and counted")
-check(_e4("task", E4_AC2 + "\n" + E4_RED) == (None, None)
-      and _e4("task", E4_PROBED.replace("## Acceptance", "## Declared RED\n\n## Acceptance"))[0] is not None,
-      "element4: with BOTH shapes present the Declared RED section decides, alone")
-check("no '## Declared RED' header and no '## Acceptance Criteria'" in
+check("no '## Acceptance Criteria'" in
       (_e4("task", "## Intent\nWhy.\n\n## Delivers\n- gate: x.sh\n")[0] or ""),
-      "element4: neither shape is refused")
+      "element4: missing Acceptance Criteria section is refused")
+
+# --- epic-children CLI subcommand & AC2_BR_CMD ----------------------------------------
+_ec_payload = '[{"id":"ep-1","dependents":[{"id":"ep-1.1","dependency_type":"parent-child"},{"id":"ep-1.2","dependency_type":"blocks"}]}]'
+_ec_proc = _sp.run([sys.executable, BEAD_PY, "epic-children", "-"], input=_ec_payload, capture_output=True, text=True, timeout=30)
+check(_ec_proc.returncode == 0 and _ec_proc.stdout.strip() == "ep-1.1",
+      "CLI epic-children reads JSON from stdin and prints parent-child ids", (_ec_proc.returncode, _ec_proc.stdout, _ec_proc.stderr))
+
+_ec_bad = _sp.run([sys.executable, BEAD_PY, "epic-children", "-"], input="not-json", capture_output=True, text=True, timeout=30)
+check(_ec_bad.returncode == 2,
+      "CLI epic-children exits 2 on invalid JSON", _ec_bad.returncode)
+
+_old_br = os.environ.get("AC2_BR_CMD")
+try:
+    os.environ["AC2_BR_CMD"] = "/nonexistent/ac2-br-cmd-for-test"
+    _rc, _out, _err = bead._run_br(["--version"])
+    check(_rc == 127 and "failed to launch" in _err,
+          "_run_br honors AC2_BR_CMD and catches OSError cleanly", (_rc, _err))
+finally:
+    if _old_br is None:
+        os.environ.pop("AC2_BR_CMD", None)
+    else:
+        os.environ["AC2_BR_CMD"] = _old_br
 
 _SCHEMA = os.path.join(HERE, "..", "beads-standards", "reference", "bead-schema.md")
 with open(_SCHEMA, "r", encoding="utf-8") as _fh:

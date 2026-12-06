@@ -40,6 +40,11 @@ br_call() {
     printf '%s' "$out" >&2
     return 2
   fi
+  if ! { [ -n "$out" ] && printf '%s' "$out" | jq -e . >/dev/null 2>&1; }; then
+    echo "br_call: empty or non-JSON stdout from $br_cmd" >&2
+    [ -n "$out" ] && printf '%s\n' "$out" >&2
+    return 2
+  fi
   if printf '%s' "$out" | jq -e '.error' >/dev/null 2>&-; then
     # rc 0 but an error envelope on stdout — the shape that made stamp-refined read
     # "no labels held" and proceed. This is the refusal that envelope always meant.
@@ -47,4 +52,30 @@ br_call() {
     return 2
   fi
   printf '%s\n' "$out"
+}
+
+# br_issues <br-args…> — normalize any `br … --json` response (`[…]`, `{"issues":[…]}`,
+# `{"issue":{…}}`, or a bare `{…}` object) into a single JSON array `[…]`. Callers never
+# branch on which envelope a br subcommand chose.
+br_issues() {
+  local raw
+  raw=$(br_call "$@") || return $?
+  printf '%s' "$raw" | jq -c '
+    if type == "array" then .
+    elif type == "object" and has("issues") and (.issues | type == "array") then .issues
+    elif type == "object" and has("issue") and (.issue | type == "object") then [.issue]
+    elif type == "object" then [.]
+    else []
+    end
+  ' 2>/dev/null || { echo "br_issues: unparseable JSON from br" >&2; return 2; }
+}
+
+# br_one <br-args…> — normalize a single-bead `br show … --json` response (`[{…}]`, `{…}`,
+# or `{"issue":{…}}`) into a single JSON object `{…}`. Returns 2 if empty/unparseable.
+br_one() {
+  local raw obj
+  raw=$(br_issues "$@") || return $?
+  obj=$(printf '%s' "$raw" | jq -ce 'if length > 0 then .[0] else empty end' 2>/dev/null) \
+    || { echo "br_one: br returned no bead" >&2; return 2; }
+  printf '%s\n' "$obj"
 }

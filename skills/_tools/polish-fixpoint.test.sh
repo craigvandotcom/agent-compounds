@@ -40,6 +40,8 @@ echo "shell: ${ZSH_VERSION:+zsh $ZSH_VERSION}${BASH_VERSION:+bash $BASH_VERSION}
 mk_plan() { printf -- '---\ntitle: fixture\n---\n\nbody %s\n' "$1" > "$2"; }
 
 # --- 1. usage / NOT-GATED: nothing measured means nothing claimed --------------
+expect "-h prints usage + exit codes and exits 0" 0 "Exit codes" -- -h
+expect "--help prints usage + exit codes and exits 0" 0 "NOT-GATED" -- --help
 expect "missing --artifact -> NOT-GATED"        2 "NOT-GATED" -- --state "$W/s0" --round 1 --pre x
 expect "nonexistent artifact -> NOT-GATED"      2 "NOT-GATED" -- --state "$W/s0" --artifact "$W/nope.md" --round 1 --pre x
 mk_plan a "$W/p0.md"
@@ -247,7 +249,7 @@ OLD_PATH="$PATH"; PATH="$BIN:$PATH"; export PATH
 mk_set() {  # $1 = body token, $2 = path — three BEAD markers, epic + two children
   : > "$2"
   for id in ac-epic ac-epic.1 ac-epic.2; do
-    printf '<!-- BEAD:%s -->\n# %s — fixture\ntype: task · priority: 1 · labels: none\n\n%s\n<!-- /BEAD:%s -->\n\n' \
+    printf '<!-- BEAD:%s -->\n# %s — fixture\ntype: task · priority: 1 · labels: origin:ac-plan,unrefined\n\n## Intent\n%s\n\n## Acceptance Criteria\n- fails until built\n  Probe: `false` · tier: unit\n\n## Delivers\n- lint.sh\n\n## Consumes\n- none\n<!-- /BEAD:%s -->\n\n' \
       "$id" "$id" "$1" "$id" >> "$2"
   done
 }
@@ -272,6 +274,36 @@ BR_LOG="$W/br-fail.log"; : > "$BR_LOG"
 BR_FAIL=1; export BR_FAIL
 expect "a failed receipt post -> NOT-GATED"    2 "NOT-GATED receipt post failed for ac-epic" -- --mode bead --target ac-epic --state "$S7C" --artifact "$W/p7c.md" --round 2 --pre "$(sha "$W/p7c.md")" --findings 0
 unset BR_FAIL
+
+# bead mode with a RED validate -> REFUSED validate-red, nothing stamped
+S7D="$W/s7d"
+printf '<!-- BEAD:ac-bad -->\n# ac-bad — broken\ntype: task · priority: 1 · labels: origin:ac-plan,unrefined\n\n## Intent\nno ACs\n<!-- /BEAD:ac-bad -->\n' > "$W/p7d.md"
+PRE=$(sha "$W/p7d.md")
+printf '<!-- BEAD:ac-bad -->\n# ac-bad — broken\ntype: task · priority: 1 · labels: origin:ac-plan,unrefined\n\n## Intent\nstill no ACs\n<!-- /BEAD:ac-bad -->\n' > "$W/p7d.md"
+"$SCRIPT" --mode bead --target ac-bad --state "$S7D" --artifact "$W/p7d.md" --round 1 --pre "$PRE" >/dev/null 2>&1 || true
+expect "bead mode RED validate -> REFUSED validate-red" 1 "REFUSED validate-red" -- --mode bead --target ac-bad --state "$S7D" --artifact "$W/p7d.md" --round 2 --pre "$(sha "$W/p7d.md")" --findings 0
+
+# --- 7c. code and ui modes: non-dry-run pass + BR_FAIL=1 -> NOT-GATED ----------
+for m in code ui; do
+  SM="$W/s7c-$m"; mk_plan a "$W/p7c-$m.md"; PRE=$(sha "$W/p7c-$m.md")
+  mk_plan b "$W/p7c-$m.md"
+  BR_LOG="$W/br-$m.log"; export BR_LOG; : > "$BR_LOG"
+  "$SCRIPT" --mode "$m" --target "ac-$m-ok" --state "$SM" --artifact "$W/p7c-$m.md" --round 1 --pre "$PRE" >/dev/null 2>&1 || true
+  expect "$m mode non-dry-run -> STAMPED" 0 "STAMPED mode=$m round=2" -- --mode "$m" --target "ac-$m-ok" --state "$SM" --artifact "$W/p7c-$m.md" --round 2 --pre "$(sha "$W/p7c-$m.md")" --findings 0
+  if grep -q "^comments add ac-$m-ok$" "$BR_LOG"; then
+    PASS=$((PASS+1)); echo "ok   $m mode posted receipt to ac-$m-ok"
+  else
+    FAIL=$((FAIL+1)); echo "FAIL $m mode did not post receipt: $(cat "$BR_LOG")"
+  fi
+
+  SMF="$W/s7c-$m-fail"; mk_plan a "$W/p7c-$m-f.md"; PRE=$(sha "$W/p7c-$m-f.md")
+  mk_plan b "$W/p7c-$m-f.md"
+  BR_LOG="$W/br-$m-fail.log"; : > "$BR_LOG"
+  "$SCRIPT" --mode "$m" --target "ac-$m-fail" --state "$SMF" --artifact "$W/p7c-$m-f.md" --round 1 --pre "$PRE" >/dev/null 2>&1 || true
+  BR_FAIL=1; export BR_FAIL
+  expect "$m mode failed receipt post -> NOT-GATED" 2 "NOT-GATED receipt post failed for ac-$m-fail" -- --mode "$m" --target "ac-$m-fail" --state "$SMF" --artifact "$W/p7c-$m-f.md" --round 2 --pre "$(sha "$W/p7c-$m-f.md")" --findings 0
+  unset BR_FAIL
+done
 PATH="$OLD_PATH"; export PATH
 
 # --- 8. the engine SPAWNS NOTHING ---------------------------------------------

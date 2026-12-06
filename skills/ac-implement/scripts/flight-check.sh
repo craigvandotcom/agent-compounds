@@ -41,7 +41,6 @@
 # the refine lane, and the batch report carries the reason
 # as one `stale-stamp: <id> — <reason>` line. The bare label is never trusted past this point.
 #
-
 # THE RECEIPT: this script is its ONLY WRITER, and it writes at the moment RED is OBSERVED.
 # The receipt anchors WHEN — this bead's named probe failed before the diff existed. It does
 # not attempt to prove the diff CAUSED the later GREEN: that is a judgement, it belongs to
@@ -79,6 +78,10 @@
 #
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+TOOLS_DIR="$(cd "$SCRIPT_DIR/../../_tools" 2>/dev/null && pwd -P)"
+BR="${AC2_BR_CMD:-br}"
+
 BEAD=""
 BODY_FILE="${AC2_BEAD_BODY_FILE:-}"
 ROOT=""
@@ -91,7 +94,7 @@ while [ $# -gt 0 ]; do
     --root)          ROOT="${2:-}"; shift 2 ;;
     --print-receipt) PRINT_RECEIPT=1; shift ;;
     --check-only)    CHECK_ONLY=1; shift ;;
-    -h|--help)       sed -n '2,60p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help)       awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
     -*)              echo "NOT-GATED: unknown option '$1'" >&2; echo "NEXT: handback" >&2; exit 2 ;;
     *)               [ -z "$BEAD" ] && BEAD="$1" || { echo "NOT-GATED: unexpected argument '$1'" >&2; echo "NEXT: handback" >&2; exit 2; }; shift ;;
   esac
@@ -105,68 +108,81 @@ if [ -z "$ROOT" ]; then
   # lands inside the skills checkout (or .agents/) and every repo-relative probe
   # dies with FileNotFoundError. Derive from the calling repo's git toplevel.
   ROOT=$(git rev-parse --show-toplevel 2>/dev/null) \
-    || ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd) \
+    || ROOT=$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd) \
     || ROOT="$PWD"
 fi
 [ -d "$ROOT" ] || { echo "NOT-GATED: repo root '$ROOT' is not a directory" >&2; echo "NEXT: handback" >&2; exit 2; }
 
 # The ONE br_call invocation shape (ac-heyt.3); a refusal below is a NOT-GATED /
-# keep-stamped routing, never empty data. Sourced before the cd: BASH_SOURCE may be
-# relative, so the absolute helper path must resolve from the original cwd.
+# keep-stamped routing, never empty data. Derived from SCRIPT_DIR before cd.
 # shellcheck source=br-call.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/br-call.sh" 2>/dev/null \
+. "$TOOLS_DIR/br-call.sh" 2>/dev/null \
   || { echo "NOT-GATED: br-call.sh helper missing — br reads cannot be verified" >&2; echo "NEXT: handback" >&2; exit 2; }
 
 cd "$ROOT" || { echo "NOT-GATED: cannot enter repo root '$ROOT'" >&2; echo "NEXT: handback" >&2; exit 2; }
 
 # --- helpers ---------------------------------------------------------------------------
 
-# premise_failed <CLASS> <detail…> — record; the router runs once, at the end.
+# premise_failed <CLASS> <detail…> — accumulate every premise failure; the router runs once, at the end.
 FAIL_CLASS=""
 FAIL_DETAIL=""
+FAIL_COUNT=0
+FAIL_REPORT=""
 premise_failed() {
-  FAIL_CLASS="$1"; shift
-  FAIL_DETAIL="$*"
-  echo "PREMISE-FAILED: ${FAIL_CLASS} — ${FAIL_DETAIL}"
+  local cls="$1"; shift
+  local detail="$*"
+  [ -z "$FAIL_CLASS" ] && { FAIL_CLASS="$cls"; FAIL_DETAIL="$detail"; }
+  FAIL_COUNT=$(( FAIL_COUNT + 1 ))
+  FAIL_REPORT="${FAIL_REPORT:+${FAIL_REPORT}
+}- ${cls}: ${detail}"
+  echo "PREMISE-FAILED: ${cls} — ${detail}"
 }
 
 # route — comment, prefix the title, unclaim. A premise failure is a routing decision.
 route_premise_failure() {
   local msg_file note
-  note="Premise failure: ${FAIL_CLASS} — ${FAIL_DETAIL}
+  if [ "$FAIL_COUNT" -gt 1 ]; then
+    note="Premise failure ($FAIL_COUNT failures accumulated):
+${FAIL_REPORT}
 Detected by flight-check.sh at claim, against the tree at $(git rev-parse --short HEAD 2>/dev/null || echo unknown).
 Freshness key: ${STAMP_FRESHNESS_KEY:-unavailable}.
 The bead is not flyable as written: re-refine it against the tree that exists."
+  else
+    note="Premise failure: ${FAIL_CLASS} — ${FAIL_DETAIL}
+Detected by flight-check.sh at claim, against the tree at $(git rev-parse --short HEAD 2>/dev/null || echo unknown).
+Freshness key: ${STAMP_FRESHNESS_KEY:-unavailable}.
+The bead is not flyable as written: re-refine it against the tree that exists."
+  fi
   msg_file=$(mktemp "${TMPDIR:-/tmp}/ac-flight-premise.XXXXXX") || { echo "NOT-GATED: cannot write the premise comment" >&2; echo "NEXT: handback" >&2; return 2; }
   printf '%s\n' "$note" >"$msg_file"
 
   local title new_title
   title=""
-  if [ "${AC2_DRY_RUN:-0}" != "1" ] && command -v br >/dev/null 2>&1; then
-    title=$(br_call show "$BEAD" --json </dev/null \
-      | jq -r 'if type == "array" then .[0] else . end | .title // ""' 2>/dev/null) \
+  if [ "${AC2_DRY_RUN:-0}" != "1" ] && command -v "$BR" >/dev/null 2>&1; then
+    title=$(br_one show "$BEAD" --json </dev/null \
+      | jq -r '.title // ""' 2>/dev/null) \
       || title=""
   fi
   case "$title" in PREMISE-FAILED:*) new_title="$title" ;; *) new_title="PREMISE-FAILED: ${title}" ;; esac
 
   if [ "${AC2_DRY_RUN:-0}" = "1" ]; then
-    echo "ROUTE (dry-run): br comments add $BEAD -f $msg_file"
-    echo "ROUTE (dry-run): br update $BEAD --title <PREMISE-FAILED-prefixed title>"
-    echo "ROUTE (dry-run): br update $BEAD --status open --assignee ''"
+    echo "ROUTE (dry-run): $BR comments add $BEAD -f $msg_file"
+    echo "ROUTE (dry-run): $BR update $BEAD --title <PREMISE-FAILED-prefixed title>"
+    echo "ROUTE (dry-run): $BR update $BEAD --status open --assignee ''"
     return 0
   fi
 
-  if ! command -v br >/dev/null 2>&1; then
-    echo "NOT-GATED: br is not on PATH — the premise failure could not be ROUTED (comment/title/unclaim)." >&2
+  if ! command -v "$BR" >/dev/null 2>&1; then
+    echo "NOT-GATED: $BR is not on PATH — the premise failure could not be ROUTED (comment/title/unclaim)." >&2
     echo "NOT-GATED: do it by hand, then pick the next bead. Message body: $msg_file" >&2
     echo "NEXT: handback" >&2
     return 2
   fi
-  br comments add "$BEAD" -f "$msg_file" </dev/null >/dev/null 2>&1 \
+  "$BR" comments add "$BEAD" -f "$msg_file" </dev/null >/dev/null 2>&1 \
     || echo "warn: could not add the premise comment to $BEAD" >&2
-  [ -n "$title" ] && { br update "$BEAD" --title "$new_title" </dev/null >/dev/null 2>&1 \
+  [ -n "$title" ] && { "$BR" update "$BEAD" --title "$new_title" </dev/null >/dev/null 2>&1 \
     || echo "warn: could not prefix the title of $BEAD" >&2; }
-  br update "$BEAD" --status open --assignee "" </dev/null >/dev/null 2>&1 \
+  "$BR" update "$BEAD" --status open --assignee "" </dev/null >/dev/null 2>&1 \
     || echo "warn: could not unclaim $BEAD" >&2
   rm -f "$msg_file"
   return 0
@@ -181,10 +197,10 @@ trap cleanup EXIT
 if [ -n "$BODY_FILE" ]; then
   [ -r "$BODY_FILE" ] || { echo "NOT-GATED: body file '$BODY_FILE' is unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
   cat "$BODY_FILE" >"$BODY"
-elif command -v br >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  br_call show "$BEAD" --json \
-    | jq -r 'if type == "array" then .[0] else . end | .description // ""' >"$BODY" \
-    || { echo "NOT-GATED: br_call show refused — the bead's premises are unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
+elif command -v "$BR" >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  br_one show "$BEAD" --json \
+    | jq -r '.description // ""' >"$BODY" \
+    || { echo "NOT-GATED: br_one show refused — the bead's premises are unreadable" >&2; echo "NEXT: handback" >&2; exit 2; }
 else
   echo "NOT-GATED: no --body-file and br/jq unavailable — the bead's premises are unreadable" >&2
   echo "NEXT: handback" >&2
@@ -218,21 +234,21 @@ echo "flight-check: $BEAD @ $(git rev-parse --short HEAD 2>/dev/null || echo no-
 # RED loop's own timeout ever ran. Calling only the non-executing functions this leg actually
 # needs avoids both problems. Fail-closed per the plan: bead.py missing, unreadable, or
 # crashing is NOT-GATED, never a silent pass.
-BEAD_PY_TOOL="${BEAD_PY_TOOL:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/bead.py}"
+BEAD_PY_TOOL="${BEAD_PY_TOOL:-$TOOLS_DIR/bead.py}"
 CONSUME_LINES=$(awk '/^## Consumes/{f=1;next} /^## /{f=0} f' "$BODY" \
   | grep -Ec -- '->|→' || true)
-if [ -z "$FAIL_CLASS" ]; then
-  if [ ! -f "$BEAD_PY_TOOL" ]; then
-    echo "NOT-GATED: bead.py not found at '$BEAD_PY_TOOL' — Consumes/probe-shape cannot be checked; refusing rather than trusting it" >&2
-    echo "NEXT: handback" >&2
-    exit 2
-  fi
-  if ! command -v python3 >/dev/null 2>&1; then
-    echo "NOT-GATED: python3 is not on PATH — bead.py cannot be called; refusing rather than trusting it" >&2
-    echo "NEXT: handback" >&2
-    exit 2
-  fi
-  BEAD_CHECK_OUT=$(python3 -c '
+CONSUMES_FAILED=0
+if [ ! -f "$BEAD_PY_TOOL" ]; then
+  echo "NOT-GATED: bead.py not found at '$BEAD_PY_TOOL' — Consumes/probe-shape cannot be checked; refusing rather than trusting it" >&2
+  echo "NEXT: handback" >&2
+  exit 2
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "NOT-GATED: python3 is not on PATH — bead.py cannot be called; refusing rather than trusting it" >&2
+  echo "NEXT: handback" >&2
+  exit 2
+fi
+BEAD_CHECK_OUT=$(python3 -c '
 import os, sys
 
 try:
@@ -257,8 +273,8 @@ try:
             refused.append(("RED", "banned probe shape: `%s` — %s" % (p, reason)))
 
     if refused:
-        cls, msg = refused[0]
-        print("REFUSED %s %s" % (cls, msg))
+        for cls, msg in refused:
+            print("REFUSED %s %s" % (cls, msg))
         sys.exit(1)
     print("OK")
     sys.exit(0)
@@ -268,26 +284,31 @@ except Exception as exc:
     print("NOT-GATED bead.py crashed: %s" % exc)
     sys.exit(2)
 ' "$BEAD_PY_TOOL" "$BODY" 2>&1); BEAD_CHECK_RC=$?
-  case "$BEAD_CHECK_RC" in
-    0) : ;;
-    1)
-      case "$BEAD_CHECK_OUT" in
-        "REFUSED CONSUMES "*) premise_failed CONSUMES "${BEAD_CHECK_OUT#REFUSED CONSUMES }" ;;
-        "REFUSED RED "*)      premise_failed RED "${BEAD_CHECK_OUT#REFUSED RED }" ;;
+case "$BEAD_CHECK_RC" in
+  0) : ;;
+  1)
+    CONSUMES_FAILED=1
+    while IFS= read -r bcline; do
+      [ -n "$bcline" ] || continue
+      case "$bcline" in
+        "REFUSED CONSUMES "*) premise_failed CONSUMES "${bcline#REFUSED CONSUMES }" ;;
+        "REFUSED RED "*)      premise_failed RED "${bcline#REFUSED RED }" ;;
         *)
-          echo "NOT-GATED: bead.py produced an unrecognised refusal — $BEAD_CHECK_OUT" >&2
+          echo "NOT-GATED: bead.py produced an unrecognised refusal — $bcline" >&2
           echo "NEXT: handback" >&2
           exit 2 ;;
       esac
-      ;;
-    *)
-      echo "NOT-GATED: bead.py could not verify $BEAD (exit $BEAD_CHECK_RC) — $BEAD_CHECK_OUT" >&2
-      echo "NEXT: handback" >&2
-      exit 2
-      ;;
-  esac
-fi
-[ -z "$FAIL_CLASS" ] && echo "flight-check: CONSUMES ok ($CONSUME_LINES resolved)"
+    done <<EOF
+$BEAD_CHECK_OUT
+EOF
+    ;;
+  *)
+    echo "NOT-GATED: bead.py could not verify $BEAD (exit $BEAD_CHECK_RC) — $BEAD_CHECK_OUT" >&2
+    echo "NEXT: handback" >&2
+    exit 2
+    ;;
+esac
+[ "$CONSUMES_FAILED" -eq 0 ] && echo "flight-check: CONSUMES ok ($CONSUME_LINES resolved)"
 
 # --- Refusal 2: ENVIRONMENT -------------------------------------------------------------
 # Environment and infra preconditions are checked, NOT merely artifact existence. Declared
@@ -300,42 +321,37 @@ fi
 # genuine RED — that is a false RED, and a false RED is a fabricated causal claim.
 
 ENV_CHECKED=0
-if [ -z "$FAIL_CLASS" ]; then
-  while IFS= read -r v; do
-    [ -n "$v" ] || continue
-    ENV_CHECKED=$(( ENV_CHECKED + 1 ))
-    if [ -z "${!v:-}" ]; then
-      premise_failed ENVIRONMENT "required environment variable '$v' is unset or empty in this environment"
-      break
-    fi
-  done <<EOF
+ENV_FAILED=0
+while IFS= read -r v; do
+  [ -n "$v" ] || continue
+  ENV_CHECKED=$(( ENV_CHECKED + 1 ))
+  if [ -z "${!v:-}" ]; then
+    ENV_FAILED=1
+    premise_failed ENVIRONMENT "required environment variable '$v' is unset or empty in this environment"
+  fi
+done <<EOF
 $(grep -oE 'Requires-env:[[:space:]]*[A-Za-z_][A-Za-z0-9_]*' "$BODY" | sed -E 's/.*:[[:space:]]*//' | sort -u)
 EOF
-fi
-if [ -z "$FAIL_CLASS" ]; then
-  while IFS= read -r c; do
-    [ -n "$c" ] || continue
-    ENV_CHECKED=$(( ENV_CHECKED + 1 ))
-    command -v "$c" >/dev/null 2>&1 || {
-      premise_failed ENVIRONMENT "required command '$c' does not resolve on this PATH"
-      break
-    }
-  done <<EOF
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  ENV_CHECKED=$(( ENV_CHECKED + 1 ))
+  command -v "$c" >/dev/null 2>&1 || {
+    ENV_FAILED=1
+    premise_failed ENVIRONMENT "required command '$c' does not resolve on this PATH"
+  }
+done <<EOF
 $(grep -oE 'Requires-command:[[:space:]]*[A-Za-z0-9_.-]+' "$BODY" | sed -E 's/.*:[[:space:]]*//' | sort -u)
 EOF
-fi
-if [ -z "$FAIL_CLASS" ]; then
-  while IFS= read -r p; do
-    [ -n "$p" ] || continue
-    ENV_CHECKED=$(( ENV_CHECKED + 1 ))
-    [ -e "$p" ] || {
-      premise_failed ENVIRONMENT "required infra path '$p' does not exist on this tree"
-      break
-    }
-  done <<EOF
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  ENV_CHECKED=$(( ENV_CHECKED + 1 ))
+  [ -e "$p" ] || {
+    ENV_FAILED=1
+    premise_failed ENVIRONMENT "required infra path '$p' does not exist on this tree"
+  }
+done <<EOF
 $(grep -oE 'Requires-file:[[:space:]]*[^[:space:]]+' "$BODY" | sed -E 's/.*:[[:space:]]*//' | sort -u)
 EOF
-fi
 
 # --- the probes -------------------------------------------------------------------------
 # Canonical extractor (bead-schema.md § The probe rule): the command sits alone in single
@@ -351,23 +367,21 @@ if [ -z "$FAIL_CLASS" ] && [ "$PROBE_COUNT" -eq 0 ]; then
   exit 2
 fi
 
-if [ -z "$FAIL_CLASS" ]; then
-  while IFS= read -r pr; do
-    [ -n "$pr" ] || continue
-    lead=$(printf '%s' "$pr" | awk '{print $1}')
-    case "$lead" in
-      ''|'#'|*=*) continue ;;
-    esac
-    ENV_CHECKED=$(( ENV_CHECKED + 1 ))
-    command -v "$lead" >/dev/null 2>&1 || {
-      premise_failed ENVIRONMENT "probe '$pr' leads with '$lead', which does not resolve on this PATH — its RED would be a false RED"
-      break
-    }
-  done <<EOF
+while IFS= read -r pr; do
+  [ -n "$pr" ] || continue
+  lead=$(printf '%s' "$pr" | awk '{print $1}')
+  case "$lead" in
+    ''|'#'|*=*) continue ;;
+  esac
+  ENV_CHECKED=$(( ENV_CHECKED + 1 ))
+  command -v "$lead" >/dev/null 2>&1 || {
+    ENV_FAILED=1
+    premise_failed ENVIRONMENT "probe '$pr' leads with '$lead', which does not resolve on this PATH — its RED would be a false RED"
+  }
+done <<EOF
 $PROBES
 EOF
-fi
-[ -z "$FAIL_CLASS" ] && echo "flight-check: ENVIRONMENT ok ($ENV_CHECKED precondition(s))"
+[ "$ENV_FAILED" -eq 0 ] && echo "flight-check: ENVIRONMENT ok ($ENV_CHECKED precondition(s))"
 
 # --- Refusal 3: PERISHABLE --------------------------------------------------------------
 # A perishable claim is external state the bead's plan rests on that nothing on the tree
@@ -376,22 +390,21 @@ fi
 # and RE-RUN here, at claim, because the refine-time answer is exactly the thing that decays.
 
 PERISH_CHECKED=0
-if [ -z "$FAIL_CLASS" ]; then
-  while IFS= read -r pl; do
-    [ -n "$pl" ] || continue
-    claim=$(printf '%s' "${pl%%::*}" | sed -E 's/[[:space:]]+$//')
-    cmd=$(printf '%s' "${pl#*::}" | sed -E 's/^[[:space:]]+//')
-    [ -n "$cmd" ] || continue
-    PERISH_CHECKED=$(( PERISH_CHECKED + 1 ))
-    if ! sh -c "$cmd" >/dev/null 2>&1 </dev/null; then
-      premise_failed PERISHABLE "the claim '$claim' no longer holds — re-asserting it with \`$cmd\` failed"
-      break
-    fi
-  done <<EOF
+PERISH_FAILED=0
+while IFS= read -r pl; do
+  [ -n "$pl" ] || continue
+  claim=$(printf '%s' "${pl%%::*}" | sed -E 's/[[:space:]]+$//')
+  cmd=$(printf '%s' "${pl#*::}" | sed -E 's/^[[:space:]]+//')
+  [ -n "$cmd" ] || continue
+  PERISH_CHECKED=$(( PERISH_CHECKED + 1 ))
+  if ! sh -c "$cmd" >/dev/null 2>&1 </dev/null; then
+    PERISH_FAILED=1
+    premise_failed PERISHABLE "the claim '$claim' no longer holds — re-asserting it with \`$cmd\` failed"
+  fi
+done <<EOF
 $(grep -oE 'Perishable:[[:space:]]*.*::.*' "$BODY" | sed -E 's/^Perishable:[[:space:]]*//')
 EOF
-fi
-[ -z "$FAIL_CLASS" ] && echo "flight-check: PERISHABLE ok ($PERISH_CHECKED claim(s) re-asserted)"
+[ "$PERISH_FAILED" -eq 0 ] && echo "flight-check: PERISHABLE ok ($PERISH_CHECKED claim(s) re-asserted)"
 
 # --- Refusal 5: STALE-STAMP — the `refined` stamp re-gated where it is spent (ac-l7xt) ---
 # A stamp is only as valid as the contract it was written under, and nothing re-checks an
@@ -413,7 +426,7 @@ fi
 # gate it has never actually run.
 FLIGHT_DIR="${AC2_FLIGHT_DIR:-$(git rev-parse --git-common-dir 2>/dev/null || echo .)/ac-flight}"
 RECEIPT_FILE="$FLIGHT_DIR/${BEAD}.flight-receipt"
-STAMP_GATE="${STAMP_GATE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_tools" 2>/dev/null && pwd)/stamp-refined.sh}"
+STAMP_GATE="${STAMP_GATE:-$TOOLS_DIR/stamp-refined.sh}"
 STAMP_SKIPPED=0
 CURRENT_TREE=$(git rev-parse HEAD 2>/dev/null || echo no-git)
 TRACKED_TREE_STATE=clean
@@ -476,7 +489,7 @@ if [ -z "$FAIL_CLASS" ] && [ "$CHECK_ONLY" -eq 0 ]; then
     echo "NEXT: handback" >&2
     exit 2
   fi
-  if ! command -v br >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+  if ! command -v "$BR" >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
     echo "NOT-GATED: br/jq unavailable — the refined stamp cannot be re-gated; refusing rather than trusting it" >&2
     echo "NEXT: handback" >&2
     exit 2
@@ -641,11 +654,20 @@ printf '%s\n\n' "$RECEIPT" >>"$RECEIPT_FILE" 2>/dev/null \
 
 printf '%s\n' "$RECEIPT"
 echo "flight-check: RED observed — receipt appended to ${RECEIPT_FILE}"
-# Post it to the bead: close-gate cites a receipt only when the row carries it.
+# Post it to the bead via temp file (never inline argv): close-gate cites a receipt only when the row carries it.
 if [ "${AC2_DRY_RUN:-0}" = "1" ]; then
-  echo "POST (dry-run): br comments add $BEAD <this receipt>"
-elif ! br comments add "$BEAD" "$RECEIPT" </dev/null >/dev/null 2>&1; then
-  echo "warn: could not post the receipt to $BEAD — close-gate will fresh-verify instead" >&2
+  echo "POST (dry-run): $BR comments add $BEAD -f <receipt-file>"
+else
+  rf=$(mktemp "${TMPDIR:-/tmp}/ac-flight-receipt.XXXXXX") || rf=""
+  if [ -n "$rf" ]; then
+    printf '%s\n' "$RECEIPT" >"$rf"
+    if ! "$BR" comments add "$BEAD" -f "$rf" </dev/null >/dev/null 2>&1; then
+      echo "warn: could not post the receipt to $BEAD — close-gate will fresh-verify instead" >&2
+    fi
+    rm -f "$rf"
+  else
+    echo "warn: could not create scratch file to post the receipt to $BEAD — close-gate will fresh-verify instead" >&2
+  fi
 fi
 [ "$PRINT_RECEIPT" -eq 1 ] && cat "$RECEIPT_FILE"
 exit 0

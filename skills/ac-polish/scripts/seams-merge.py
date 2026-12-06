@@ -159,18 +159,18 @@ def parse_report(path):
     out = {"reader": os.path.splitext(os.path.basename(path))[0], "lens": None, "resolved": "", "map": [], "diag": [], "malformed": []}
     section, header_seen = None, False
     for raw in text.splitlines():
-        s = raw.strip().strip("*").strip()
+        s = raw.strip().lstrip("#* \t").rstrip("* \t")
         low = s.lower()
         if low.startswith("lens:"):
-            out["lens"] = slug(s.split(":", 1)[1])
+            out["lens"] = first_word(s.split(":", 1)[1]).strip("`*")
             if out["lens"] not in LENSES:
                 die2(f"{path}: LENS must be object, flow or boundary (got '{out['lens']}')")
             continue
         if low.startswith("target resolved to:"):
             out["resolved"] = s.split(":", 1)[1].strip(); continue
-        if low.startswith("map:"):
+        if low == "map" or low.startswith("map:"):
             section, header_seen = "map", False; continue
-        if low.startswith("diagnosis:"):
+        if low == "diagnosis" or low.startswith("diagnosis:"):
             section, header_seen = "diag", False; continue
         cells = split_row(raw)
         if cells is None or section is None or is_separator(cells):
@@ -713,7 +713,7 @@ def load_form(cell):
     """The form word of a load cell. Like first_word, but `n/a` must survive: the slash is
     part of the form, not a separator."""
     c = re.sub(r"^[`*\s]+", "", cell.strip()).lower()
-    return re.split(r"[\s—–]+", c)[0] if c else ""
+    return re.split(r"[\s—–:(,;]+", c)[0].strip("`*") if c else ""
 
 
 def load_json_map(path):
@@ -777,7 +777,7 @@ def oracle_of(cell):
     """The command after `oracle:` — the rest of the cell, stripped of wrapper backticks. One
     command, run verbatim from the repo root; a reader that joins two with ` · ` wrote a
     command that does not exist, and validation drops it like any other."""
-    cmd = cell.split("oracle:", 1)[1]
+    cmd = re.split(r"oracle:", cell, maxsplit=1, flags=re.IGNORECASE)[1]
     return cmd.strip().strip("`").strip().replace("\\|", "|")
 
 
@@ -804,42 +804,55 @@ def parse_load_report(path, edges):
         text = open(path, encoding="utf-8").read()
     except OSError as e:
         die2(f"cannot read report {path}: {e}")
-    cells, fenced, seen = {}, [], set()
+    cells, fenced, seen, errors = {}, [], set(), []
     intable = False
     for raw in text.splitlines():
         row = split_row(raw)
         if row is None:
             intable = False
             continue
-        if [c.lower() for c in row] == LOAD_HDR:
+        if [c.strip().strip("`* ").lower() for c in row] == LOAD_HDR:
             intable = True
             continue
         if not intable or is_separator(row):
             continue
         if len(row) != 4:
-            die2(f"{path}: LOAD row has {len(row)} cells, expected 4: {raw[:80]}")
+            errors.append(f"{path}: LOAD row has {len(row)} cells, expected 4: {raw[:80]}")
+            continue
         k = row[0].strip().strip("`").strip()
         if k not in edges:
             fenced.append(k)
             continue
         if k in seen:
-            die2(f"{path}: edge `{k}` appears twice — one row per edge on the map")
+            errors.append(f"{path}: edge `{k}` appears twice — one row per edge on the map")
+            continue
         seen.add(k)
-        cells[k] = {}
+        row_cells = {}
+        row_ok = True
         for ld, cell in zip(LOADS, row[1:]):
             if not cell.strip():
-                die2(f"{path}: `{k}` has an empty {ld} cell — every edge carries every load; a cell you cannot "
-                     "back with a command is `unmeasured`")
+                errors.append(f"{path}: `{k}` has an empty {ld} cell — every edge carries every load; a cell you cannot "
+                              "back with a command is `unmeasured`")
+                row_ok = False
+                continue
             w = load_form(cell)
             if w not in CELL_FORMS:
-                die2(f"{path}: `{k}` {ld} cell must start with measured, n/a or unmeasured (got '{w}'): {cell[:80]}")
-            if w == "measured" and "oracle:" not in cell:
-                die2(f"{path}: `{k}` {ld} is measured but carries no `oracle: <command>`: {cell[:80]}")
-            cells[k][ld] = cell.strip()
-    missing = [k for k in edges if k not in cells]
+                errors.append(f"{path}: `{k}` {ld} cell must start with measured, n/a or unmeasured (got '{w}'): {cell[:80]}")
+                row_ok = False
+                continue
+            if w == "measured" and not re.search(r"oracle:", cell, re.IGNORECASE):
+                errors.append(f"{path}: `{k}` {ld} is measured but carries no `oracle: <command>`: {cell[:80]}")
+                row_ok = False
+                continue
+            row_cells[ld] = cell.strip()
+        if row_ok:
+            cells[k] = row_cells
+    missing = [k for k in edges if k not in seen]
     if missing:
-        die2(f"report covers {len(cells)} of {len(edges)} edges on the map — the round did not happen. Missing: "
-             + " · ".join(f"`{k}`" for k in missing))
+        errors.append(f"report covers {len(seen)} of {len(edges)} edges on the map — the round did not happen. Missing: "
+                      + " · ".join(f"`{k}`" for k in missing))
+    if errors:
+        die2("\n  ".join(errors))
     return cells, fenced
 
 
@@ -1016,7 +1029,9 @@ def main(argv):
     lh.add_argument("--state", required=True)
     try:
         a = p.parse_args(argv)
-    except SystemExit:
+    except SystemExit as e:
+        if e.code == 0:
+            return 0
         die2("bad arguments (see --help)")
     if a.cmd is None:
         die2("a subcommand is required: round | handoff | load | load-handoff")
