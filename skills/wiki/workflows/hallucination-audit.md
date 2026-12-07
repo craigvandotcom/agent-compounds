@@ -25,13 +25,7 @@ monthly — the adversarial spot-check that complements the review's exhaustive-
 
 ## Steps
 
-1. **Sample.** From every `status: draft` or `status: canonical` page across all live
-   wiki domains (`<org>/wiki/` is the only live one today), extract every sentence
-   carrying a `[[wikilink]]` citation. Assign each a stable index (page + line number) and
-   pick **5 at random** (a simple seeded/uniform draw — the point is unbiased sampling,
-   not statistical rigor at this volume). Record the sample list in the audit's output
-   (page, line, claim text, cited slug) before tracing anything — committing to the
-   sample first prevents post-hoc cherry-picking of easy-to-verify claims.
+1. **Sample (deterministic).** Run `python3 <this skill>/scripts/audit-sample.py sample --wiki-dir <org>/wiki --n 5 --seed "$(date +%Y-%m-%d)"` to scan every `status: draft` or `status: canonical` page, extract every line carrying a `[[wikilink]]` citation, and draw **5 at random** with a reproducible seed. Record the sample list (`seed`, `page`, `line`, `claim`, `slugs`) in the audit's output before tracing anything — committing to the sample first prevents post-hoc cherry-picking of easy-to-verify claims.
 2. **Trace each claim to its cited source.** For each of the 5: open the cited
    `[[slug]]` (resolves to a memory-home note, an `alignment/decisions/` note, or another
    `wiki/` note per the cross-home resolution `memory-lint.py` already proves for link
@@ -59,12 +53,7 @@ monthly — the adversarial spot-check that complements the review's exhaustive-
    create-vs-update judgment, the `status: draft` review gate) needs a sharper edge, not
    just a one-off fix. Propose the skill edit the same way (a `skill-improvement`
    proposal → bead), don't hand-edit `SKILL.md` directly from this workflow.
-5. **Record the run.** Whether the sample came back clean or not, this is a first-class
-   valid outcome either way — write a one-paragraph note (page: audit date, sample of 5 with
-   disposition, any beads filed) somewhere durable so trend-over-time is visible later
-   (e.g. append to a running log if/when this audit accumulates enough runs to warrant
-   one — for the first several runs, the beads filed + this workflow's own git history
-   are the record; don't build a dashboard for n<5 runs).
+5. **Record the run (machine-readable liveness stamp).** Whether the sample came back clean or not, append one JSONL entry via `python3 <this skill>/scripts/audit-sample.py record --log .compounds/state/wiki-audit-runs.jsonl --seed <seed> --sampled <N> --traceable <T> --overstated <O> --untraceable <U> --beads "<comma-ids>"` so silent stops and trend-over-time are mechanically visible.
 
 ## Output
 

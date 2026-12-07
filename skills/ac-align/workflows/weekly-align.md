@@ -18,40 +18,30 @@ ingest → scan → alignment audit → sequencing), then follow REVIEW-mode beh
 
 ## Run skeleton
 
-### 0. Preflight
+### 0. Preflight & isolate
 
-- **Resolve the repo trunk first, through the shared resolver:**
+- **Isolate in a throwaway worktree beside the checkout** (never mutate the live checkout or fail on concurrent local edits):
   ```bash
-  TRUNK_TOOL="$PWD/.claude/skills/_tools/trunk.sh"
-  [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="skills/_tools/trunk.sh"
-  TRUNK="$(bash "$TRUNK_TOOL")" || exit 2
+  APP_ROOT=$(git rev-parse --show-toplevel)
+  TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"
+  [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="$APP_ROOT/skills/_tools/trunk.sh"
+  TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2
+  WT="$(dirname "$APP_ROOT")/.ac-align-wt-$(basename "$APP_ROOT")-$$"
+  git -C "$APP_ROOT" fetch origin "$TRUNK"
+  git -C "$APP_ROOT" worktree add --detach "$WT" "origin/$TRUNK"
+  cd "$WT"
+  export BEADS_DB="$WT/.beads/beads.db"
+  br sync --import-only --rebuild
   ```
+- Always remove the worktree on exit (`git -C "$APP_ROOT" worktree remove --force "$WT" && git -C "$APP_ROOT" worktree prune`).
+- **No Agent-Mail reservation** — this headless job runs in an isolated worktree and commits with `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}"`.
 
-- **Branch guard (first, before anything else):** `git branch --show-current` must equal
-  `$TRUNK`. If it doesn't — **ABORT the entire run**: Slack `degraded` with reason
-  `branch-guard: <branch> checked out`, zero writes, retry next cycle. A wave branch left
-  checked out on the scheduler's cwd must never receive a weekly-align commit.
-- Verify the Slack channel `$ALIGN_SLACK_CHANNEL` (fallback `$DEFAULT_SLACK_CHANNEL`)
-  resolves before anything else.
-- **No Agent-Mail reservation** (a raw scheduler `prompt_file` run isn't a self-registering
-  entry point → would no-op; `agent-mail-project-keying-gotcha`).
-
-### 1. Sync + abort-on-contention
-
-```bash
-git pull --ff-only                # the app checkout; rebase/merge/reset deny-listed
-```
-
-If the pull can't fast-forward OR `git status --porcelain _backlog/ _plans/` shows another
-actor's dirt → **ABORT** (Slack `degraded`, zero writes), retry next cycle.
-
-### 2–4. Run ac-align REVIEW (Phases 1–4 + emit)
+### 1–4. Run ac-align REVIEW (Phases 1–4 + emit)
 
 Run the skill's Phases 1–4. At **Phase 4.5**, do NOT `AskUserQuestion` and do NOT `git mv`.
 Instead **emit** the scored `pool → active` promotion slate:
 
-- **Dedup first:** skip if an open `pipeline-proposal` bead already covers this slate (the
-  populated `bead:` slot is the idempotency marker).
+- **Dedup first (deterministic):** run `bash "$APP_ROOT/.claude/skills/ac-align/scripts/proposal-dedup.sh" --slug <slug>` (fallback `skills/ac-align/scripts/proposal-dedup.sh`). Exit `1` (`DUPLICATE <id>`) → skip emitting; exit `2` (`NOT-GATED`) → abort degraded.
 Bead creation per `beads-standards/reference/bead-conventions.md` — types, unrefined-at-creation, anchor-dedupe, body template.
 
 - **Atomic emit:** `br create "<title>" -t decision --labels "origin:ac-align,human-gate,pipeline-proposal"
@@ -63,24 +53,19 @@ Bead creation per `beads-standards/reference/bead-conventions.md` — types, unr
 
 Skip Phase 6 entirely. Apply nothing — active/ and pool/ counts are unchanged by this run.
 
-### 5. Commit + push (pathspec-scoped, this app's repo only)
-
-Re-verify the branch guard immediately before committing: `git branch --show-current` must
-still equal `$TRUNK`. A concurrent session can switch the checked-out branch between preflight
-(step 0) and this step (TOCTOU) — if it's no longer `$TRUNK`, **ABORT**: Slack `degraded` with
-reason `branch-guard: <branch> checked out`, zero writes, retry next cycle.
+### 5. Flush ledger, commit & push (pathspec-scoped, this app's repo only)
 
 Git discipline: `ac-pipeline/references/commit-discipline.md` — pathspec-only commits, no wildcard adds / stash, commit=push, deletion check.
 
-Identity + reservations per `agent-mail/references/session-procedure.md` (mint · export · reserve · release).
-
 ```bash
-AGENT_NAME=FoggyCreek git commit -m "chore(align): weekly pool→active proposal" -- <exact files touched>
-bash <this skill>/../ac-pipeline/scripts/push.sh --branch "$TRUNK"
+LEDGER_SYNC="$APP_ROOT/.claude/skills/_tools/ledger-sync.sh"
+[ -x "$LEDGER_SYNC" ] || LEDGER_SYNC="$APP_ROOT/skills/_tools/ledger-sync.sh"
+bash "$LEDGER_SYNC" sync --branch "$TRUNK"
+AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}" git commit -m "chore(align): weekly pool→active proposal" -- <exact files touched>
+bash "$APP_ROOT/.claude/skills/ac-pipeline/scripts/push.sh" --branch "$TRUNK"
 ```
 
-`AGENT_NAME` inline (`precommit-guard-needs-agent-name-in-shell`); never `git add -A`;
-never `--no-verify` (dcg blocks it). All commits stay inside this app's repo.
+Include `.beads/issues.jsonl` in `<exact files touched>` when it is tracked by git (`! git check-ignore -q .beads/issues.jsonl`), so the emitted bead lands alongside the proposal file. Never `git add -A`; never `--no-verify` (dcg blocks it). All commits stay inside this app's repo.
 
 ### 6. Verify the push landed
 
