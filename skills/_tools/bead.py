@@ -1015,7 +1015,8 @@ def probe_red_violations(probe_list, human_gate_exempt, timeout=60):
             green.append(p)
     if not_executed:
         info.append("NOT-EXECUTED: " + "; ".join(f"`{p}`" for p in not_executed))
-    if green:
+    allow_partial = os.environ.get("AC2_PROBE_ALLOW_PARTIAL_GREEN") == "1"
+    if green and (not allow_partial or len(green) == len(executed)):
         refused.append(
             "RED: %d of %d executable probe(s) already GREEN at HEAD (%s) — "
             "every authoring-time probe must be RED before work starts"

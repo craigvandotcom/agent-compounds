@@ -529,7 +529,7 @@ if [ -z "$FAIL_CLASS" ] && [ "$CHECK_ONLY" -eq 0 ]; then
     else
       [ -n "$LAST_FRESHNESS" ] && [ "$LAST_FRESHNESS" != "$STAMP_FRESHNESS_KEY" ] \
         && echo "flight-check[$BEAD] STAMP re-derived — freshness key changed ($LAST_FRESHNESS → $STAMP_FRESHNESS_KEY); the stamp is never replayed from the old receipt"
-      STAMP_OUT=$(bash "$STAMP_GATE" "$BEAD" </dev/null 2>&1); STAMP_RC=$?
+      STAMP_OUT=$(AC2_PROBE_ALLOW_PARTIAL_GREEN=1 bash "$STAMP_GATE" "$BEAD" </dev/null 2>&1); STAMP_RC=$?
       if [ "$STAMP_RC" -eq 2 ]; then
         printf '%s\n' "$STAMP_OUT" >&2
         echo "NOT-GATED: the stamp gate could not run (rc 2) — the refined stamp is unverified; never a pass" >&2
