@@ -18,23 +18,18 @@ ingest → scan → alignment audit → sequencing), then follow REVIEW-mode beh
 
 ## Run skeleton
 
-### 0. Preflight & isolate
+### 0. Preflight (trunk-direct — no worktree)
 
-- **Isolate in a throwaway worktree beside the checkout** (never mutate the live checkout or fail on concurrent local edits):
+- **Resolve trunk and verify the branch guard** (never commit a weekly alignment onto a feature branch):
   ```bash
   APP_ROOT=$(git rev-parse --show-toplevel)
   TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"
   [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="$APP_ROOT/skills/_tools/trunk.sh"
   TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2
-  WT="$(dirname "$APP_ROOT")/.ac-align-wt-$(basename "$APP_ROOT")-$$"
-  git -C "$APP_ROOT" fetch origin "$TRUNK"
-  git -C "$APP_ROOT" worktree add --detach "$WT" "origin/$TRUNK"
-  cd "$WT"
-  export BEADS_DB="$WT/.beads/beads.db"
-  br sync --import-only --rebuild
+  [ "$(git branch --show-current)" = "$TRUNK" ] || { echo "DEGRADED: branch-guard — not on $TRUNK" >&2; exit 0; }
+  git fetch origin "$TRUNK"
   ```
-- Always remove the worktree on exit (`git -C "$APP_ROOT" worktree remove --force "$WT" && git -C "$APP_ROOT" worktree prune`).
-- **No Agent-Mail reservation** — this headless job runs in an isolated worktree and commits with `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}"`.
+- **No worktrees, no Agent-Mail reservation** — this headless job runs trunk-direct in the live checkout, commits only its own explicit paths with `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}"`, and lets `ledger-sync.sh` + `push.sh` serialize with concurrent sessions.
 
 ### 1–4. Run ac-align REVIEW (Phases 1–4 + emit)
 

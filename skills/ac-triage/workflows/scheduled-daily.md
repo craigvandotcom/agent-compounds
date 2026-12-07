@@ -17,105 +17,20 @@ channel). This heartbeat is the *run skeleton*; the skill is the *behavior*.
 
 ## Run skeleton
 
-### 0. Preflight
+### 0. Preflight (trunk-direct — no worktree)
 
-- **Isolated worktree (first, before any reads or writes) — the single-writer isolation gate.**
-  There is **no branch guard any more, by design.** A branch guard against a fixed branch name
-  cannot work here: the live checkout may legitimately sit on any branch or in detached HEAD,
-  and aborting forbids all writes —
-  including the write needed to file the bead that would escalate the failure. Do NOT run
-  triage in the live checkout. **Explicitly create a dedicated worktree** off fresh
-  `origin/<default-branch>` and
-  run the entire rest of this skeleton inside it — the pattern is ac-align's
-  (`ac-tidy/SKILL.md` § 1). This is EXPLICIT worktree creation in the workflow —
-  never rely on the harness's background-isolation feature, which is disabled
-  (`bg-worktree-isolation-disabled`: `bgIsolation=none`). This is the **scheduled-heartbeat
-  carve-out** to `ac-pipeline`'s no-worktrees invariant (`ac-pipeline/SKILL.md` § Coordination
-  & identity): that ban scopes to concurrent pipeline ceremonies sharing one checkout, not to a
-  single-writer scheduled job in a checkout it does not control.
-
-  **App-generic: capture the root from the invocation, never hardcode one app.** This job runs
-  `cwd`'d into whichever app scheduled it, so the live checkout is derived, not pinned (a
-  single-app workflow can hardcode its app; this cross-app workflow cannot):
-
+- **Run trunk-direct in the live checkout** (`ac-pipeline/SKILL.md` § Coordination & identity — one branch, one checkout, never create a worktree). Derive the repo root and trunk from the invocation cwd:
   ```bash
-  APP_ROOT="$(git -C "$(pwd)" rev-parse --show-toplevel)"   # the live checkout: board + .beads DB live here
+  APP_ROOT="$(git -C "$(pwd)" rev-parse --show-toplevel)"
   TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"
   [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="$APP_ROOT/skills/_tools/trunk.sh"
   DEFAULT_BRANCH="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2
-  git -C "$APP_ROOT" fetch origin "$DEFAULT_BRANCH"
-  mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/ac-triage"   # never /tmp: its tmpfs quota fails br with EDQUOT
-  TRIAGE_WT="${XDG_CACHE_HOME:-$HOME/.cache}/ac-triage/ac_triage_run-$(date +%Y%m%d-%H%M%S)-$$"
-  # Detached at fresh origin/<default> — so whatever the live tree has checked out (any
-  # feature branch, or a detached HEAD) is irrelevant: this run never reads or writes it.
-  git -C "$APP_ROOT" worktree add --detach "$TRIAGE_WT" "origin/$DEFAULT_BRANCH" || {
-    if command -v slack-send >/dev/null 2>&1; then
-      slack-send --channel <channel from CORE/triage.md> \
-        "TRIAGE DEGRADED: could not create isolated worktree — zero writes, retry next cycle"
-    else
-      echo "slack-send not found on PATH — skipping notification" >&2
-    fi
+  [ "$(git -C "$APP_ROOT" branch --show-current)" = "$DEFAULT_BRANCH" ] || {
+    echo "TRIAGE DEGRADED: branch-guard — not on $DEFAULT_BRANCH, zero writes" >&2
     exit 0
   }
-  cd "$TRIAGE_WT"
-  # br resolves its SQLite DB from the LIVE checkout, not the cwd — a bare `br` run here
-  # mutates $APP_ROOT/.beads and can clobber a concurrent session's uncommitted ledger.
-  # Pin every br invocation in this run to the worktree's own DB (bd-6kwqo's decided fix,
-  # mirrors ac-tidy/SKILL.md § 1; recurrence 4 tracked on bd-9xslf — the bug this line ends).
-  export BEADS_DB="$TRIAGE_WT/.beads/beads.db"
+  git -C "$APP_ROOT" fetch origin "$DEFAULT_BRANCH"
   ```
-
-  From here every command runs with `cwd = $TRIAGE_WT` (a clean tree at fresh
-  `origin/<default>`), so **the old branch-guard abort can no longer fire** — its cause is
-  deleted, not made smarter. The real single-writer guard is now this fresh-checkout isolation
-  plus the push-verify (step 4). **Teardown at step 6 is mandatory** — every abort/exit path
-  below must remove this worktree first.
-
-- **Worktree-creation failure is the ONE pre-write abort that survives** (the `||` branch
-  above), and that is accepted precedent, not a residual defect: it escalates over Slack and
-  `exit 0`s with zero writes, deliberately touching nothing in the app checkout, exactly as
-  `ac-tidy/SKILL.md` § 1 handles its own. It cannot file a bead because there is no
-  safe tree to write one into; Slack is the whole channel. Use ac-triage's own
-  `TRIAGE DEGRADED: <reason>` vocabulary (step 5) — `slack-send` takes the message
-  positionally; do not reach for another skill's `--card`/`--status` flags here.
-
-- **Worktree symlink caveat (BINDING).** `.claude/skills/ac-triage` and
-  `.claude/skills/CORE` are *relative* symlinks into the sibling agent-compounds repo. They
-  resolve only from the live checkout (`$APP_ROOT`), NOT from inside the scratch worktree (which
-  would resolve `../../../agent-compounds` to a nonexistent path). So read every skill file —
-  `SKILL.md`, `CORE/triage.md` — via `"$APP_ROOT/.claude/skills/…"`, never via a `.claude/…`
-  path relative to the worktree cwd. Board/state files (`.beads/`, `.compounds/state/`,
-  `_backlog/pool/`) are real files in the app tree and DO exist in `$TRIAGE_WT` — read and
-  write those there.
-
-- **Rehydrate the beads DB in the worktree — before any `br create`/`br close`.** `br`'s local
-  SQLite DB is gitignored, so a fresh worktree starts with only the committed
-  `.beads/issues.jsonl` and no `.db`. Run `br sync --import-only --rebuild` (or `br list`) once from `$TRIAGE_WT` so br
-  rebuilds its DB from that JSONL. **The `BEADS_DB` export above is what makes this land in the
-  worktree:** without it `br` resolves its DB from the live checkout, so this rehydrate — and
-  every later `br create`/`br comments add`/`br close` — mutates `$APP_ROOT/.beads` instead and
-  can clobber a concurrent session's uncommitted ledger (bd-9xslf). **Skipping this silently
-  breaks the run's whole point:**
-  Phase-3 dedup against open beads would false-miss on an empty DB and re-file the same
-  findings every single day. Keep all `br` ops in `$TRIAGE_WT`; step 4 commits the flushed
-  `.beads/issues.jsonl` from there alongside the state changes, so beads + report land in one push.
-
-- **Rehydrate gitignored env + deps in the worktree — before running any
-  `scripts/triage/*.ts|.mjs`.** A fresh worktree has no `.env.local`, no
-  `ios/App/fastlane/.env`, and no `node_modules`; the scripts fail `tsx not found` without
-  this. Copy both env files from `$APP_ROOT` into `$TRIAGE_WT`, then reuse deps instead of a
-  full install where safe:
-
-  ```bash
-  cp "$APP_ROOT/.env.local" "$TRIAGE_WT/.env.local" 2>/dev/null
-  cp "$APP_ROOT/ios/App/fastlane/.env" "$TRIAGE_WT/ios/App/fastlane/.env" 2>/dev/null
-  if diff -q "$APP_ROOT/pnpm-lock.yaml" "$TRIAGE_WT/pnpm-lock.yaml" >/dev/null 2>&1; then
-    ln -s "$APP_ROOT/node_modules" "$TRIAGE_WT/node_modules"
-  else
-    (cd "$TRIAGE_WT" && pnpm install)
-  fi
-  ```
-
 - **Do not probe Slack.** `slack-send` has no `--dry-run`; it exits 2. Send the real report at
   step 5 and read its exit code. Resolve `slack-send` via PATH — this job runs `cwd`'d into
   the app. If `slack-send` is not on PATH, print "slack-send not found on PATH — skipping
@@ -165,14 +80,12 @@ channel). This heartbeat is the *run skeleton*; the skill is the *behavior*.
   Never sweep unrelated dirty files (concurrent sessions share this checkout).
 Identity + reservations per `agent-mail/references/session-procedure.md` (mint · export · reserve · release).
 
-- Commit **from inside `$TRIAGE_WT`** (a detached checkout — there is no branch to re-check,
-  and no concurrent session can switch it out from under this run), with `AGENT_NAME=<name>`
-  inline and a pathspec-scoped `--` file list; then push via `push.sh --branch "$DEFAULT_BRANCH"`
-  (which handles detached HEAD by pushing `HEAD:refs/heads/$DEFAULT_BRANCH` after whole-tree checks).
-  Never `git add -A`.
+- Re-verify `git branch --show-current` equals `$DEFAULT_BRANCH`, flush the ledger via `ledger-sync.sh sync --branch "$DEFAULT_BRANCH"`, commit with `AGENT_NAME=<name>` inline and a pathspec-scoped `--` file list, then push via `push.sh --branch "$DEFAULT_BRANCH"`. Never `git add -A`.
 
   ```bash
-  # cwd is still $TRIAGE_WT
+  LEDGER_SYNC="$APP_ROOT/.claude/skills/_tools/ledger-sync.sh"
+  [ -x "$LEDGER_SYNC" ] || LEDGER_SYNC="$APP_ROOT/skills/_tools/ledger-sync.sh"
+  bash "$LEDGER_SYNC" sync --branch "$DEFAULT_BRANCH"
   AGENT_NAME=<name> git commit -m "chore(triage): daily findings + report" -- <exact files touched>
   PUSH_TOOL="$APP_ROOT/.claude/skills/ac-pipeline/scripts/push.sh"
   [ -x "$PUSH_TOOL" ] || PUSH_TOOL="$APP_ROOT/skills/ac-pipeline/scripts/push.sh"
@@ -191,18 +104,3 @@ Identity + reservations per `agent-mail/references/session-procedure.md` (mint �
 
 Any failed step → `slack-send` a `TRIAGE DEGRADED: <reason>` line to the app's channel.
 Exit without partial watermark advances.
-
-### 6. Teardown — MANDATORY on every exit path (success OR abort)
-
-Remove the isolated worktree so none accumulate (AC: `git worktree list` is clean after a run):
-
-```bash
-cd "$APP_ROOT"                                        # leave $TRIAGE_WT before removing it
-git -C "$APP_ROOT" worktree remove --force "$TRIAGE_WT"  # no rm fallback: dcg blocks it
-git -C "$APP_ROOT" worktree prune                     # drop any stale administrative refs
-```
-
-Every abort branch above — Slack-probe fail, source-fetch escalation, push race at step 4,
-degrade at step 5 — must run this teardown before exiting. A leaked scratch worktree per day is
-its own defect. Detached worktrees carry no branch, so removal never strands a ref. (The one
-exception is the worktree-*creation* failure in step 0: there is nothing to tear down.)
