@@ -1015,11 +1015,11 @@ def probe_red_violations(probe_list, human_gate_exempt, timeout=60):
             green.append(p)
     if not_executed:
         info.append("NOT-EXECUTED: " + "; ".join(f"`{p}`" for p in not_executed))
-    if executed and len(green) == len(executed):
+    if green:
         refused.append(
-            "RED: all %d executable probe(s) are already GREEN at HEAD (%s) — "
-            "there is nothing left for this bead's work to flip"
-            % (len(executed), "; ".join(f"`{p}`" for p in green))
+            "RED: %d of %d executable probe(s) already GREEN at HEAD (%s) — "
+            "every authoring-time probe must be RED before work starts"
+            % (len(green), len(executed), "; ".join(f"`{p}`" for p in green))
         )
     return refused, [], info
 

@@ -27,7 +27,8 @@ literal `SCRIPTS=<path>` line — substitute it exactly as you do `<id>`. **No `
 in this prompt → write the hand-back receipt and stop (§9).** Never fall back to a
 repo-relative guess: these scripts are symlinked into consumer repos, and a repo-relative path
 resolves inside the skills checkout, not the calling repo. **In a swarm**, register with Agent
-Mail first — `macro_start_session`, `task_description` naming the run id the conductor
+Mail first — `macro_start_session` with `human_key` set to the `Agent Mail project key:` line from
+the repo's `AGENTS.md` (never a path), `task_description` naming the run id the conductor
 appended to this prompt — and make `ACTOR` carry the name it returns. Keep the returned
 `registration_token` beside the name and pass it on every Agent Mail call you make
 (`file_reservation_paths`, its renew and release included): the first reservation is refused
@@ -75,7 +76,7 @@ every iteration: the pool GROWS as you close, so a cached pool reports dry while
 Record the claim comment through a FILE (an inline apostrophe truncates at exit 0), only after
 `pick.sh --claim` exited 0:
 
-    f=$(mktemp) && printf 'CLAIM: %s\n' "$ACTOR" > "$f" && RUST_LOG=error br comments add <id> -f "$f"
+    printf 'CLAIM: %s\n' "$ACTOR" | tee /tmp/ac-claim-<id>.txt >/dev/null && RUST_LOG=error br comments add <id> -f /tmp/ac-claim-<id>.txt
 
 ## 3 — FLIGHT CHECK
 
@@ -170,16 +171,18 @@ server grants a path it also reports as conflicting. `flock` (inside `swarm-comm
 `br` claim are the only real exclusion. Renew on a long bead; release at close and VERIFY by
 re-listing — an unreleased reservation leaks until its TTL. A conflict on a path you cannot do
 the bead without → ONE targeted message to the holder, go back to §1 — never broadcast, never
-wait on a reply. **A failure located in a file a sibling holds is not yours** — wait 60s,
-retry once, then own it.
+wait on a reply. **A failure located in a file a sibling holds is not yours** — re-check once after
+your next unrelated step, then own it.
 
 ## 6 — COMMIT
 
-    f=$(mktemp) && printf '%s\n' "<subject>" "" "<body naming the failure this commit prevents>" > "$f" && bash <scripts>/swarm-commit.sh --identity "$ACTOR" --message-file "$f" --path <file> --path <file>
+    printf '%s\n' "<subject>" "" "<body naming the failure this commit prevents>" | tee /tmp/ac-commit-<id>.txt >/dev/null && bash <scripts>/swarm-commit.sh --identity "$ACTOR" --message-file /tmp/ac-commit-<id>.txt --path <file> --path <file>
 
 Every path named, message through a file, identity passed — the lane refuses the alternatives
 and names the rule it broke. Do what its `NEXT:` line says; a foreign-branch refusal (exit 9)
-also means: touch nothing further, no pull, rebase, stash or reset to "fix" it. If the work
+also means: touch nothing further, no pull, rebase, stash or reset to "fix" it. When a hook
+refusal names a path or bead outside this bead's Delivers, hand back (§9): return the refusal
+verbatim, unclaim, release reservations, and leave nothing staged. If the work
 step leaves nothing tracked changed, skip COMMIT — an empty commit is not evidence — and go to
 §7; the §7 reason still names every Delivers path (D2).
 

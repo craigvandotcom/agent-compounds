@@ -208,13 +208,19 @@ if [ -n "$DIRTY" ]; then
   CHECK_ROOT="$EXPORT_DIR"
 fi
 CHECKS_FAILED=0
+CHECKS_RAN=0
 if [ -x "$CHECK_ROOT/lint.sh" ]; then
+  CHECKS_RAN=$((CHECKS_RAN + 1))
   echo "push.sh: running ./lint.sh"
   (cd "$CHECK_ROOT" && ./lint.sh) || CHECKS_FAILED=1
 fi
 if [ "$CHECKS_FAILED" -eq 0 ] && [ -x "$CHECK_ROOT/scripts/run-all-proofs.sh" ]; then
+  CHECKS_RAN=$((CHECKS_RAN + 1))
   echo "push.sh: running scripts/run-all-proofs.sh"
   (cd "$CHECK_ROOT" && scripts/run-all-proofs.sh) || CHECKS_FAILED=1
+fi
+if [ "$CHECKS_RAN" -eq 0 ]; then
+  echo "push.sh: ran 0 whole-tree checks (neither ./lint.sh nor scripts/run-all-proofs.sh is present — batch CI must run the project's own checks)"
 fi
 
 if [ "$CHECKS_FAILED" -ne 0 ]; then

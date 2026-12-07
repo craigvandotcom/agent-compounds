@@ -13,7 +13,7 @@ SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 GATE="$SELF_DIR/autopilot-gate.sh"
 [ -x "$GATE" ] || { echo "autopilot-gate.test: autopilot-gate.sh missing or not executable at $GATE"; exit 1; }
 # The harness never inherits a live autopilot session's switch; the gate exports its own.
-unset AC2_AUTOPILOT AC2_AUTOPILOT_STATE
+unset AC2_AUTOPILOT AC2_AUTOPILOT_STATE AC2_RUN_ID RUN_ID
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "ok $PASS${1:+ — $1}"; }
@@ -44,7 +44,7 @@ SH
 # model stub: records the switch + state dir it was handed; writes last-run.json when model.report exists.
 cat >"$W/model" <<SH
 #!/usr/bin/env bash
-echo "ran AC2_AUTOPILOT=\$AC2_AUTOPILOT STATE=\$AC2_AUTOPILOT_STATE lock-fd9=\$([ -e /proc/self/fd/9 ] && echo open || echo closed)" >>"$W/model.log"
+echo "ran AC2_AUTOPILOT=\$AC2_AUTOPILOT STATE=\$AC2_AUTOPILOT_STATE AC2_RUN_ID=\$AC2_RUN_ID RUN_ID=\$RUN_ID lock-fd9=\$([ -e /proc/self/fd/9 ] && echo open || echo closed)" >>"$W/model.log"
 [ -f "$W/model.report" ] && cp "$W/model.report" "\$AC2_AUTOPILOT_STATE/last-run.json"
 [ -f "$W/model.rc" ] && exit "\$(cat "$W/model.rc")"
 exit 0
@@ -94,6 +94,7 @@ rc=$(gate)
 [ "$rc" = 0 ] && ok || bad "a handled run exits 0 (got $rc): $(cat "$W/gate.out")"
 [ "$(ran)" = 1 ] && ok || bad "work starts the model exactly once ($(ran))"
 grep -q "AC2_AUTOPILOT=1 STATE=$W/state" "$W/model.log" && ok || bad "the session gets AC2_AUTOPILOT=1 and AC2_AUTOPILOT_STATE: $(cat "$W/model.log" 2>/dev/null)"
+grep -qE 'AC2_RUN_ID=ap-[0-9]{8}T[0-9]{6}Z-[0-9]+ RUN_ID=ap-[0-9]{8}T[0-9]{6}Z-[0-9]+' "$W/model.log" && ok "the session gets a minted AC2_RUN_ID and matching RUN_ID" || bad "missing AC2_RUN_ID/RUN_ID: $(cat "$W/model.log" 2>/dev/null)"
 grep -q 'lock-fd9=closed' "$W/model.log" && ok || bad "the session does not inherit the gate's lock descriptor"
 jq -e '.outcome == "ran" and .exit == 0 and .closed == 3 and .polished == 2 and .protected == 1
        and .pushed == ["abc123"] and (.start | length > 0) and (.end | length > 0) and (.base | length == 40)' \

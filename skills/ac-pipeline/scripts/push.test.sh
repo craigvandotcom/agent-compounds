@@ -412,6 +412,21 @@ if command -v flock >/dev/null 2>&1; then
   kill "$_lpid" 2>/dev/null || true; wait "$_lpid" 2>/dev/null || true
 fi
 
+# 11. repo with neither lint.sh nor scripts/run-all-proofs.sh reports 'ran 0 whole-tree checks'.
+Z_BARE="$WORKDIR/zero-checks.git"
+Z_WORK="$WORKDIR/zero-checks"
+git init -q --bare -b main "$Z_BARE"
+git clone -q "$Z_BARE" "$Z_WORK"
+git -C "$Z_WORK" config user.email t@t; git -C "$Z_WORK" config user.name t
+git -C "$Z_WORK" config commit.gpgsign false
+printf 'init\n' >"$Z_WORK/a.txt"; git -C "$Z_WORK" add a.txt; git -C "$Z_WORK" commit -qm "init"
+git -C "$Z_WORK" push -q -u origin main
+printf 'v2\n' >"$Z_WORK/a.txt"; git -C "$Z_WORK" add a.txt; git -C "$Z_WORK" commit -qm "v2"
+out="$(cd "$Z_WORK" && "$PUSH" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'ran 0 whole-tree checks'; then
+  pass "repo with neither check script prints 'ran 0 whole-tree checks'"
+else fail "zero-checks: rc=$rc out=$out"; fi
+
 echo "---"
 echo "CASES=$CASES FAILURES=$FAILURES"
 exit $([ "$FAILURES" -eq 0 ] && echo 0 || echo 1)

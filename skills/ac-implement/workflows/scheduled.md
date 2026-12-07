@@ -7,8 +7,8 @@ skeleton: every behaviour lives in the skill it names, so call that skill, resta
 **Authority.** The stage-table clause in `ac-pipeline/references/stage-table.md` plus the project's
 `.claude/factory.json` `autopilot` block, read ONLY through `skills/_tools/autopilot.sh` (`get <key>`).
 It grants Polish (bead mode), Implement and the batch push. It never reaches Ship: no version, tag
-or store submission. `AC2_AUTOPILOT=1` and `AC2_AUTOPILOT_STATE` are already exported — keep them
-in every child's environment.
+or store submission. `AC2_AUTOPILOT=1`, `AC2_AUTOPILOT_STATE`, and `AC2_RUN_ID` (also exported as
+`RUN_ID`) are already exported — keep them in every child's environment and use `$AC2_RUN_ID` as this run's id.
 
 **Unattended rule.** Nobody answers a prompt. Any human stop becomes a human-gate bead per
 `beads-standards/reference/human-gate-template.md` (`ACTION:` card or `DECISION:`), always P1 so
@@ -55,7 +55,7 @@ means the skill default). The swarm's own `push.sh` outcome is the push of recor
 When Implement ran, its Phase 2 already committed the ledger and pushed: report that outcome.
 When it was skipped, polish stamps are only on disk, and any job that rebuilds the board
 from origin loses an uncommitted ledger. Commit it through the coordinator's lane
-(`bash <scripts>/coordinator.sh --run <run-id> --actor <conductor>`, whose commit subject carries
+(`bash <scripts>/coordinator.sh --run "$AC2_RUN_ID" --actor <conductor>`, whose commit subject carries
 `[no-bead]`), then `bash <scripts>/../../ac-pipeline/scripts/push.sh`. A dirty tracked file never
 holds the push (push.sh checks a clean export of what it pushes). Exit 1 is a failure — report it.
 

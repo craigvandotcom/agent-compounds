@@ -238,7 +238,9 @@ default_model() { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --dangerously
 rm -f "$STATE/last-run.json"
 BASE=$(git rev-parse HEAD)
 START=$(now_iso)
-echo "autopilot-gate: $UNREFINED unrefined · $READY ready — starting the session"
+AC2_RUN_ID="ap-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+export AC2_RUN_ID RUN_ID="$AC2_RUN_ID"
+echo "autopilot-gate: $UNREFINED unrefined · $READY ready · run=$AC2_RUN_ID — starting the session"
 ${AUTOPILOT_GATE_MODEL:-default_model} 9>&-; mrc=$?
 END=$(now_iso)
 
@@ -249,8 +251,8 @@ if [ -f "$STATE/last-run.json" ] && jq -e 'type == "object"' "$STATE/last-run.js
 else
   haverep=0
 fi
-ledger ran "$(jq -nc --argjson r "$report" --arg start "$START" --arg end "$END" --arg base "$BASE" --argjson exit "$mrc" \
-  '$r + {start: $start, end: $end, base: $base, exit: $exit} + (if $r == {} then {report: "missing"} else {} end)')"
+ledger ran "$(jq -nc --argjson r "$report" --arg run_id "$AC2_RUN_ID" --arg start "$START" --arg end "$END" --arg base "$BASE" --argjson exit "$mrc" \
+  '$r + {run_id: $run_id, start: $start, end: $end, base: $base, exit: $exit} + (if $r == {} then {report: "missing"} else {} end)')"
 
 # Only an EMPTY run arms the skip, and the fingerprint is taken after the session so its own
 # edits are part of what "unchanged" means.

@@ -680,8 +680,9 @@ check(any("RED" in m and "already GREEN" in m for m in r_allgreen[0]),
       "probe_red_violations: a probe that is already green at HEAD is refused", r_allgreen)
 
 r_sibling = bead.probe_red_violations(["false", "true"], False)
-check(r_sibling[0] == [],
-      "probe_red_violations: at least one red executable probe among siblings is clean", r_sibling)
+check(any("RED" in m and "`true`" in m for m in r_sibling[0]),
+      "probe_red_violations: any single already-green executable probe among siblings is refused and named",
+      r_sibling)
 
 r_notexec = bead.probe_red_violations(["zzz-nonexistent-cmd-abc123 --flag"], False)
 check(r_notexec[0] == [] and any("NOT-EXECUTED" in m for m in r_notexec[2]),
