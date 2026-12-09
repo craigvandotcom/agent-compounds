@@ -48,26 +48,21 @@ Bead creation per `beads-standards/reference/bead-conventions.md` — types, unr
 
 Skip Phase 6 entirely. Apply nothing — active/ and pool/ counts are unchanged by this run.
 
-### 5. Flush ledger, commit & push (pathspec-scoped, this app's repo only)
+### 5. Land (locked ledger sync, commit & push in one call)
 
-Git discipline: `ac-pipeline/references/commit-discipline.md` — pathspec-only commits, no wildcard adds / stash, commit=push, deletion check.
+Land the proposal file (and tracked `.beads/issues.jsonl`) through the shared trunk-direct lane — it enforces the branch guard, flushes via `ledger-sync.sh`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$TRUNK == HEAD`:
 
 ```bash
-LEDGER_SYNC="$APP_ROOT/.claude/skills/_tools/ledger-sync.sh"
-[ -x "$LEDGER_SYNC" ] || LEDGER_SYNC="$APP_ROOT/skills/_tools/ledger-sync.sh"
-bash "$LEDGER_SYNC" sync --branch "$TRUNK"
-AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}" git commit -m "chore(align): weekly pool→active proposal" -- <exact files touched>
-bash "$APP_ROOT/.claude/skills/ac-pipeline/scripts/push.sh" --branch "$TRUNK"
+CHORE_LAND="$APP_ROOT/.claude/skills/_tools/chore-land.sh"
+[ -x "$CHORE_LAND" ] || CHORE_LAND="$APP_ROOT/skills/_tools/chore-land.sh"
+bash "$CHORE_LAND" --actor "${AC_CHORE_IDENTITY:-ac-align}" \
+  --message "chore(align): weekly pool→active proposal" --branch "$TRUNK" \
+  --path <proposal-file>
 ```
 
-Include `.beads/issues.jsonl` in `<exact files touched>` when it is tracked by git (`! git check-ignore -q .beads/issues.jsonl`), so the emitted bead lands alongside the proposal file. Never `git add -A`; never `--no-verify` (dcg blocks it). All commits stay inside this app's repo.
+On non-zero exit → Slack `degraded` with the refusal output.
 
-### 6. Verify the push landed
-
-`git rev-parse "origin/$TRUNK"` must equal local `HEAD`; on non-ff/rejection → Slack `degraded`
-with the stranded SHA. (No auto-apply to strand, but still confirm the proposal committed.)
-
-### 7. Notify — MANDATORY, do this last
+### 6. Notify — MANDATORY, do this last
 
 ```bash
 if command -v slack-send >/dev/null 2>&1; then

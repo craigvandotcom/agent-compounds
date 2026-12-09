@@ -74,31 +74,19 @@ channel). This heartbeat is the *run skeleton*; the skill is the *behavior*.
   writes it (proof-of-life; a dead scheduler and a quiet prod must not look identical).
 - Post the same report via `slack-send` to the app's channel.
 
-### 4. Commit + push (pathspec-scoped ONLY)
+### 4. Land (locked ledger sync, commit & push in one call)
 
-- Stage only what triage owns: `.beads/*.jsonl`, `.compounds/state/`, `_backlog/pool/`.
-  Never sweep unrelated dirty files (concurrent sessions share this checkout).
-Identity + reservations per `agent-mail/references/session-procedure.md` (mint · export · reserve · release).
+Land only what triage owns (`.compounds/state/`, `_backlog/pool/`, plus tracked `.beads/issues.jsonl` automatically) through `chore-land.sh` — it enforces the branch guard, runs `ledger-sync.sh`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$DEFAULT_BRANCH == HEAD`:
 
-- Re-verify `git branch --show-current` equals `$DEFAULT_BRANCH`, flush the ledger via `ledger-sync.sh sync --branch "$DEFAULT_BRANCH"`, commit with `AGENT_NAME=<name>` inline and a pathspec-scoped `--` file list, then push via `push.sh --branch "$DEFAULT_BRANCH"`. Never `git add -A`.
+```bash
+CHORE_LAND="$APP_ROOT/.claude/skills/_tools/chore-land.sh"
+[ -x "$CHORE_LAND" ] || CHORE_LAND="$APP_ROOT/skills/_tools/chore-land.sh"
+bash "$CHORE_LAND" --actor "${AC_CHORE_IDENTITY:-ac-triage}" \
+  --message "chore(triage): daily findings + report" --branch "$DEFAULT_BRANCH" \
+  --path <exact files touched>
+```
 
-  ```bash
-  LEDGER_SYNC="$APP_ROOT/.claude/skills/_tools/ledger-sync.sh"
-  [ -x "$LEDGER_SYNC" ] || LEDGER_SYNC="$APP_ROOT/skills/_tools/ledger-sync.sh"
-  bash "$LEDGER_SYNC" sync --branch "$DEFAULT_BRANCH"
-  AGENT_NAME=<name> git commit -m "chore(triage): daily findings + report" -- <exact files touched>
-  PUSH_TOOL="$APP_ROOT/.claude/skills/ac-pipeline/scripts/push.sh"
-  [ -x "$PUSH_TOOL" ] || PUSH_TOOL="$APP_ROOT/skills/ac-pipeline/scripts/push.sh"
-  bash "$PUSH_TOOL" --branch "$DEFAULT_BRANCH"
-  ```
-
-  `AGENT_NAME` inline — a fresh scheduler shell doesn't inherit the export and the pre-commit
-  guard blocks its own commits without it (`precommit-guard-needs-agent-name-in-shell`).
-  Hooks stay on: dcg blocks a hook-skipping push, and a headless run that stops for approval
-  strands its commit.
-- **Verify the push landed:** `git rev-parse "origin/$DEFAULT_BRANCH"` must equal local `HEAD`.
-  On non-ff/rejection (a concurrent-pusher race) → Slack `TRIAGE DEGRADED:` with the stranded
-  SHA. Never leave work silently stranded.
+On non-zero exit → Slack `TRIAGE DEGRADED:` with the refusal output. Never leave work silently stranded.
 
 ### 5. Degrade loudly
 
