@@ -155,8 +155,7 @@ Produce the summary using the template in **`references/report-template.md`** (c
 `ac-review <range>` writes to. A hygiene run is not a batch close, reviews nothing by existing,
 and advances no mark.
 
-**Headless run:** post the summary via `slack-send` — this is a MANDATORY step, not optional
-polish (confirm exit 0) — then skip the question below and proceed to Cleanup.
+**Headless run:** print the summary in thread (and post via `slack-send` only if `command -v slack-send >/dev/null 2>&1`, confirming exit 0) — then skip the question below and proceed to Cleanup.
 
 **Present next step choice with `AskUserQuestion`:**
 

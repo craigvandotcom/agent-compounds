@@ -70,8 +70,10 @@ small, revert-friendly, pathspec-limited commits), then push — commit often, p
 through the push layer, never a bare `git push`:
 
 ```bash
-git commit -m "chore(hygiene): round {CURRENT_ROUND} — {short summary}" -- <specific files>
-bash skills/ac-pipeline/scripts/push.sh --branch "$(git branch --show-current)"
+CHORE_LAND=".claude/skills/_tools/chore-land.sh"
+[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
+bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-hygiene}" --no-ledger \
+  --message "chore(hygiene): round {CURRENT_ROUND} — {short summary}" --path <file> ...
 ```
 
 > **Pathspec commits, never `git add -A`.** Use the `git commit -- <files>` form limited to the

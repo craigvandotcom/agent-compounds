@@ -63,18 +63,14 @@ Mark ledger task 3 `completed`; `TaskUpdate` task 4 `in_progress`.
 ## 1c. Git Operations
 
 ```bash
-git add <specific files>
-git commit -m "chore: bead-work session cleanup
-
-Co-Authored-By: Claude <noreply@anthropic.com>"
-```
-
-Only commit if there are uncommitted changes (cleanup, format fixes, etc.).
-
-```bash
-bash skills/ac-pipeline/scripts/push.sh
+CHORE_LAND=".claude/skills/_tools/chore-land.sh"
+[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
+bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-land}" --no-ledger \
+  --message "chore: bead-work session cleanup" --path <file> ...
 git status   # Must show "up to date with origin"
 ```
+
+`chore-land.sh` skips committing if nothing changed, commits under `ac-commit.lock`, and pushes through `push.sh` (`ac-push.lock`).
 
 **If push.sh refuses:** it names the failure (a whole-tree check, a merge
 conflict, or a rejected push) and NEXT: fix-forward. Resolve what it names and re-run;

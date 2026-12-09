@@ -166,14 +166,14 @@ do NOT blanket-relabel every land-session commit, or you pollute the exact signa
 that grep reads.
 
 ```bash
-git add <specific files>
+CHORE_LAND=".claude/skills/_tools/chore-land.sh"
+[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
 # Approved-upgrade case (≥1 hatch apply this session — any target class):
-git commit -m "skill-hotfix: compound learnings + applied N system upgrades from retrospective
-
-Co-Authored-By: Claude <noreply@anthropic.com>"
+bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-land}" --no-ledger \
+  --message "skill-hotfix: compound learnings + applied N system upgrades from retrospective" \
+  --path <file> ...
 # Routine / no-upgrade case (compound + reflect saves only, no hatch apply):
-#   git commit -m "chore: compound learnings from bead-work session ..."
-bash skills/ac-pipeline/scripts/push.sh
+#   --message "chore: compound learnings from bead-work session ..."
 ```
 
 Advisory (not mandated): you MAY commit the Apply-Approved-Upgrades edits SEPARATELY from

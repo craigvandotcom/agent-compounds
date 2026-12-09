@@ -84,8 +84,7 @@ For genuinely new durable lessons:
   the org home · `app-local` → the app's own memory home, committed inside that repo.
 - **Require a source pointer** (commit SHA or `cass` session ID) + outcome grounding on every new note so future agents can jump straight to the lossless L2 record.
 - **Add an invalidation hint on state-dependent notes** (workarounds, version floors, upstream bugs, temporary fallbacks): include `invalidated_by: <condition>` or `expires: YYYY-MM-DD` in frontmatter so weekly review can archive them cleanly once triggered.
-- Commit each home's notes inside its own repo, pathspec-scoped, then `git push`: an unpushed
-  commit is invisible to the next job that reads origin, and a later pull can overwrite it.
+- Land each home's notes inside its own repo through `chore-land.sh --no-ledger --actor "${AC_CHORE_IDENTITY:-context-mining}" --message "chore(memory): daily mining" --path <files>` (pathspec-scoped commit under `ac-commit.lock` + `push.sh`): an unpushed commit is invisible to the next job that reads origin, and a later pull can overwrite it.
 - Never write a lesson to `<your-deployment>/context-mining/daily/<YYYY-MM-DD>/`. Nothing reads
   it — retrieval queries the memory + wiki lobes, so a note left there never injects
   (memory `context-mining-staging-dir-is-write-only`). That dir holds `INDEX.md` only.

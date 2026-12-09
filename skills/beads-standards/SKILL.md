@@ -419,7 +419,7 @@ git status                               # what changed
 git add <files>                          # stage EXPLICIT paths, never -A (H7d — ac-pipeline/references/commit-discipline.md)
 bash skills/_tools/ledger-sync.sh sync   # locked flush + semantic upstream merge (never --force)
 git commit -m "..."
-git push
+bash skills/ac-pipeline/scripts/push.sh
 ```
 
 **ONE COMMITTER PER SCOPE.** `issues.jsonl` is a DERIVED artifact — the `.db` is the source of

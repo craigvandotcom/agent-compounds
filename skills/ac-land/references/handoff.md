@@ -50,19 +50,4 @@ The only next steps are starting the next wave or stopping.
 
 ## Preserve the raw friction carrier (before teardown discards /tmp)
 
-Copy it — `stage`/`cost`/`lesson`/`class` typing intact — into a git-tracked artifacts path
-FIRST, mirroring the `.compounds/reviews/batch/` convention already in use:
-
-```bash
-if [ -f "/tmp/loop-retro-${RUN_ID}.md" ]; then
-  TRUNK_TOOL="$PWD/.claude/skills/_tools/trunk.sh"
-  [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="skills/_tools/trunk.sh"
-  TRUNK="$(bash "$TRUNK_TOOL")" || exit 2
-  DEST=".compounds/reviews/loop-retro"
-  mkdir -p "$DEST"
-  cp "/tmp/loop-retro-${RUN_ID}.md" "$DEST/loop-retro-${RUN_ID}.md"
-  git add "$DEST/loop-retro-${RUN_ID}.md"
-  git commit -m "ac-land: preserve raw friction carrier — RUN ${RUN_ID}" -- "$DEST/loop-retro-${RUN_ID}.md"
-  bash skills/ac-pipeline/scripts/push.sh --branch "$TRUNK"
-fi
-```
+Preserve any retrospective artifact under `.compounds/reviews/` through the locked landing lane (`chore-land.sh --no-ledger --actor "${AGENT_NAME:-ac-land}" --message "ac-land: preserve retrospective — RUN ${RUN_ID}" --path <file>`). The legacy `/tmp/loop-retro-*.md` carrier is retired — `ac-land` drives directly from live `git log`, `br list --json`, and `<git-common-dir>/ac-flight/`.

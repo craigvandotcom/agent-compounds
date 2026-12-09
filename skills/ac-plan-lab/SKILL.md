@@ -62,7 +62,7 @@ Git discipline: `ac-pipeline/references/commit-discipline.md` — pathspec-only 
    User-selected: {selected count}
 
    Co-Authored-By: Claude <noreply@anthropic.com>"
-   git push
+   bash skills/ac-pipeline/scripts/push.sh
    ```
 
 ## When to Use
