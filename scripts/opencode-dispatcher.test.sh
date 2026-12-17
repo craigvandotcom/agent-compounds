@@ -40,6 +40,8 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 # sync.sh writes under $HOME (hooks, the ~/.claude/CLAUDE.md floor link): run it against a
 # scratch home, never the real one — a link into this suite's deleted fixture would dangle.
 export DCG_UNDER_TEST="${DCG_UNDER_TEST:-$HOME/.local/bin/dcg}"  # the dcg gate runs for real; keep resolving the real binary
+export MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+export MISE_CONFIG_DIR="${MISE_CONFIG_DIR:-$HOME/.config/mise}"
 export HOME="$WORK/fakehome"
 mkdir -p "$HOME/.claude"
 HOME_DIR="$WORK/home"

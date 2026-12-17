@@ -7,14 +7,14 @@
 # binary on its OWN scratch workspace (`br init` under `mktemp -d`) and NEVER touches the
 # live board.
 #
-# EXPECTED VERSION (case 7): 0.5.12 — a different installed binary is ONE fail line naming
+# EXPECTED VERSION (case 7): 0.7.6 — a different installed binary is ONE fail line naming
 # both versions, never a silent adaptation.
 #
 # Exit 0 = all cases pass · 77 = self-skip (br or jq missing — a precondition this runner
 # cannot provision; exit 0 on a host without br would read as coverage that never happened).
 set -uo pipefail
 
-EXPECT_VERSION="0.5.12"
+EXPECT_VERSION="0.7.6"
 CASES=0
 FAILURES=0
 
