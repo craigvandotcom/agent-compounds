@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""ac — unified CLI for agent-compounds pipeline tools.
+
+Usage:
+  ac trunk
+  ac build [--slot <name>] [--timeout <sec>] -- <cmd> [args...]
+  ac ledger merge <ours.jsonl> <theirs.jsonl> <out.jsonl>
+  ac ledger sync [--remote <remote>] [--branch <branch>]
+  ac chore land --actor <name> --message <subject> [--body <text>] [--branch <name>]
+                [--no-ledger] [--no-push] --path <file> [...]
+
+ASSURANCE
+  PROBE:      python3 skills/_tools/ac.test.py
+  SCHEDULE:   run-all-proofs.sh · all shimmed _tools scripts
+  MODE:       blocking
+  ON-FAILURE: closed
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from ac_cli.chore import cmd_build, cmd_chore
+from ac_cli.core import cmd_trunk
+from ac_cli.ledger import cmd_ledger
+
+COMMANDS = {
+    "trunk": cmd_trunk,
+    "build": cmd_build,
+    "ledger": cmd_ledger,
+    "chore": cmd_chore,
+}
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    sub, rest = args[0], args[1:]
+    fn = COMMANDS.get(sub)
+    if fn is None:
+        print(f"ac: unknown command '{sub}' (expected: {' | '.join(COMMANDS)})", file=sys.stderr)
+        return 2
+    return fn(rest)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
