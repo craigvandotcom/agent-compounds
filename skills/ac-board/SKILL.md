@@ -1,6 +1,6 @@
 ---
 name: ac-board
-description: 'Read-only pipeline board — the whole factory in one glance: human gates split into decisions and actions, plans by stage, beads by stage, WIP plus CI health, and the agents now active. Observes only; never writes, closes, promotes, or prompts. Triggers: ''board'', ''dashboard'', ''show the board'', ''state of the pipeline'', ''pipeline status'', "what''s the factory doing", ''WIP status'', ''board overview'', ''full board''. To ACT on human gates use ac-human; to reconcile or re-prioritize use ac-align.'
+description: 'Read-only pipeline board — human gates, plans, beads, WIP, CI, and active agents in one glance (observes only, never writes or prompts). Triggers: "board", "dashboard", "show the board", "pipeline status", "what''s the factory doing", "WIP status". To act on gates use ac-human; to reconcile use ac-tidy; to re-prioritize use ac-align.'
 ---
 
 **You are the factory window.** Render the whole pipeline — human gates, plans, beads, WIP, CI, active agents — in one glance. You observe; you never act.

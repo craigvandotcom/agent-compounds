@@ -9,7 +9,7 @@ description: 'Compile an APPROVED ac2 plan into lean beads — the four-section 
 
 |                  |                                                                              |
 | ---------------- | ---------------------------------------------------------------------------- |
-| **Input**        | One plan `plan-approve.sh check` accepts (`ac-plan`, graded by `ac-polish` plan-checklist) |
+| **Input**        | One plan `ac plan check` accepts (`ac-plan`, graded by `ac-polish` plan-checklist) |
 | **Output**       | Beads in `br` on the ac2 schema, with every dependency edge wired both ways    |
 | **Artifacts**    | The epic bead; the plan moved to `_plans/_done/` (retirement)                  |
 | **Verification** | `br dep cycles` · `br lint` · the probe-extractor below · Consumes↔edge parity |
@@ -37,7 +37,7 @@ has yet to create keeps the guarded form `test -x <path> && bash <path>`, honest
 ## Procedure
 
 1. **Read the plan and check it mechanically.** Load `beads-standards/reference/bead-schema.md`. Run
-   `skills/_tools/plan-approve.sh check <plan>`, then `skills/_tools/planned-layer.sh check
+   `python3 skills/_tools/ac plan check <plan>`, then `python3 skills/_tools/ac plan layer check
    <plan>` — the writer's own read-back, never a hand grep of its keys. Non-zero from either
    (`REFUSED …` or `NOT-GATED …`) is REFUSED and the plan is returned, never compiled: the
    second catches an overlap the board grew since approval.
@@ -65,13 +65,13 @@ has yet to create keeps the guarded form `test -x <path> && bash <path>`, honest
    SILENT, so read every edge back (`br dep cycles`, then `br show` on both ends). Every
    child of the compiled epic gets ONE edge — parent-child (containment) — read back the
     same way. The no-probe refusal names epics explicitly (a probe-less epic is refused like any other bead); parity holds both ways.
-- **`## Planned layer` rows wire the same edges, cross-epic.** A `consumes` row becomes a `blocks` edge to the named bead from every new bead whose `## Delivers` shares the row's scanned path (`planned-layer.sh scan <plan>` names the match), read back the same way; a `supersedes` BEAD row closes that bead (reason: `superseded by <epic>`); a `supersedes` PLAN row stamps `superseded_by: <this plan>` on that plan and joins this compile's own retirement walk (§ below).
+- **`## Planned layer` rows wire the same edges, cross-epic.** A `consumes` row becomes a `blocks` edge to the named bead from every new bead whose `## Delivers` shares the row's scanned path (`ac plan layer scan <plan>` names the match), read back the same way; a `supersedes` BEAD row closes that bead (reason: `superseded by <epic>`); a `supersedes` PLAN row stamps `superseded_by: <this plan>` on that plan and joins this compile's own retirement walk (§ below).
 - **One path per `## Delivers` bullet.** No callers line: the worker reviews `diff-closure.sh`'s
       caller list at self-review; type-check + tests are the gate.
 5b. **Emit the closeout bead** — D3: every plan-derived epic gets one even with no one-shots
     (keyed off `beadified:` absent); emit the closeout bead per `beads-standards/reference/bead-schema.md` § Closeout (D8 shape, edges + readback, one-shot refusal D4, `Detect:` lift D7).
 6. **Create the children** (the epic exists) per the schema's Header fields (an epic off `<Name> — <what it implements>` is REFUSED) — bodies go `-d "$(cat <file>)"` with one literal file path per bead — the capture guard reads the file before the command runs and cannot expand a `$` path (`br create` REJECTS `-f` with a title); each body's ACs and `Probe:` lines take the shape of `beads-standards/reference/bead-schema.md` § Example bead; bead text stays dcg-safe.
-7. **Retire the plan** (§ below) — only once `skills/_tools/plan-coverage.sh <plan> <epic>` prints `COVERED`; a `COVERAGE GAP` line is a dropped or reworded deliverable: bead it, then re-run.
+7. **Retire the plan** (§ below) — only once `python3 skills/_tools/ac plan coverage <plan> <epic>` prints `COVERED`; a `COVERAGE GAP` line is a dropped or reworded deliverable: bead it, then re-run.
 
 ## Plan retirement — the seams chain, and the one case that refuses it
 

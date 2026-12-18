@@ -61,7 +61,7 @@ Conductor reviews `<ARTIFACTS_DIR>/retrospective.md` against the minimum bar: di
 
 **Goal:** turn learnings into system improvements. User decides what ships.
 
-**NO AUTO-APPLY.** bead-land never applies system-file upgrades itself. Full three-way rule (AUTO / HUMAN / DISREGARD): `ac-pipeline/references/disposition.md`.
+**NO AUTO-APPLY.** `ac-land` never applies system-file upgrades itself. Full three-way rule (AUTO / HUMAN / DISREGARD): `ac-pipeline/references/disposition.md`.
 
 ### Loop-retro friction disposition (D3) — runs FIRST, before Step 0
 
@@ -97,7 +97,7 @@ Output the summary (beads completed/remaining, commits, gates, learnings, open i
 
 ### Cleanup Temp Files + Teardown (operational — part of landing)
 
-**Landing means leaving NO live debris** — run regardless of how the session reached land (clean finish, iteration cap, regression stop, human "stop", or error). Concurrency-safe two-tier teardown (content-aware age gate + RUN_ID exact-match), Agent Mail release + roster sweep, pre-commit guard condition, tracked-hook integrity, working tree resolution. Mechanics — full detail: `references/teardown.md`.
+**Landing means leaving NO live debris** — run regardless of how the session reached land (clean finish, cap, stop, or error). Run `python3 skills/_tools/ac land --run <run-id> --actor "$ACTOR"` (zsh-safe temp sweep + orphan-claim guard), then Agent Mail release + roster sweep and working-tree resolution (`references/teardown.md`).
 
 ### Final Verification
 

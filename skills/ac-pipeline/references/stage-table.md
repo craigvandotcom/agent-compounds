@@ -21,9 +21,10 @@ Ship — version, tag and each store submission stay human-authorized.
 | Stage | Owner skill | Trigger | Human gate | Artifact | Next | Non-ac skills loaded |
 |---|---|---|---|---|---|---|
 | Align | `ac-align` | weekly (scheduled) + on demand | proposal only — human approves direction | alignment report | "Approve the direction?" then `/ac-plan` | — |
-| Plan | `ac-plan` | human intent | human approval — provisional Go, then final approval via `plan-approve.sh approve` | ONE plan file (`_plans/`) | "Start beadify now?" then `/ac-beadify <path>` | `context-engineering` |
-| Beadify | `ac-beadify` | `plan-approve.sh check` passes | none — ACs gate themselves (`no probe, no bead`) | beads, Consumes-wired | "Start implement now?" then `/ac-implement <epic>` | `beads-standards` |
-| Implement | `ac-implement` (conductor) + workers (`references/worker.md`) | eligible beads on the board (`ac-triage` must have fed it ≥30 min prior) | human-gate beads only | commits on the run's branch, closed beads | `/ac-publish` | `beads-standards` · `agent-mail` (+ domain skill per bead) |
+| Plan | `ac-plan` (+ `ac-polish plan`) | human intent | human approval — provisional Go, then final approval via `ac plan approve` | ONE plan file (`_plans/`) | "Start beadify now?" then `/ac-beadify <path>` | `context-engineering` |
+| Beadify | `ac-beadify` (+ `ac-polish bead`) | `ac plan check` passes | none — ACs gate themselves (`no probe, no bead`) | beads, Consumes-wired | "Start implement now?" then `/ac-implement <epic>` | `beads-standards` |
+| Implement | `ac-implement` (conductor) + workers (`references/worker.md`) | eligible beads on the board (`ac-triage` must have fed it ≥30 min prior) | human-gate beads only | commits on the run's branch, closed beads | `/ac-publish` (or optional `/ac-qa` / `/ac-review`) | `beads-standards` · `agent-mail` (+ domain skill per bead) |
+| QA *(optional)* | `ac-qa` | build ready for live browser/device journey check | none — findings file beads | journey receipts + `writeback.json` + defect beads | `/ac-publish` | `beads-standards` |
 | Ship | `ac-publish` | batch ready to ship | release gate — version, tag and each store submission are human-authorized | promoted, verified build at the proven SHA; version tag on release | "Authorize the release?" then `/ac-land` | `beads-standards` · app `CORE/distribution.md` |
 | Land | `ac-land` | loop exit — LAST, after everything above | none | run ledger + retro + memory | — (loop exit) | `reflect` |
 | Triage | `ac-triage` | scheduled, ≥30 min before any swarm | proposal only — files beads | defect beads | — (feeds the board, not a stage in the chain) | app `CORE/triage.md` |
