@@ -9,6 +9,9 @@ Usage:
   ac chore land --actor <name> --message <subject> [--body <text>] [--branch <name>]
                 [--no-ledger] [--no-push] --path <file> [...]
   ac pick [--actor NAME] [--burned "id ..."] [--count] [--claim]
+  ac flight <bead-id> [--body-file <path>] [--root <repo>] [--print-receipt] [--check-only]
+  ac commit --identity <name> --message-file <f> --path <p> [...] [--branch <name>] [--timeout <sec>]
+  ac close <bead-id> --reason "<reason>" [--actor <name>] [--vitest-json <f>] [--body-file <f>] [--root <repo>] [--dry-run]
   ac push [--branch <name>] [--remote <name>] [--check-only]
 
 ASSURANCE
@@ -23,7 +26,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from ac_cli.chore import cmd_build, cmd_chore
+from ac_cli.close import cmd_close
+from ac_cli.commit import cmd_commit
 from ac_cli.core import cmd_trunk
+from ac_cli.flight import cmd_flight
 from ac_cli.ledger import cmd_ledger
 from ac_cli.pick import cmd_pick
 from ac_cli.push import cmd_push
@@ -34,6 +40,9 @@ COMMANDS = {
     "ledger": cmd_ledger,
     "chore": cmd_chore,
     "pick": cmd_pick,
+    "flight": cmd_flight,
+    "commit": cmd_commit,
+    "close": cmd_close,
     "push": cmd_push,
 }
 

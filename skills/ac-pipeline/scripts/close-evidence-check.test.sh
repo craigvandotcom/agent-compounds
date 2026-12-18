@@ -16,10 +16,10 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GATE="$SCRIPT_DIR/close-evidence-check.sh"
 AC_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-# Phase-4 cutover (2026-08-28): ac-implement is archived. The gate's live call site is
-# now ac-implement/scripts/close-gate.sh, which sets EVIDENCE_CORE and invokes it in
-# LEG 7. The seam-proof follows the wiring rather than retiring with the old skill.
-IMPLEMENT="$AC_ROOT/skills/ac-implement/scripts/close-gate.sh"
+# Phase-4 cutover (2026-08-28) + `ac close` consolidation: the gate's live call site is
+# skills/_tools/ac_cli/close.py (shimmed by ac-implement/scripts/close-gate.sh), which
+# invokes close-evidence-check.sh in LEG 7. The seam-proof follows the live wiring.
+IMPLEMENT="$AC_ROOT/skills/_tools/ac_cli/close.py"
 CASES=0
 FAILURES=0
 

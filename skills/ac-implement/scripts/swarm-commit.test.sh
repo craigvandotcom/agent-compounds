@@ -751,7 +751,8 @@ if [ "$rc" -eq 0 ] && [ "$(git -C "$TRUNK_WORK" show HEAD:a.txt)" = "v2" ]; then
 else fail "trunk master: rc=$rc out=$out"; fi
 
 # Amend failure message: truthful about HEAD having moved, surfaces NEXT: handback (not repair hook).
-if grep -q 'NEXT: handback' "$LANE" && ! grep -q 'worktree still diverges after one repair pass; nothing was committed' "$LANE"; then
+COMMIT_IMPL="$(dirname "$LANE")/../../_tools/ac_cli/commit.py"
+if grep -q 'NEXT: handback' "$COMMIT_IMPL" && ! grep -q 'worktree still diverges after one repair pass; nothing was committed' "$COMMIT_IMPL"; then
   pass "lint-staged repair: no lying 'nothing was committed' after HEAD moved; amend failure routes to handback"
 else fail "lint-staged repair error prose check failed"; fi
 

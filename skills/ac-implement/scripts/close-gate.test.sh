@@ -315,6 +315,8 @@ mk_gate_copy() { # <name> -> prints the copied close-gate.sh's path
   cp "$BR_CALL_SRC" "$root/skills/_tools/br-call.sh"
   cp "$BEAD_PY_SRC" "$root/skills/_tools/bead.py"
   cp "$BEAD_LOAD_SRC" "$root/skills/_tools/bead-load.sh"
+  cp "$AC_ROOT/skills/_tools/ac" "$root/skills/_tools/ac"
+  cp -r "$AC_ROOT/skills/_tools/ac_cli" "$root/skills/_tools/ac_cli"
   echo "$root/skills/ac-implement/scripts/close-gate.sh"
 }
 
@@ -624,7 +626,8 @@ GATE_RC=$(cat "$RCFILE")
 if [ "$GATE_RC" -eq 0 ]; then
   pass "AC3c: a populated assertionResults array satisfies the coverage leg"
 else fail "AC3c: rc=$GATE_RC out=$out"; fi
-if grep -q 'assertionResults' "$GATE"; then
+CLOSE_IMPL="$AC_ROOT/skills/_tools/ac_cli/close.py"
+if grep -q 'assertionResults' "$CLOSE_IMPL"; then
   pass "AC3: the gate names the assertionResults field it reads"
 else fail "AC3: the gate never mentions assertionResults"; fi
 
@@ -1229,7 +1232,7 @@ if [ "$GATE_RC" -eq 0 ] && [ "$(jq -r .status "$R/.br/$BEAD.json")" = "in_progre
   pass "AC5: --dry-run verifies every leg without writing"
 else fail "AC5 dry-run: rc=$GATE_RC status=$(jq -r .status "$R/.br/$BEAD.json")"; fi
 
-if grep -q 'in_progress' "$GATE"; then
+if grep -q 'in_progress' "$CLOSE_IMPL"; then
   pass "AC5: the gate names the in_progress ownership it re-asserts"
 else fail "AC5: the gate never checks in_progress"; fi
 
@@ -1259,7 +1262,7 @@ if [ "$GATE_RC" -eq 2 ] && printf '%s' "$out" | grep -q 'EVIDENCE'; then
   pass "AC6: with the evidence core missing from the fixture copy AND the gate's own sibling tree, the gate goes NOT-CHECKED — it really delegates"
 else fail "AC6 seam: rc=$GATE_RC out=$out"; fi
 
-if grep -q 'close-evidence-check' "$GATE"; then
+if grep -q 'close-evidence-check' "$CLOSE_IMPL"; then
   pass "AC6: the gate calls close-evidence-check by name"
 else fail "AC6: the gate does not reference close-evidence-check"; fi
 

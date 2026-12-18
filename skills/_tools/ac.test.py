@@ -25,10 +25,13 @@ def run(*args):
     return subprocess.run([sys.executable, AC, *args], capture_output=True, text=True)
 
 
-# 1. --help lists all Phase 1 + 2A commands
+# 1. --help lists all Phase 1 + 2A + 2B commands
 r = run("--help")
-if r.returncode == 0 and all(k in r.stdout for k in ("ac trunk", "ac build", "ac ledger", "ac chore land", "ac pick", "ac push")):
-    ok("ac --help exits 0 and lists trunk, build, ledger, chore land, pick, push")
+if r.returncode == 0 and all(
+    k in r.stdout
+    for k in ("ac trunk", "ac build", "ac ledger", "ac chore land", "ac pick", "ac flight", "ac commit", "ac close", "ac push")
+):
+    ok("ac --help exits 0 and lists all 9 commands")
 else:
     fail("ac --help", f"rc={r.returncode} out={r.stdout}")
 
@@ -39,13 +42,29 @@ if r.returncode == 2 and "unknown command" in r.stderr:
 else:
     fail("ac bogus", f"rc={r.returncode} err={r.stderr}")
 
-# 3. Subcommand --help exits 0 across every command
-for sub in (["trunk", "--help"], ["build", "--help"], ["ledger", "--help"], ["chore", "--help"], ["chore", "land", "--help"], ["pick", "--help"], ["push", "--help"]):
+# 3. Subcommand --help exits 0 across every command (commit --help prints usage and exits 2)
+for sub in (
+    ["trunk", "--help"],
+    ["build", "--help"],
+    ["ledger", "--help"],
+    ["chore", "--help"],
+    ["chore", "land", "--help"],
+    ["pick", "--help"],
+    ["flight", "--help"],
+    ["close", "--help"],
+    ["push", "--help"],
+):
     r = run(*sub)
     if r.returncode == 0:
         ok(f"ac {' '.join(sub)} exits 0")
     else:
         fail(f"ac {' '.join(sub)}", f"rc={r.returncode} err={r.stderr}")
+
+r = run("commit", "--help")
+if r.returncode == 2 and "usage:" in r.stderr:
+    ok("ac commit --help prints usage and exits 2")
+else:
+    fail("ac commit --help", f"rc={r.returncode} err={r.stderr}")
 
 # 4. ac trunk resolves main in this live repo
 r = run("trunk")
