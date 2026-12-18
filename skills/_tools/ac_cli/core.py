@@ -1,6 +1,7 @@
 """Core git, br, trunk, and OS-level flock primitives for the `ac` CLI."""
 from contextlib import contextmanager
 import fcntl
+import importlib.util
 import os
 import subprocess
 import sys
@@ -166,6 +167,19 @@ def resolve_trunk(cwd=None, quiet=False):
         if not trunk:
             return None, "trunk.sh: cannot resolve trunk; tried origin/HEAD, origin/main, origin/master"
     return trunk, None
+
+
+def load_bead_module(override_path=None):
+    """Load `bead.py`, honoring `BEAD_MODULE_PATH` (or an explicit override) and failing closed."""
+    target = override_path or os.environ.get("BEAD_MODULE_PATH") or os.path.join(TOOLS_DIR, "bead.py")
+    if not os.path.isfile(target):
+        raise FileNotFoundError(f"bead.py missing at {target}")
+    spec = importlib.util.spec_from_file_location("_ac_cli_bead_mod", target)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load bead.py from {target}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def cmd_trunk(args):

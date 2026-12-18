@@ -12,6 +12,8 @@ Usage:
   ac flight <bead-id> [--body-file <path>] [--root <repo>] [--print-receipt] [--check-only]
   ac commit --identity <name> --message-file <f> --path <p> [...] [--branch <name>] [--timeout <sec>]
   ac close <bead-id> --reason "<reason>" [--actor <name>] [--vitest-json <f>] [--body-file <f>] [--root <repo>] [--dry-run]
+  ac plan <approve|ready|check|coverage|deliver|layer> [args...]
+  ac bead stamp <bead-id> [<bead-id>...] [--path-label <label>]
   ac push [--branch <name>] [--remote <name>] [--check-only]
 
 ASSURANCE
@@ -25,6 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
+from ac_cli.bead_cmd import cmd_bead
 from ac_cli.chore import cmd_build, cmd_chore
 from ac_cli.close import cmd_close
 from ac_cli.commit import cmd_commit
@@ -32,6 +35,7 @@ from ac_cli.core import cmd_trunk
 from ac_cli.flight import cmd_flight
 from ac_cli.ledger import cmd_ledger
 from ac_cli.pick import cmd_pick
+from ac_cli.plan import cmd_plan
 from ac_cli.push import cmd_push
 
 COMMANDS = {
@@ -43,6 +47,8 @@ COMMANDS = {
     "flight": cmd_flight,
     "commit": cmd_commit,
     "close": cmd_close,
+    "plan": cmd_plan,
+    "bead": cmd_bead,
     "push": cmd_push,
 }
 

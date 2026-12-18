@@ -1,280 +1,23 @@
 #!/usr/bin/env bash
-# stamp-refined.sh — the only sanctioned way to write the `refined` label.
-#
-# `refined` is the label the worker loop (`ac-implement`) selects on. Writing it with a bare
-# `br label add <id> refined` skips the implementation contract. This wrapper cannot be
-# skimmed past: the label write lives INSIDE the function, behind a final `bead.py check`
-# (the one home of every content rule). Bypassing it takes deleting code.
-#
-# Source it to get the function, or run it to stamp ids directly:
-#   source <path>/stamp-refined.sh ; stamp_refined <bead-id> [<refine-path-label>]
-#   bash    <path>/stamp-refined.sh <bead-id> [<bead-id>...]     # REFINE_PATH from env
-#   zsh     <path>/stamp-refined.sh <bead-id> [<bead-id>...]
-#
-# Both forms work under bash and zsh, sourced or executed, from any cwd.
-#
-# Per-bead exit: 0 stamped · 1 refused (a content gate is unmet — nothing written) ·
-# 2 check unusable.
-# A refusal is not an error to route around: fix what `bead.py check` names, then re-stamp.
-
-# Self-location. zsh does not populate BASH_SOURCE; bash does not set $0 to the file
-# when sourced. Read each shell's own answer in its own branch.
-# Never put a zsh-only expansion where bash must parse it. Never use `eval` to hide one:
-# eval rewrites zsh's %N and zsh_eval_context to `(eval)`.
+# stamp-refined.sh — compatibility shim for `ac bead stamp` (bash + zsh, sourced or executed).
 if [ -n "${ZSH_VERSION:-}" ]; then
   _STAMP_REFINED_SELF="$0"
 else
   _STAMP_REFINED_SELF="${BASH_SOURCE[0]}"
 fi
-# A failed cd leaves the dir empty, BEAD_PY_TOOL misses, and the FATAL guard below
-# refuses. Fail-closed by construction.
 _STAMP_REFINED_DIR="$(cd "$(dirname "$_STAMP_REFINED_SELF")" && pwd)"
-# The one bead reader (ac-m9y4): every content rule runs through bead.py's own `check`, the
-# single home the rest of the registry already reads through. This script keeps only the
-# preconditions that send a bead back to refine on their own (human-gate, ruling staleness,
-# device label, fixpoint receipt) and the label write.
 BEAD_PY_TOOL="${BEAD_PY_TOOL:-$_STAMP_REFINED_DIR/bead.py}"
-# A SEPARATE override from BEAD_PY_TOOL above: a test stubbing the CHECK gate alone (below)
-# must not also swap out the existence guard. Defaults to the same file — one home in
-# production; only a test ever tells them apart.
 BEAD_PY_CHECK_TOOL="${BEAD_PY_CHECK_TOOL:-$BEAD_PY_TOOL}"
-# Bounds the OUTER `timeout` wrapping `bead.py check` below (bead.py's own per-probe
-# run_probe is separately bounded; this is the whole-check ceiling). A test shortens it to
-# exercise the NOT-GATED-on-timeout path without an actual 600s wait.
 BEAD_PY_CHECK_TIMEOUT="${BEAD_PY_CHECK_TIMEOUT:-600}"
 
 stamp_refined() {
-  local id="$1" path_label="${2:-${REFINE_PATH:-refine-full}}"
-  [ -n "$id" ] || { echo "stamp_refined: no bead id given" >&2; return 2; }
-
-  if [ ! -f "$BEAD_PY_TOOL" ]; then
-    echo "stamp_refined: FATAL — bead.py not found at '$BEAD_PY_TOOL'; refusing to stamp $id" >&2
-    return 2
-  fi
-
-  # DOWNGRADE LEG (2026-08-31): a refusal used to only decline to ADD the label, so a stale
-  # `refined` stamp written under an older, looser contract survived every later pass —
-  # measured in the 2026-08-31 ac-implement run, where pre-floor stamps carried zero probes
-  # into the worker pool and each one burned claim cycles at flight-check. "Restamped on
-  # sight, never grandfathered" is bidirectional: on a CONTENT refusal, if the bead
-  # currently holds `refined`, strip it. Only a content verdict downgrades — a cannot-check
-  # result (bead.py check exit 2, unreadable bead) mutates nothing.
-  # SHAPE NORMALISER (2026-09-06). The br show read answers with a one-element ARRAY
-  # normally, but under concurrent readers it sometimes answers with the bare OBJECT.
-  # Every filter below is `.[0]`, which dies "Cannot index object with number" on that
-  # shape — and a dead filter reads as "no labels, no description", so the bead is refused
-  # for a defect the READER invented. Normalise at the single point each read enters.
-  # The read runs through the ONE br-call helper (ac-heyt.3): a refusal mutates nothing
-  # below — the cannot-check contract the downgrade leg already observes.
-  # shellcheck source=br-call.sh
-  . "$_STAMP_REFINED_DIR/br-call.sh" 2>/dev/null \
-    || { echo "stamp_refined: FATAL — br-call.sh helper missing; refusing to read $id" >&2; return 2; }
-  local br_cmd="${AC2_BR_CMD:-br}"
-  _show_json() {
-    br_one show --json "$1"
-  }
-
-  _downgrade() {
-    local id="$1" why="$2" held labels_now raw_now
-    # The HELD read is a cannot-check, never "no stale stamp held": a dead `br` or
-    # `jq` must not read as "nothing to strip" (D1).
-    held=$(_show_json "$id" | jq -r '[ .labels // [] | .[] | select(. == "refined") ] | length' 2>/dev/null)
-    if [ -z "$held" ]; then
-      echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board before the downgrade" >&2
-      return 2
-    fi
-    [ "${held:-0}" -gt 0 ] || return 0
-    "$br_cmd" label remove "$id" "refined" 2>/dev/null || true
-    "$br_cmd" label add "$id" "unrefined" 2>/dev/null || true
-    # READ-BACK, not a trusted exit: the downgrade meant to produce refined-absent
-    # and unrefined-present. A dead re-read is a cannot-check; a board that did not
-    # accept the writes is a mismatch — both are the single WRITE-FAILED line.
-    raw_now=$(_show_json "$id")
-    if [ -z "$raw_now" ]; then
-      echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board after the downgrade" >&2
-      return 2
-    fi
-    labels_now=$(printf '%s' "$raw_now" | jq -r '.labels // [] | join(",")' 2>/dev/null)
-    if printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'refined' \
-       || ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'unrefined'; then
-      echo "stamp_refined: WRITE-FAILED $id — the board holds: [$labels_now]" >&2
-      return 2
-    fi
-    echo "stamp_refined: DOWNGRADED $id — stripped a stale 'refined' stamp ($why); it returns to the refine lane." >&2
-    return 0
-  }
-
-  # ONE BOARD READ feeds every precondition below: nothing mutates the bead between them.
-  # The content rules (origin, probes, Delivers, touchers, prod-write ...) are NOT here: the
-  # final `bead.py check` runs and lists all of them, so a bead with two defects is told
-  # about both in one pass instead of one refusal per re-stamp.
-  local meta
-  meta=$(_show_json "$id" || true)
-  if [ -z "$meta" ]; then
-    echo "stamp_refined: REFUSED $id — could not re-read the bead; refusing rather than guessing. No label written." >&2
-    return 2
-  fi
-
-  # HUMAN-GATE LEG (the operator's ruling): `refined` is what the worker loop selects on, and a
-  # human-gate bead is a decision/action for a HUMAN, never a worker claim — the two labels
-  # never coexist. Prospective, not a co-presence check: this runs BEFORE the label is
-  # written, so a human-gate bead is refused the FIRST time it is stamped, not only caught
-  # once it already (wrongly) carries both.
-  local human_gate_hits
-  human_gate_hits=$(printf '%s' "$meta" \
-    | jq -r '[ .labels // [] | .[] | select(. == "human-gate") ] | length' 2>/dev/null)
-  if [ -z "$human_gate_hits" ]; then
-    echo "stamp_refined: REFUSED $id — could not read labels to check for human-gate; refusing rather than guessing. No label written." >&2
-    return 2
-  fi
-  if [ "$human_gate_hits" -gt 0 ]; then
-    echo "stamp_refined: REFUSED $id — human-gate: co-present with a stamp attempt; a human-gate bead is a decision/action for a human and never carries refined. No label written." >&2
-    _downgrade "$id" "human-gate co-present" || return $?
-    return 1
-  fi
-
-  # RULING-STALENESS LEG (ac-2h8w). Measured in a consuming app (bd-i01pk): a human ruling
-  # recorded as a `DECISION (<human>): …` comment changed a bead's scope, but the bead kept
-  # `refined` from a polish receipt written the day before — no eligibility filter reads
-  # comments, so a worker built the rejected option and it shipped. "Newer" is comment ARRAY
-  # ORDER, the same axis the family-fixpoint leg below already trusts (it picks the receipt
-  # via `tail -1`, not a timestamp field): `br show --json` returns comments in the order
-  # they were written. Blind to content — this leg never judges whether a ruling changed
-  # scope, only whether one exists after the last receipt. Reuses meta: no bead has
-  # mutated between the read above and here.
-  local ruling_idx receipt_idx
-  ruling_idx=$(printf '%s' "$meta" | jq -r '
-    [ .comments // [] | to_entries[]
-      | select(.value.text != null and (.value.text | test("^DECISION \\([^)]+\\):")))
-      | .key ] | if length > 0 then max else -1 end' 2>/dev/null)
-  if [ -z "$ruling_idx" ]; then
-    echo "stamp_refined: REFUSED $id — could not read comments to check for a ruling; refusing rather than guessing. No label written." >&2
-    return 2
-  fi
-  if [ "$ruling_idx" -ge 0 ]; then
-    receipt_idx=$(printf '%s' "$meta" | jq -r '
-      [ .comments // [] | to_entries[]
-        | select(.value.text != null and (.value.text | test("^POLISH-FIXPOINT:")))
-        | .key ] | if length > 0 then max else -1 end' 2>/dev/null)
-    if [ -z "$receipt_idx" ]; then
-      echo "stamp_refined: REFUSED $id — could not read comments to check for a receipt; refusing rather than guessing. No label written." >&2
-      return 2
-    fi
-    if [ "$receipt_idx" -lt "$ruling_idx" ]; then
-      echo "stamp_refined: REFUSED $id — STALE-RULING: a DECISION ruling is newer than the bead's last polish receipt (or no receipt exists at all); the ruled text has not been re-graded. Re-polish the bead against the ruling, then re-stamp. No label written." >&2
-      _downgrade "$id" "DECISION ruling newer than the last fixpoint receipt" || return $?
-      return 1
-    fi
-  fi
-
-  # DEVICE-UNLABELLED: a probe waiting on a device verdict needs the `device` label, which
-  # keeps it out of the worker pool (bead-schema.md § The probe rule). A stamp-only
-  # precondition: it reads a label, not the description's content.
-  local _allp
-  _allp=$(printf '%s\n' "$meta" | jq -r '.description // ""' | grep -o 'Probe: `[^`]*`' || true)
-  if printf '%s\n' "$_allp" | grep -q 'DEVICE VERDICT' \
-     && ! printf '%s' "$meta" | jq -e '.labels // [] | index("device")' >/dev/null 2>&1; then
-    echo "stamp_refined: REFUSED $id — DEVICE-UNLABELLED: a probe waits on a DEVICE VERDICT but the bead lacks the 'device' label. Add it: br update $id --add-label device. No label written." >&2
-    _downgrade "$id" "device verdict without device label" || return $?
-    return 1
-  fi
-
-  # EVERY ORIGIN OWES A FIXPOINT RECEIPT (2026-09-27, ac-m9y4.7 — the old six-label family
-  # scoping is gone). The producer is skills/_tools/polish-fixpoint.sh, which writes
-  #   POLISH-FIXPOINT: mode=<m> rounds=<n> sha256=<digest> at=<ts> engine=polish-fixpoint.sh
-  # as a bead comment at fixpoint. The gate lives HERE because this is the sole sanctioned
-  # writer of `refined` — in ac-polish's procedure it would be a check every other caller
-  # could route around.
-  local receipt rounds
-
-  # A header alone declares nothing: a receipt without a round count and a digest is
-  # treated as ABSENT.
-  receipt=$(printf '%s' "$meta" \
-    | jq -r '[.comments // [] | .[] | .text // ""] | join("\n")' 2>/dev/null \
-    | grep -E '^POLISH-FIXPOINT:[[:space:]].*rounds=[0-9]+.*sha256=[0-9a-f]{8,}' | tail -1)
-  if [ -z "$receipt" ]; then
-    echo "stamp_refined: REFUSED $id — no conforming fixpoint receipt (expected a 'POLISH-FIXPOINT: … rounds=<n> sha256=<digest>' comment from skills/_tools/polish-fixpoint.sh). No label written." >&2
-    _downgrade "$id" "no conforming fixpoint receipt" || return $?
-    return 1
-  fi
-  rounds=$(printf '%s' "$receipt" | sed -E 's/.*rounds=([0-9]+).*/\1/')
-  if [ "${rounds:-0}" -lt 2 ]; then
-    echo "stamp_refined: REFUSED $id — fixpoint receipt records rounds=$rounds; a clean FIRST round proves nothing, so a fixpoint needs a clean round >= 2. No label written." >&2
-    _downgrade "$id" "fixpoint receipt below rounds=2" || return $?
-    return 1
-  fi
-
-  # ONE-BEAD CHECK GATE (ac-m9y4 Vision/D4): "one automatic check that runs whenever a card
-  # is polished, marked ready, or picked up" — `refined` must imply a clean `bead.py check`,
-  # never a stamp bead.py would itself refuse (measured: ac-tv83.14 held `refined` while
-  # `bead.py check ac-tv83.14` refused it). This is the ONLY content gate: origin, probe
-  # presence and shape, Delivers and the prod-write tripwire live in bead.py and
-  # nowhere else, and it prints every refusal at once. `timeout` wraps the WHOLE call:
-  # bead.py's own `run_probe` already bounds each individual probe, but a wedged `br show`
-  # or a hung `prod-write-tripwire.sh` subprocess inside bead.py's own check
-  # must not hang this stamp forever either. REFUSED (rc 1) downgrades an existing stamp;
-  # NOT-GATED (rc 2) or a timeout (rc 124) mutates NOTHING — a cannot-check result is never
-  # read as a pass.
-  local bpc_root bpc_out bpc_rc
-  # ROOT IS THE CALLER'S REPO, NEVER THIS SCRIPT'S OWN (same fix as close-gate.sh's own
-  # "ROOT is the CONSUMER repo's root, never the script's own repo"): this script is
-  # symlinked into every consuming app, and `cd`-ing into its OWN location first (via
-  # _STAMP_REFINED_DIR, or any other script-relative path) crosses that symlink at the OS
-  # level — `git rev-parse` then resolves the REGISTRY's toplevel, not the app's. Measured
-  # 2026-09-27: run from a consuming app, every `bead.py check` looked up a bd-* id against
-  # the agent-compounds board and `br show` exited 3 — 15 restamps NOT-GATED in one day.
-  # `git rev-parse --show-toplevel` alone, with NO prior `cd`, reads the PROCESS's inherited
-  # cwd — whatever directory the caller (ac-implement, a human shell) was actually in when
-  # it invoked stamp-refined.sh — never this script's own path.
-  bpc_root=$(git rev-parse --show-toplevel 2>/dev/null)
-  if [ -z "$bpc_root" ]; then
-    echo "stamp_refined: REFUSED $id — could not resolve the caller's own repo root (not inside a git repo?) to run bead.py check; refusing rather than guessing. No label written." >&2
-    return 2
-  fi
-  bpc_out=$(cd "$bpc_root" && timeout "$BEAD_PY_CHECK_TIMEOUT" python3 "$BEAD_PY_CHECK_TOOL" check "$id" 2>&1); bpc_rc=$?
-  if [ "$bpc_rc" -eq 1 ]; then
-    printf '%s\n' "$bpc_out" >&2
-    echo "stamp_refined: REFUSED $id — bead.py check refused (above); no label written." >&2
-    _downgrade "$id" "bead.py check refused" || return $?
-    return 1
-  elif [ "$bpc_rc" -ne 0 ]; then
-    printf '%s\n' "$bpc_out" >&2
-    echo "stamp_refined: REFUSED $id — bead.py check could not be run (exit $bpc_rc: NOT-GATED or timed out); refusing rather than guessing. No label written." >&2
-    return 2
-  fi
-
-  # THE STAMP IS A READ-BACK, NOT A TRUSTED EXIT (D1). The three writes discard their
-  # exits — a rejected write leaves the board unchanged and the read-back catches it —
-  # then the board is re-read and the label set the stamp meant to produce is asserted:
-  # refined present, unrefined absent, path_label present. A mismatch, or a board that
-  # cannot be re-read, exits 2 with a single WRITE-FAILED line. STAMPED prints ONLY on
-  # a verified stamp — bead-artifact.py classifies a run by that substring.
-  "$br_cmd" label remove "$id" "unrefined" 2>/dev/null || true
-  "$br_cmd" label add "$id" "refined" 2>/dev/null || true
-  "$br_cmd" label add "$id" "$path_label" 2>/dev/null || true
-  # READ-BACK, not a trusted exit: the stamp meant to produce refined-present,
-  # unrefined-absent, and path_label-present. A dead re-read is a cannot-check; a
-  # board that did not accept the writes is a mismatch — both are WRITE-FAILED.
-  local raw_now labels_now
-  raw_now=$(_show_json "$id")
-  if [ -z "$raw_now" ]; then
-    echo "stamp_refined: WRITE-FAILED $id — cannot re-read the board after the stamp" >&2
-    return 2
-  fi
-  labels_now=$(printf '%s' "$raw_now" | jq -r '.labels // [] | join(",")' 2>/dev/null)
-  if ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'refined' \
-     || printf '%s' "$labels_now" | tr ',' '\n' | grep -qx 'unrefined' \
-     || ! printf '%s' "$labels_now" | tr ',' '\n' | grep -qx "$path_label"; then
-    echo "stamp_refined: WRITE-FAILED $id — the board holds: [$labels_now]" >&2
-    return 2
-  fi
-  echo "stamp_refined: STAMPED $id ($path_label)"
+  local id="${1:-}" path_label="${2:-${REFINE_PATH:-refine-full}}"
+  BEAD_PY_TOOL="$BEAD_PY_TOOL" \
+  BEAD_PY_CHECK_TOOL="$BEAD_PY_CHECK_TOOL" \
+  BEAD_PY_CHECK_TIMEOUT="$BEAD_PY_CHECK_TIMEOUT" \
+  python3 "$_STAMP_REFINED_DIR/ac" bead stamp "$id" --path-label "$path_label"
 }
 
-# Executed, or sourced? bash compares BASH_SOURCE[0] to $0. zsh sets $0 to the file in
-# BOTH modes, so it cannot discriminate — read zsh_eval_context, whose last frame is
-# `toplevel` when executed and `file` when sourced.
-# Test this at top level only: inside a function zsh appends `shfunc` and it never matches.
 _STAMP_REFINED_DIRECT=0
 if [ -n "${ZSH_VERSION:-}" ]; then
   [ "${zsh_eval_context[-1]-}" = toplevel ] && _STAMP_REFINED_DIRECT=1
@@ -283,13 +26,8 @@ else
 fi
 
 if [ "$_STAMP_REFINED_DIRECT" = 1 ]; then
-  _rc=0
-  for _id in "$@"; do
-    stamp_refined "$_id"; _r=$?
-    # The rc CLASS is preserved, never collapsed: 2 (cannot-check) is the class the
-    # claim gate routes NOT-GATED on, and a wrapper that flattens it to 1 misroutes a
-    # WRITE-FAILED as a content refusal. First non-zero wins on multi-bead runs.
-    [ "$_r" -ne 0 ] && [ "$_rc" -eq 0 ] && _rc="$_r"
-  done
-  exit "$_rc"
+  BEAD_PY_TOOL="$BEAD_PY_TOOL" \
+  BEAD_PY_CHECK_TOOL="$BEAD_PY_CHECK_TOOL" \
+  BEAD_PY_CHECK_TIMEOUT="$BEAD_PY_CHECK_TIMEOUT" \
+  exec python3 "$_STAMP_REFINED_DIR/ac" bead stamp "$@"
 fi

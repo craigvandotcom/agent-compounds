@@ -25,13 +25,25 @@ def run(*args):
     return subprocess.run([sys.executable, AC, *args], capture_output=True, text=True)
 
 
-# 1. --help lists all Phase 1 + 2A + 2B commands
+# 1. --help lists all 11 commands
 r = run("--help")
 if r.returncode == 0 and all(
     k in r.stdout
-    for k in ("ac trunk", "ac build", "ac ledger", "ac chore land", "ac pick", "ac flight", "ac commit", "ac close", "ac push")
+    for k in (
+        "ac trunk",
+        "ac build",
+        "ac ledger",
+        "ac chore land",
+        "ac pick",
+        "ac flight",
+        "ac commit",
+        "ac close",
+        "ac plan",
+        "ac bead stamp",
+        "ac push",
+    )
 ):
-    ok("ac --help exits 0 and lists all 9 commands")
+    ok("ac --help exits 0 and lists all 11 commands")
 else:
     fail("ac --help", f"rc={r.returncode} out={r.stdout}")
 
@@ -52,6 +64,9 @@ for sub in (
     ["pick", "--help"],
     ["flight", "--help"],
     ["close", "--help"],
+    ["plan", "--help"],
+    ["bead", "--help"],
+    ["bead", "stamp", "--help"],
     ["push", "--help"],
 ):
     r = run(*sub)

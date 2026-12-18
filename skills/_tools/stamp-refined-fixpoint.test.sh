@@ -335,12 +335,15 @@ else
   fail "Case 18a: expected rc 0 + one stamp on the object shape, rc=$RC. Output: $OUT / log: $(cat "$BR_LOG")"
 fi
 
-# --- Case 18b: NEGATIVE CONTROL — strip the br_one normaliser and the array shape must NOT stamp -
+# --- Case 18b: NEGATIVE CONTROL — strip the list-unwrapping normaliser and the array shape must NOT stamp -
 MUTDIR="$WORK/mutant-shape"; mkdir -p "$MUTDIR"
-ln -sf "$DIR/br-call.sh" "$MUTDIR/br-call.sh"
-sed 's/br_one show --json "\$1"/br_call show --json "$1"/' "$STAMP" >"$MUTDIR/stamp-refined.sh"
-if ! grep -q 'br_one show --json' "$MUTDIR/stamp-refined.sh" && grep -q 'br_call show --json' "$MUTDIR/stamp-refined.sh"; then
-  pass "Case 18b-i: the negative-control mutation applied (the br_one normaliser is gone)"
+cp "$STAMP" "$MUTDIR/stamp-refined.sh"
+cp "$DIR/ac" "$MUTDIR/ac"
+cp -r "$DIR/ac_cli" "$MUTDIR/ac_cli"
+cp "$DIR/bead.py" "$MUTDIR/bead.py"
+sed 's/if isinstance(data, list):/if False:/' "$DIR/ac_cli/bead_cmd.py" >"$MUTDIR/ac_cli/bead_cmd.py"
+if ! grep -q 'if isinstance(data, list):' "$MUTDIR/ac_cli/bead_cmd.py" && grep -q 'if False:' "$MUTDIR/ac_cli/bead_cmd.py"; then
+  pass "Case 18b-i: the negative-control mutation applied (the list-unwrapping normaliser is gone)"
 else
   fail "Case 18b-i: mutation did not apply — the normaliser moved; Case 18b-ii is vacuous"
 fi

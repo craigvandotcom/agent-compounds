@@ -376,6 +376,7 @@ else
   FIXED="$WORK/fixed"; MUTANT="$WORK/mutant"; mkdir -p "$FIXED" "$MUTANT"
   for d in "$FIXED" "$MUTANT"; do
     cp "$DIR/br-call.sh" "$d/br-call.sh"; cp "$DIR/bead.py" "$d/bead.py"
+    cp "$DIR/ac" "$d/ac"; cp -r "$DIR/ac_cli" "$d/ac_cli"
   done
   cp "$STAMP" "$FIXED/stamp-refined.sh"
   sed 's/\[ -n "${ZSH_VERSION:-}" \]/false/g' "$STAMP" >"$MUTANT/stamp-refined.sh"
