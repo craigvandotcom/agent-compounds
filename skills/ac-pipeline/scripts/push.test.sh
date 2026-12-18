@@ -108,7 +108,7 @@ MINE_SHA="$(git -C "$R" rev-parse HEAD)"
 out="$(cd "$R" && "$PUSH" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] \
    && git -C "$R" cat-file -e "$MINE_SHA" 2>/dev/null \
-   && git -C "$R" log --oneline | grep -q "other clone's commit" \
+   && grep -q "other clone's commit" <<<"$(git -C "$R" log --oneline)" \
    && [ "$(git -C "$R" rev-parse HEAD)" = "$(git -C "$R" rev-parse origin/main)" ]; then
   pass "origin ahead: brought in with a merge, the prior local commit object is untouched, both histories land"
 else

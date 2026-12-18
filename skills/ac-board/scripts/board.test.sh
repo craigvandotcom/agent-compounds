@@ -185,7 +185,8 @@ check tidyshadow "seven agreeing runs is ready to apply" '^   tidy +ready to app
 # Watch-only features (a moved count's delta, ANSI colour) moved to tui.py — see tui.test.sh.
 # render.py stays plain text always: no escapes leak in.
 CASES=$((CASES + 1))
-if ! render stalled | grep -q $'\033'; then echo "ok   render.py never emits ANSI escapes"
+stalled_out=$(render stalled)
+if ! grep -q $'\033' <<<"$stalled_out"; then echo "ok   render.py never emits ANSI escapes"
 else echo "FAIL render.py: unexpected escape in plain output"; FAILURES=$((FAILURES + 1)); fi
 
 # Compact is one verdict line per repo.

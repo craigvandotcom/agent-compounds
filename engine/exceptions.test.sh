@@ -104,7 +104,8 @@ if [ "$rc" = 0 ] \
 else
   bad "--json resolved: expected [\"app-public\",\"app-both\"] and resolved true, got rc=$rc"; printf '%s\n' "$j"
 fi
-if printf '%s' "$j" | jq -r '.technical.targets[]' | grep -q "$W/"; then
+targets_txt=$(jq -r '.technical.targets[]' <<<"$j")
+if grep -q "$W/" <<<"$targets_txt"; then
   bad "--json: a full path leaked into targets[]"
 else
   ok "--json: no full path in targets[]"

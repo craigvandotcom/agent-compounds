@@ -71,7 +71,7 @@ out=$("$SCRIPT" churn --since all --min-commits 10 --min-cochange 3 -C "$R" 2>&1
 printf '%s\n' "$out" | grep -q '^| `a.txt` | `b.txt` | 5 | 1.00 |' && ok "churn: a/b co-changed 5× (4 + init), ratio 5/min(8,5)" || fail "a/b pair" "$(printf '%s\n' "$out" | grep '^| `')"
 coupling=$(printf '%s\n' "$out" | sed -n '/Temporal coupling/,$p')
 printf '%s\n' "$coupling" | grep -q '`c.txt`' && fail "churn: a/c pair reported although c.txt imports a" || ok "churn: a/c pair filtered — the coupling is in the code"
-printf '%s\n' "$out" | grep '^| `a.txt` | `b.txt`' | grep -q 'git show --name-only' && ok "churn: coupling row carries a reproducing found-by" || fail "coupling found-by" "$out"
+grep -q '^| `a\.txt` | `b\.txt`.*git show --name-only' <<<"$out" && ok "churn: coupling row carries a reproducing found-by" || fail "coupling found-by" "$out"
 out=$("$SCRIPT" churn --since all --min-commits 10 --min-cochange 6 -C "$R" 2>&1)
 printf '%s\n' "$out" | grep -q 'no pair reached --min-cochange 6' && ok "churn: no qualifying pair -> says so, prints no fake row" || fail "empty coupling" "$out"
 out=$("$SCRIPT" churn --since 1w --min-commits 10 -C "$R" 2>&1)
@@ -80,7 +80,7 @@ printf '%s\n' "$out" | grep -q '^# aim churn — window: 1w · commits: 23' && o
 out=$("$SCRIPT" churn --base HEAD~16 --min-commits 1 --min-cochange 2 -C "$R" 2>&1); rc=$?
 [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^# aim churn — range: HEAD~16..HEAD · commits: 16' && ok "churn --base: header reports the range + commit count" || fail "base header" "$(printf '%s\n' "$out" | head -1)"
 printf '%s\n' "$out" | grep -q '^| `a.txt` | `b.txt` | 4 | 1.00 |' && ok "churn --base: a/b co-changed 4× inside the range (init excluded), ratio 4/4" || fail "base pair" "$(printf '%s\n' "$out" | grep '^| `')"
-printf '%s\n' "$out" | grep '^| `a.txt` | `b.txt`' | grep -q 'HEAD~16..HEAD' && ok "churn --base: found-by uses the range, not a window" || fail "base found-by" "$out"
+grep -q '^| `a\.txt` | `b\.txt`.*HEAD~16\.\.HEAD' <<<"$out" && ok "churn --base: found-by uses the range, not a window" || fail "base found-by" "$out"
 out=$("$SCRIPT" churn --base nope -C "$R" 2>&1); rc=$?
 [ "$rc" = 2 ] && printf '%s' "$out" | grep -q "not a commit" && ok "churn --base with a bad ref -> NOT-GATED" || fail "bad base" "$out"
 

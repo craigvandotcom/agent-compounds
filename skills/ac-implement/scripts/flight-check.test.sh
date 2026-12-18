@@ -887,8 +887,8 @@ printf 'echo built and finished\n' >>"$R4/src/work.sh"
 run4 "$WORK/bodies/ownwip-green.md"
 if [ "$RUN_RC" -eq 3 ] \
    && [ "$(printf '%s\n' "$RUN_OUT" | grep -c '^OWN-WIP:')" -eq 1 ] \
-   && printf '%s' "$RUN_OUT" | grep '^OWN-WIP:' | grep -q 'src/work.sh' \
-   && printf '%s' "$RUN_OUT" | grep '^OWN-WIP:' | grep -q 'landed' \
+   && grep -q '^OWN-WIP:.*src/work\.sh' <<<"$RUN_OUT" \
+   && grep -q '^OWN-WIP:.*landed' <<<"$RUN_OUT" \
    && printf '%s' "$RUN_OUT" | grep -q 'NEXT: handback' \
    && ! printf '%s' "$RUN_OUT" | grep -q 'PREMISE-FAILED' \
    && ! printf '%s' "$RUN_OUT" | grep -q 'ROUTE' \

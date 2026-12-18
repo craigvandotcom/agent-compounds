@@ -280,7 +280,7 @@ exit 0
 HOOK
 chmod +x "$W/.git/hooks/pre-commit"
 echo "hello v3 — pathspec-only, never git-added" > "$W/skills/demo/SKILL.md"
-git -C "$W" status --short "$W/skills/demo/SKILL.md" | grep -q '^ M' \
+grep -q '^ M' <<<"$(git -C "$W" status --short "$W/skills/demo/SKILL.md")" \
   || bad "setup: expected an UNSTAGED modification before the pathspec commit"
 git -C "$W" commit -q -m "pathspec-only commit, no prior add" -- "$W/skills/demo/SKILL.md" >/dev/null
 res4=$(exit_of < "$CAPTURE_OUT" 2>/dev/null)

@@ -250,7 +250,7 @@ if [ "$rc" = 0 ] \
    && printf '%s\n' "$got" | grep -qF "== $W/org/software/app-one" \
    && printf '%s\n' "$got" | grep -qF "== $W/org/software/app-public" \
    && [ "$(printf '%s\n' "$got" | grep '^== ' | grep -vc '^== root: ')" = 2 ] \
-   && ! printf '%s\n' "$got" | grep '^== ' | grep -qvF "$W/org"; then
+   && ! grep -qvF "$W/org" <<<"$(grep '^== ' <<<"$got")"; then
   ok "depth: sync.sh --all -n resolves exactly the fixture's targets under a scratch HOME"
 else
   bad "depth sync leg: expected exit 0 naming exactly the fixture's targets, got rc=$rc"; printf '%s\n' "$got"

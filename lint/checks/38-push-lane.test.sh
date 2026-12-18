@@ -46,8 +46,8 @@ else
 fi
 
 # --- GREEN: a comment quoting `git push`, and out-of-fence prose, are not findings --
-if printf '%s' "$out" | grep -qE "worker\.md:[0-9]+: bare" && \
-   printf '%s' "$out" | grep -c "worker.md:" | grep -qx 1; then
+if grep -qE "worker\.md:[0-9]+: bare" <<<"$out" && \
+   [ "$(grep -c "worker.md:" <<<"$out")" = "1" ]; then
   ok "GREEN: only the real code line in worker.md was flagged (comment + prose ignored)"
 else
   bad "worker.md flagged more than the one code line"; printf '%s\n' "$out"

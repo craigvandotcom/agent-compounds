@@ -189,7 +189,7 @@ else fail "sibling's staged file was swept into the commit"; fi
 if [ "$(git -C "$R" rev-parse origin/main)" = "$before_remote" ]; then
   pass "the lane never touches the remote — commit only, the publish step is a separate layer"
 else fail "the remote moved — this lane must never push"; fi
-if git -C "$R" log -1 --format=%B | grep -q "don't truncate me"; then
+if grep -q "don't truncate me" <<<"$(git -C "$R" log -1 --format=%B)"; then
   pass "an apostrophe in the message file survives intact (-F, never inline -m)"
 else fail "message body truncated: $(git -C "$R" log -1 --format=%B)"; fi
 
@@ -277,7 +277,7 @@ out="$(cd "$R" && env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
 if [ "$rc" -eq 0 ] && [ "$(git -C "$R" show HEAD:mine.txt)" = "mine v2" ]; then
   pass "non-worker writer: a scheduled job with NO worker context takes the lane and commits"
 else fail "non-worker writer: rc=$rc out=$out"; fi
-if git -C "$R" log -1 --format=%an | grep -q lane-test; then
+if grep -q lane-test <<<"$(git -C "$R" log -1 --format=%an)"; then
   pass "non-worker writer: the commit landed under the repo's own identity config"
 else fail "non-worker commit identity: $(git -C "$R" log -1 --format=%an)"; fi
 
@@ -470,7 +470,7 @@ if [ "$rc" -eq 3 ] && printf '%s' "$out" | grep -q 'REFUSED \[outside-scope\]'; 
   pass "a NON-test file outside Delivers is still refused: the Delivers rule is unchanged"
 else fail "non-test outside Delivers: rc=$rc out=$out"; fi
 out="$(lane_paths --path __tests__/lib/unnamed.test.ts)"; rc=$?
-if [ "$rc" -eq 0 ] && git -C "$R" log -1 --format=%s | grep -q 'update the tests'; then
+if [ "$rc" -eq 0 ] && grep -q 'update the tests' <<<"$(git -C "$R" log -1 --format=%s)"; then
   pass "a __tests__ file the bead never names is in scope"
 else fail "unnamed __tests__ file: rc=$rc out=$out"; fi
 out="$(lane_paths --path lib/__tests__/longer.test.ts)"; rc=$?
@@ -570,7 +570,7 @@ out="$(cat "$R/lane.out" 2>/dev/null)"
 if [ "$rc" -eq 0 ] && [ "$(git -C "$R" log -1 --format=%s)" = "lane: original subject message-file-rewrite" ]; then
   pass "message-file-rewrite: a rewrite during the lock wait does not change the commit"
 else fail "message-file-rewrite: rc=$rc subject='$(git -C "$R" log -1 --format=%s 2>/dev/null)' out=$out"; fi
-if git -C "$R" log -1 --format=%B | grep -q "original body"; then
+if grep -q "original body" <<<"$(git -C "$R" log -1 --format=%B)"; then
   pass "message-file-rewrite: the commit body is the original too"
 else fail "message-file-rewrite body: '$(git -C "$R" log -1 --format=%B 2>/dev/null)'"; fi
 
