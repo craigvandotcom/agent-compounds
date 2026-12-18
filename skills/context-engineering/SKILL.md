@@ -1,6 +1,6 @@
 ---
 name: context-engineering
-description: The canonical context + memory architecture for the AI-native org. Use when deciding WHERE or HOW to save something durable (a lesson, decision, rule, recipe, doc), when asked "where should this live", "how do we store/remember X", "what loads when", "how does memory actually work", or when designing/auditing anything touching memory, CLAUDE.md/AGENTS.md, CORE, skills structure, hooks, or retrieval. How the compounding system RUNS — the three lanes, their executors, cadence, drains, health surface ("memory pipeline" questions) — lives in references/operations.md. NOT for executing a save at session end (that is reflect), cross-session synthesis or memory lint (that is Io's memory review, a machine agent), or plain file/folder organization on disk (no skill needed).
+description: 'Use when deciding where or how durable context/memory should live, auditing CLAUDE.md/AGENTS.md/skills/hooks/retrieval, or answering how the memory pipeline runs. Triggers: "where should this live", "how do we store X", "what loads when", "how does memory work", "memory pipeline". NOT for session-end capture (reflect) or plain file organization.'
 ---
 
 # context-engineering — the substrate's constitution

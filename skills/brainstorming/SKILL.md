@@ -1,14 +1,10 @@
 ---
 name: brainstorming
-description: Pre-planning exploration and ideation using divergent-convergent methodology. Use when exploring ideas before committing to a plan or uncertain which approach to take. Triggers on "brainstorm", "explore ideas", "what are the options", "think through approaches", "before I plan this", "/brainstorm". NOT for UI/design ideation across models (ui-brainstorm), forensic critique of an existing idea (ac-idea-lab), or polling models on one question (multi-model).
+disable-model-invocation: true
+description: 'Use when exploring ideas or options before committing to a plan. Triggers: "brainstorm", "explore ideas", "what are the options", "think through approaches", "/brainstorm". NOT for multi-model UI ideation (ui-brainstorm) or critiquing an existing idea (ac-idea-lab).'
 ---
 
-> **Generic skill — method only, zero app facts.** This skill is symlinked from
-> agent-compounds and shared across consuming apps. It contains technique and
-> patterns, not project specifics. **App specifics (project refs, schema names,
-> domain rules, feature flows, env values) → read this app's
-> `.claude/skills/CORE/SKILL.md`** (and the `AGENTS.md` summary it indexes).
-> Do not add app-specific facts to this file — they belong in CORE.
+> **Generic skill — method only, zero app facts.** App specifics live in `.claude/skills/CORE/SKILL.md`.
 
 # Brainstorming Skill
 

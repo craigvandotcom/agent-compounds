@@ -1,6 +1,6 @@
 ---
 name: ac-polish
-description: 'Polish a plan, an epic''s bead set, or a code scope to FIXPOINT — a stateless severity-gated reader per round, stamped only against a measured empty diff at round >= 2. One engine, six modes, selected by argument; seams mode traces one object through three lenses (object · flow · boundary), converges on the merged maps, and derives its seams into a plan. Triggers: "ac2 polish", "polish the plan", "polish the beads", "polish this code", "refine the ac2 beads", "run polish to fixpoint", "ac-seams", "study the seams of", "seams plan for".'
+description: 'Use when polishing a plan, epic bead set, code scope, UI, or object seams to fixpoint before execution. Triggers: "ac2 polish", "polish the plan", "polish the beads", "polish this code", "refine the beads", "run polish to fixpoint", "ac-seams", "study the seams of", "seams plan for".'
 ---
 
 # ac-polish — one fixpoint engine, six modes

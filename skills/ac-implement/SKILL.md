@@ -1,6 +1,6 @@
 ---
 name: ac-implement
-description: 'Work an ac2 epic''s bead queue as a SWARM — you coordinate, spawned workers claim, flight check, RED, implement, self-review, close gate, next bead. Defaults to width 3, uncapped, until the qualifying beads are exhausted. Triggers: "ac2 implement", "work the ac2 beads", "run the ac2 loop", "swarm the ac2 beads", "ac2 swarm".'
+description: 'Use when executing an epic''s refined bead queue as a coordinated worker swarm until dry. Triggers: "ac2 implement", "work the beads", "run the ac2 loop", "swarm the beads", "ac2 swarm".'
 ---
 
 # ac-implement — beads in, committed and closed work out

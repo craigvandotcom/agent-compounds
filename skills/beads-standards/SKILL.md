@@ -1,6 +1,6 @@
 ---
 name: beads-standards
-description: 'Use when creating, refining, or reviewing a bead in ANY `.beads/` project — choosing a label, deciding refined vs unrefined, writing a human-gate/DECISION bead, wiring `blocks` dependencies, setting `close_reason` or `defer_until`, or picking priority/status. Triggers: "beads standard", "bead template", "human-gate", "DECISION bead", "HUMAN bead", "create a bead", "close reason", "refined unrefined", "wire dependencies", "which label". Canon for every repo with a `.beads/` directory (root, every app, agent-compounds, any other task tracking) — not scoped to the agent-compounds `ac-*` pipeline (that pipeline''s own batch-epic + routing supplement lives in `skills/beads-standards/reference/bead-conventions.md`; read both inside an `ac2` skill). This is the STANDARD, not an executor: to actually refine a bead use ac-polish, to capture one use ac-backlog, to generate a wave use ac-beadify.'
+description: 'Use when creating, refining, or reviewing a bead in any `.beads/` project — labels, refined vs unrefined, human-gate/DECISION cards, dependencies, close_reason, or priority/status. Triggers: "beads standard", "bead template", "human-gate", "DECISION bead", "create a bead", "close reason", "wire dependencies". Standard only (not an executor: refine via ac-polish, capture via ac-backlog, compile via ac-beadify).'
 ---
 
 # Beads Standards

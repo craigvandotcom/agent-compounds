@@ -1,6 +1,6 @@
 ---
 name: ui-elevate
-description: 'Use when raising already-working UI to premium quality — the taste layer above correctness. Two modes: app (the authenticated product surface) and site (the public marketing surface). Triggers on "polish this UI", "elevate this screen", "make it feel premium", "level up the design", "polish the landing page", "elevate the homepage", "the website looks like AI slop", "tighten the visuals", "make it production-quality", "audit the design craft". Covers the elevation manifesto, anti-slop critique, visual craft, interaction and feel, perceived performance, and conversion craft, with every edit bounded to the design spec''s tokens. NOT for: functional or correctness defects (ac-polish ui mode), accessibility mechanics (ac-polish/references/ui-checklist.md), React/Next perf internals (capacitor), visual/CSS bugs (ui-debug), or multi-model design ideation (ui-brainstorm).'
+description: 'Use when raising working UI (authenticated app or public marketing site) to premium visual and interaction craft within existing design tokens. Triggers: "polish this UI", "elevate this screen", "make it feel premium", "polish the landing page", "looks like AI slop", "audit the design craft". NOT for functional bugs (ac-polish), accessibility mechanics (ac-polish/references/ui-checklist.md), React/Next perf (capacitor), CSS bugs (ui-debug), or multi-model ideation (ui-brainstorm).'
 ---
 
 # UI Elevate

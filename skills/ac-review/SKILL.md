@@ -1,6 +1,6 @@
 ---
 name: ac-review
-description: 'The hand-run independent review: `ac-review <range>` over a range the operator names — nothing triggers it and no batch runs it. Three lenses (correctness against the plan and the bead ACs, test-quality, and one risk lens the diff chooses) report against one bar: a demonstrated failure in ordinary operation, or a violated acceptance criterion, with a reproducing command. Every finding routes to Defect (a bead), Hardening (one report line, never a bead) or Nothing; a fresh verifier re-runs each Critical/High before any fix. Reviewers run the validator stance, read-only on the shared tree; reports land in `.compounds/reviews/`. Triggers: ''/ac-review'', ''review the batch'', ''review this range''.'
+description: 'Use when the operator explicitly requests an independent read-only review of a commit range or landed batch. Triggers: "/ac-review", "review the batch", "review this range". Hand-run only — never auto-triggered by a batch.'
 ---
 
 # ac-review — the hand-run review

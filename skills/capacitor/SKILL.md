@@ -1,6 +1,6 @@
 ---
 name: capacitor
-description: Use for ALL engineering decisions when building Capacitor native apps on the shared stack (Next.js static export + React + SWR + Supabase) — load before planning or implementing any UI, navigation, data fetching, auth, storage, lifecycle, or build work. Triggers on "capacitor", "native app", "iOS", "Android", "native feel", "tab switch", "keep-mounted", "WKWebView", "skeleton flash", "SWR cache", "static export", "cold start", "app lifecycle", "Preferences storage", "plugin", "native performance", "background", "app resume", "safe area", "tab navigation", "plugin bridge", "MainActor", "visibility hidden", "display none". NOT for writing or fixing tests (use testing), SQL/schema/RLS/migrations (use supabase), visual or CSS defects (use ui-debug), or accessibility audits (use ac-polish/references/ui-checklist.md).
+description: 'Use when planning or implementing Capacitor native app features on Next.js static export + React + SWR + Supabase (navigation, lifecycle, auth, storage, plugins, native feel, cold start, WKWebView, safe area). Triggers: "capacitor", "native app", "iOS", "Android", "WKWebView", "keep-mounted", "SWR cache", "static export", "Preferences storage", "plugin bridge". NOT for tests (testing), SQL/RLS (supabase), CSS bugs (ui-debug), or a11y (ac-polish).'
 ---
 
 # Capacitor Native — Engineering Reference

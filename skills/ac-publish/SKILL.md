@@ -1,6 +1,6 @@
 ---
 name: ac-publish
-description: 'The ship spine — runs a project''s `.claude/factory.json` ship block: preflight, version, prove, human authorize, promote, verify, tag; `beta` route for test builds. Triggers: "ac2 publish", "ship the ac2 batch", "release this batch", "ship to testflight", "submit for review", "prove this commit" — run by the operator once a batch is ready to ship. NOT the commands themselves: the project owns them, bound by ship-contract.'
+description: 'Use when shipping a closed batch via `.claude/factory.json` (`release` or `beta` route). Triggers: "ac2 publish", "ship the batch", "release this batch", "ship to testflight", "submit for review", "prove this commit".'
 ---
 
 # ac-publish — run the project's ship block

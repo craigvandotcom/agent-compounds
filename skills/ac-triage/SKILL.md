@@ -1,13 +1,12 @@
 ---
 name: ac-triage
+disable-model-invocation: true
 description: Use to pull operational + user signal BACK IN from external systems — crashes, errors, logs, beta feedback, externally-filed issues — cluster it, and route real findings by shape — defects to beads, recurring feature/experience themes to the backlog pool (as candidates the human approves). Fetches from Sentry, App Store Connect (TestFlight feedback), Supabase logs, GitHub Issues, PostHog, store reviews. The inbound counterpart to ac-publish. Triggers on "triage crashes", "check sentry", "any new errors", "pull feedback", "triage github issues", "what's breaking in prod", "triage production signal", "review crash reports". Headless — runs anywhere, scheduled. NOT for triaging the bead board itself — that is bv (read-only) or ac-polish (bead mode).
 ---
 
-> **Generic skill — method only, zero app facts.** Symlinked from agent-compounds and
-> shared across consuming apps (incl. web-only ones). App specifics — Sentry org/project
-> slug, Supabase project ref, ASC app id, PostHog project, which sources are live, the
-> per-app severity bar — live in the consuming app's **`.claude/skills/CORE/triage.md`**.
-> Read that FIRST. Secrets (Sentry token, service-role keys) are POINTED TO, never stored.
+> **Generic skill — method only, zero app facts.** App specifics (Sentry/Supabase/ASC/PostHog
+> slugs, live sources, severity bar) live in **`.claude/skills/CORE/triage.md`** — read that FIRST.
+> Secrets are pointed to, never stored.
 
 # ac-triage — the signal-IN lane
 
