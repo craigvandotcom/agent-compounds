@@ -807,14 +807,29 @@ render_hooks_antigravity() {
   local obj content
   # machine scope, same as grok; reshape claude-style event arrays into the named-hook
   # format: one named hook per event entry, grouped matcher wrapper for *ToolUse events.
+  # Translate Claude tool matchers to Antigravity snake_case tool names and wrap
+  # PreToolUse commands through hooks/agy-pretool-adapter.py so guards actually fire.
+  local adapter="python3 $AC_ROOT/hooks/agy-pretool-adapter.py --"
   obj="$(build_hooks_obj antigravity machine)"
-  content="$(printf '%s' "$obj" | jq '
+  content="$(printf '%s' "$obj" | jq --arg adp "$adapter" '
     def slug: gsub("[^A-Za-z0-9]+"; "-") | ascii_downcase | sub("^-";"") | sub("-$";"");
     def grouped: (. == "PreToolUse") or (. == "PostToolUse");
+    def agy_matcher:
+      if . == "" then "*"
+      else split("|") | map(
+        if . == "Bash" then "run_command"
+        elif . == "Edit" then "edit_file"
+        elif . == "Write" then "write_file"
+        else . end
+      ) | join("|") end;
+    def wrap_hooks($ev):
+      if $ev == "PreToolUse" then
+        map(.command = ($adp + " " + .command))
+      else . end;
     reduce (to_entries[] | .key as $ev | .value[] | {ev:$ev, m:(.matcher // ""), h:.hooks}) as $e ({};
       . + { (("ac-" + ($e.ev | ascii_downcase) + "-" + (($e.h[0].command | split("/") | last | split(" ") | last) // "hook")) | slug):
               { ($e.ev): (if ($e.ev | grouped)
-                          then [ {matcher: (if $e.m == "" then "*" else $e.m end), hooks: $e.h} ]
+                          then [ {matcher: ($e.m | agy_matcher), hooks: ($e.h | wrap_hooks($e.ev))} ]
                           else $e.h end) } })')"
   write_file_if_changed "$AGY_CONFIG_DIR/hooks.json" "$content"
 }
@@ -1607,7 +1622,12 @@ precommit_chain_unmanaged() { # <repo-root>
     ! hook_link_is_ours "$dest" "$AC_ROOT/hooks/pre-commit-chain"
     return
   fi
-  [ -e "$dest" ] && ! cmp -s "$AC_ROOT/hooks/pre-commit-chain" "$dest"
+  [ -e "$dest" ] || return 1
+  cmp -s "$AC_ROOT/hooks/pre-commit-chain" "$dest" && return 1
+  # An existing chain runner (e.g. mcp-agent-mail chain-runner) that dispatches
+  # hooks.d/pre-commit/* already invokes 60-ac-lint — safe to keep and gate.
+  grep -qE "hooks\.d/pre-commit|'hooks\.d' / 'pre-commit'|\"hooks\.d\" / \"pre-commit\"" "$dest" 2>/dev/null && return 1
+  return 0
 }
 
 # --- target renderers -------------------------------------------------------------
