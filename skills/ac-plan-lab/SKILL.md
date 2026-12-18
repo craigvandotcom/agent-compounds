@@ -1,7 +1,7 @@
 ---
 name: ac-plan-lab
 accessory: true
-description: 'Use to deeply pressure-test and elevate a written implementation PLAN, roadmap, or strategy (steps/timelines/resources) — two modes: GENIUS forensic first-principles critique (find flaws, stress-test assumptions, reconstruct) and ALIEN paradigm transcendence (escape the frame, cross-domain transplants, future-proof). A review gate in the planning chain. Triggers: ''genius review the plan'', ''pressure-test this plan'', ''find flaws in the plan'', ''forensic plan review'', ''transcend this plan'', ''push the plan deeper'', ''alien perspective on the plan'', ''escape local optima on this plan'', ''what is the plan missing''. For a raw idea or concept (no execution steps) use ac-idea-lab.'
+description: 'Use when pressure-testing or elevating a written implementation PLAN, roadmap, or strategy (steps/timelines/resources) via Genius forensic critique or Alien paradigm transcendence. Triggers: "genius review the plan", "pressure-test this plan", "forensic plan review", "transcend this plan", "alien perspective on the plan", "what is the plan missing". NOT for raw ideas without steps (ac-idea-lab).'
 ---
 
 # Plan Lab — deep analysis for implementation plans
@@ -71,4 +71,4 @@ Git discipline: `ac-pipeline/references/commit-discipline.md` — pathspec-only 
 - When evaluating project plans, feature roadmaps, or strategic initiatives
 - When something "feels right" but hasn't been stress-tested, or when timeline/resource constraints feel aggressive
 - When conventional planning feels complete but insufficient, or the real leverage lives outside the current frame
-- **Ordering:** runs AFTER `/ac-polish` / `/ac-polish` (plan is already settled and hygienic) and BEFORE `/ac-beadify` (beads are cut from the pressure-tested version) — a review gate in the planning chain, not a detour. When running both modes, Genius precedes Alien.
+- **Ordering:** runs AFTER `/ac-polish` (plan is already settled and hygienic) and BEFORE `/ac-beadify` (beads are cut from the pressure-tested version) — a review gate in the planning chain, not a detour. When running both modes, Genius precedes Alien.

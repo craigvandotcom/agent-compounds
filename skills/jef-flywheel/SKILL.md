@@ -1,6 +1,7 @@
 ---
 name: jef-flywheel
-description: Use when learning or applying the agentic build methodology end-to-end — beads (br/bv) and agent-swarm (ntm) setup, coordinating multi-agent work, AGENTS.md conventions. The conceptual/setup layer, not the per-stage pipeline skills. Triggers on flywheel, agent swarm, ntm, br/bv setup, agent coordination, multi-agent development. To convert a plan into beads use ac-beadify; to run a stage use the ac-* skills; for live coordination (identity, file reservations) use agent-mail; for bead canon use beads-standards.
+disable-model-invocation: true
+description: 'Use when learning or setting up the agentic flywheel methodology (beads/br/bv, ntm swarm setup, VM/AGENTS.md conventions). Triggers: "flywheel", "ntm", "br/bv setup", "agent swarm setup". NOT for running pipeline stages (ac-*), live coordination (agent-mail), or bead canon (beads-standards).'
 ---
 
 Git discipline: `ac-pipeline/references/commit-discipline.md` — pathspec-only commits, no wildcard adds / stash, commit=push, deletion check.
@@ -9,12 +10,7 @@ Bead creation per `beads-standards/reference/bead-conventions.md` — types, unr
 
 Identity + reservations per `agent-mail/references/session-procedure.md` (mint · export · reserve · release).
 
-> **Generic skill — method only, zero app facts.** This skill is symlinked from
-> agent-compounds and shared across consuming apps. It contains technique and
-> patterns, not project specifics. **App specifics (project refs, schema names,
-> domain rules, feature flows, env values) → read this app's
-> `.claude/skills/CORE/SKILL.md`** (and the `AGENTS.md` summary it indexes).
-> Do not add app-specific facts to this file — they belong in CORE.
+> **Generic skill — method only, zero app facts.** App specifics live in `.claude/skills/CORE/SKILL.md`.
 
 # Agentic Coding Flywheel
 
@@ -44,7 +40,7 @@ New to the flywheel? Follow this sequence:
 
 1. Read `workflows/idea-to-commit.md` -- full step-by-step walkthrough
 2. Set up your VM using `workflows/setup-vm.md`
-3. Use `templates/prompts-reference.md` for copy-paste prompts at each stage
+3. Use `jef-prompts` for copy-paste prompts at each stage
 4. Reference `tools/tool-reference.md` for CLI commands
 5. Create `AGENTS.md` for your project using `templates/agents-template.md`
 
@@ -90,7 +86,7 @@ Write 1-2 paragraphs: what, why, references, tech stack, quality bar. Save as `P
 
 ### 2. Initial Plan (30-60 min)
 
-Use ChatGPT Pro / Claude Opus to create comprehensive implementation plan (architecture, models, APIs, testing, risks). See `templates/prompts-reference.md` for exact prompts.
+Use ChatGPT Pro / Claude Opus to create comprehensive implementation plan (architecture, models, APIs, testing, risks). See `jef-prompts` for reusable stage prompts.
 
 ### 3. Refine Plan (1-3 hours, 3-5 rounds)
 
@@ -174,14 +170,13 @@ Logical commit groupings with detailed messages. Consider a dedicated commit age
 
 ## Integration with Other Skills
 
-| Skill             | Connection                                                                      |
-| ----------------- | ------------------------------------------------------------------------------- |
-| **pai**           | Flywheel tools (br, bv, ntm) are PAI toolchain. Config in pai architecture docs |
-| **skill-builder** | Create project-specific skills for flywheel projects                            |
-| **researcher**    | Deep research on competitors/technologies during planning phase                 |
-| **claude-code**   | Subagent architecture for delegating flywheel execution steps                   |
-| **strategist**    | Align flywheel project selection with strategic goals                           |
-| **admin**         | Schedule flywheel jobs (weekly updates, automated reviews)                      |
+| Skill               | Connection                                                       |
+| ------------------- | ---------------------------------------------------------------- |
+| **ac-pipeline**     | Executable per-stage pipeline implementing this methodology      |
+| **beads-standards** | Canonical bead schema, states, and dependency conventions        |
+| **agent-mail**      | Live multi-agent identity, messaging, and file reservations      |
+| **jef-prompts**     | Canonical prompt library for planning, review, and debugging     |
+| **skill-builder**   | Authoring and auditing project or registry skills                |
 
 ---
 
@@ -197,10 +192,9 @@ Logical commit groupings with detailed messages. Consider a dedicated commit age
 
 ### Templates
 
-| File                             | When to Read                                   |
-| -------------------------------- | ---------------------------------------------- |
-| `templates/prompts-reference.md` | Need copy-paste prompts for any flywheel stage |
-| `templates/agents-template.md`   | Creating AGENTS.md for a new project           |
+| File                           | When to Read                        |
+| ------------------------------ | ----------------------------------- |
+| `templates/agents-template.md` | Creating AGENTS.md for a new project |
 
 ### Tools
 
@@ -219,12 +213,6 @@ Logical commit groupings with detailed messages. Consider a dedicated commit age
 | `reference/tweet-insights.md`    | Practical insights from Jeffrey's tweets        |
 | `reference/vps-options.md`       | VM specs and provider comparison                |
 | `reference/skills-comparison.md` | Jeffrey's skills architecture                   |
-
-### Lessons
-
-| File       | When to Read                                                                  |
-| ---------- | ----------------------------------------------------------------------------- |
-| `lessons/` | Human onboarding -- all 36 ACFS learning hub lessons. See `lessons/README.md` |
 
 ### Key Repositories
 

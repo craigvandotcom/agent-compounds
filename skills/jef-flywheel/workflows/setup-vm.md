@@ -113,14 +113,12 @@
 | ------------------------- | ------------------------------------------------------------------------ |
 | `README.md`               | This master plan                                                         |
 | `workflow-walkthrough.md` | Step-by-step journey from idea to commit                                 |
-| `prompts-reference.md`    | All prompts needed at each stage                                         |
 | `agents-template.md`      | AGENTS.md template for new projects                                      |
 | `tool-reference.md`       | Quick reference for br, bv, ntm commands                                 |
 | `skills-and-subagents.md` | Jeffrey's skills architecture and integration patterns                   |
 | `workflow-cadence.md`     | Waves vs continuous analysis (both work with beads)                      |
 | `vps-options.md`          | VM specs and provider comparison                                         |
 | `multi-device-setup.md`   | MacBook + VM + phone setup patterns                                      |
-| `lessons/`                | All 36 flywheel learning hub lessons (local reference)                   |
 | `resources.md`            | Complete list of all sources: repos, tweets, articles, PKM files         |
 | `tweet-insights.md`       | Practical insights extracted from Jeffrey's tweets (Oct 2025 - Feb 2026) |
 
