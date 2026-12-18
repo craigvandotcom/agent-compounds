@@ -706,19 +706,29 @@ render_hooks_grok() {
 # has no session-start/pre-prompt event at all). Same canon the hook-fed harnesses get.
 # Sets BMGR_CONTENT. Digest failure degrades to a warning line, never breaks sync.
 build_machine_global_rules() {
-  local why="$1" dr digest
+  local why="$1" dr digest rem_file rem_block=""
   dr="$(cat "$AC_ROOT/hooks/delegation-reminder.manual-recall.md")"
+  rem_file="$ORG_ROOT/infrastructure/harness-config/reminder.md"
+  if [ -f "$rem_file" ]; then
+    rem_block="
+
+---
+
+## Machine reminder
+
+$(cat "$rem_file")"
+  fi
   if ! digest="$(python3 "$AC_ROOT/hooks/build_memory_digest.py")"; then
     echo "  WARN: memory digest generation failed — rendering rules without it"
     digest="*(digest generation failed on last sync — search qmd directly)*"
   fi
-  BMGR_CONTENT="<!-- $STAMP — do not hand-edit (sources: infrastructure/harness-config/claude/CLAUDE.md, hooks/delegation-reminder.manual-recall.md, hooks/build_memory_digest.py) -->
+  BMGR_CONTENT="<!-- $STAMP — do not hand-edit (sources: infrastructure/harness-config/claude/CLAUDE.md, infrastructure/harness-config/reminder.md, hooks/delegation-reminder.manual-recall.md, hooks/build_memory_digest.py) -->
 
 # Machine-global rules
 
 $why
 
-$(floor_body)
+$(floor_body)$rem_block
 
 ---
 
@@ -1754,9 +1764,19 @@ sync_root() {
       # opencode — its context has to travel statically. $FLOOR is the doctrine;
       # infrastructure/harness-config/pi/agent/PI.md (if present) is Pi's OWN
       # hand-written section, appended after a separator — it may not exist yet.
-      local pi_own="$ORG_ROOT/infrastructure/harness-config/pi/agent/PI.md" pi_srcs pi_content
+      local pi_own="$ORG_ROOT/infrastructure/harness-config/pi/agent/PI.md" pi_rem="$ORG_ROOT/infrastructure/harness-config/reminder.md" pi_srcs pi_content
       pi_srcs="infrastructure/harness-config/claude/CLAUDE.md"
       pi_content="$(floor_body)"
+      if [ -f "$pi_rem" ]; then
+        pi_srcs="$pi_srcs, infrastructure/harness-config/reminder.md"
+        pi_content="$pi_content
+
+---
+
+## Machine reminder
+
+$(cat "$pi_rem")"
+      fi
       if [ -f "$pi_own" ]; then
         pi_srcs="$pi_srcs, infrastructure/harness-config/pi/agent/PI.md"
         pi_content="$pi_content

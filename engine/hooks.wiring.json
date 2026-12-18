@@ -25,6 +25,25 @@
       "_doc": "The per-prompt reminder is a CASCADE of layer files, not a payload this registry ships. hooks/reminder-cascade.sh walks from $HOME down to the session folder (CLAUDE_PROJECT_DIR, else $PWD), reads <dir>/.agents/reminder.md at every level, and emits each file found, outermost first, in one <reminder> block, each layer headed by `# <label>` (`machine` for $HOME, the directory name otherwise). Missing or empty layers are skipped, a file reached twice is emitted once, nothing found prints nothing, a session outside $HOME gets only the $HOME layer; always exit 0 (advisory, fail-open). The registry inserts no text of its own: an instance owns its layers (format: hooks/reminder.example.md). This replaced the single registry-shipped payload file and the `app-local-reminders` entry (an app's own overlay is now just its own layer, .agents/reminder.md). Full push variant everywhere since codex/droid gained stdout injection (2026-07-12; hooks/delegation-reminder.manual-recall.md still sources the Grok rules projection). App scope added 2026-07-30 (Claude-only there — no other harness has functioning app-scope hooks): app sessions previously got NO reminder. Voice has no trigger an agent can detect, so the hook is the reliable channel."
     },
     {
+      "id": "pre-prompt-reminder-antigravity",
+      "assurance": {
+        "PROBE": "python3 hooks/reminder-cascade-agy.test.py (invocationNum==0 injects PreInvocationHookResult; invocationNum>0 and bad stdin fail open to {})",
+        "SCHEDULE": "PreInvocation - start of each user turn (invocationNum == 0)",
+        "MODE": "advisory",
+        "ON-FAILURE": "open"
+      },
+      "event": "PreInvocation",
+      "command": "python3 {HOOKS}/reminder-cascade-agy.py",
+      "timeout": 5,
+      "harnesses": [
+        "antigravity"
+      ],
+      "scope": [
+        "machine"
+      ],
+      "_doc": "Antigravity PreInvocation adapter around hooks/reminder-cascade.sh. Antigravity requires strict protojson output ({injectSteps:[{systemMessage:{systemMessage:...}}]}) and fires PreInvocation on every model call, so reminder-cascade-agy.py gates on invocationNum==0 and passes cwd/workspacePaths[0] as CLAUDE_PROJECT_DIR."
+    },
+    {
       "id": "skill-edit-guard",
       "assurance": {
         "PROBE": "hooks/skill-edit-guard.test.py (multi-line and continuation cases) and lint.sh Check 18 - fires on BOTH entry points (Bash and Edit/Write) and is silent on both negatives",
