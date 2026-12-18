@@ -8,11 +8,11 @@ boundary, never touch the ledger, never trigger CI — at any width, including o
 Five scripts decide on your behalf. **Call them; do not re-check what they already refuse.**
 A hand-check beside a script is a second copy of the rule, and the two will drift.
 
-    <scripts>/pick.sh            at pick    — eligibility + the prod-write gate
-    <scripts>/require-minted-actor.sh  before claim — no minted name, hand back, no claim
-    <scripts>/flight-check.sh    at claim   — premises + the RED receipt
-    <scripts>/swarm-commit.sh    at commit  — the repo-global commit lane
-    <scripts>/close-gate.sh      at close   — the temporal causal probe
+    python3 <scripts>/../../_tools/ac pick    at pick    — eligibility + the prod-write gate
+    <scripts>/require-minted-actor.sh         before claim — no minted name, hand back, no claim
+    python3 <scripts>/../../_tools/ac flight  at claim   — premises + the RED receipt
+    python3 <scripts>/../../_tools/ac commit  at commit  — the repo-global commit lane
+    python3 <scripts>/../../_tools/ac close   at close   — the temporal causal probe
 
 Every refusal from these five, plus `diff-closure.sh` (§5), carries its own `NEXT:` line —
 `pick` (go to §1), `repair <leg>` (fix what is named, re-run this step), or `handback` (go to
@@ -47,21 +47,21 @@ constitution (`<scripts>/../../ac-pipeline/SKILL.md`) once — do not re-read th
 ## 1 — PICK & CLAIM
 
     bash <scripts>/require-minted-actor.sh --actor "$ACTOR"
-    PICKED=$(bash <scripts>/pick.sh --claim --actor "$ACTOR" --burned "$BURNED")
+    PICKED=$(python3 <scripts>/../../_tools/ac pick --claim --actor "$ACTOR" --burned "$BURNED")
 
 `require-minted-actor.sh` exits non-zero only one way: do what its `NEXT:` line says (always
-handback) — do not pick or claim. `pick.sh --claim` selects and claims atomically under the
+handback) — do not pick or claim. `ac pick --claim` selects and claims atomically under the
 repo-global `ac-pick.lock` (retrying the next candidate on `CLAIM-LOST` and skipping beads
 whose `## Delivers` overlaps an `in_progress` bead or a dirty tracked file):
 
 - **an id** — already claimed; record the `CLAIM:` comment (§2) and proceed to §3.
 - **`EPIC <id>`** — the terminal pick, no child left to claim: already claimed so
-  `close-gate.sh`'s `OWNERSHIP` leg holds; record the `CLAIM:` comment (§2), then route to §8 —
+  `ac close`'s `OWNERSHIP` leg holds; record the `CLAIM:` comment (§2), then route to §8 —
   no work step (§4) and no commit (§6) on an epic.
 - **`DRY`** (exit 1) — no eligible bead: go to the batch boundary (§9).
 - **exit 2** — a board read or lock failed; do what its `NEXT:` line says. Never read it as dry.
 
-`pick.sh` owns eligibility — filter, order, overlap/dirty protection, the claim-time prod-write
+`ac pick` owns eligibility — filter, order, overlap/dirty protection, the claim-time prod-write
 gate. Never narrow or re-check it by hand: a differing filter is starvation. Never strip a
 `PREMISE-FAILED:` title prefix yourself; only the coordinator's `refly.sh` removes it. A
 `MALFORMED <id>` stderr line is a prod-write bead with no DECISION edge: comment it naming the
@@ -74,13 +74,13 @@ every iteration: the pool GROWS as you close, so a cached pool reports dry while
 ## 2 — RECORD CLAIM
 
 Record the claim comment through a FILE (an inline apostrophe truncates at exit 0), only after
-`pick.sh --claim` exited 0:
+`ac pick --claim` exited 0:
 
     printf 'CLAIM: %s\n' "$ACTOR" | tee /tmp/ac-claim-<id>.txt >/dev/null && RUST_LOG=error br comments add <id> -f /tmp/ac-claim-<id>.txt
 
 ## 3 — FLIGHT CHECK
 
-    bash <scripts>/flight-check.sh <id>
+    python3 <scripts>/../../_tools/ac flight <id>
 
 - **exit 0** — premises hold, a RED was observed, the receipt is banked. Continue.
 - **exit non-zero** — do what its `NEXT:` line says. `pick` → already routed (commented, title
@@ -124,7 +124,7 @@ EXISTS at HEAD closes `obsolete:`, and the gate — never your judgement — ver
 every AC probe exits 0 at HEAD with no Consumes blocker open, and the reason names a `##
 Delivers` artifact the evidence core resolves.
 
-    bash <scripts>/close-gate.sh <id> --reason "obsolete: the defect is resolved at HEAD by other work (<sha>). Delivered: <a Delivers path>" --actor "$ACTOR"
+    python3 <scripts>/../../_tools/ac close <id> --reason "obsolete: the defect is resolved at HEAD by other work (<sha>). Delivered: <a Delivers path>" --actor "$ACTOR"
 
 - **exit 0** — closed. Post the worker receipt (§7) and go to §1.
 - **exit non-zero** — do what its `NEXT:` line says. `repair` here means the staleness claim
@@ -157,8 +157,8 @@ and run the names it lists; an absent script is never a skip. This registry's:
 
 `ubs` has no shell or markdown scanner: over those it prints *"nothing was checked"* — report
 that verbatim as an unverified tier. At N>1 these measure the shared WORKING tree: catch your
-own breakage early, never record their verdict as evidence. `push.sh` gates the whole
-COMMITTED tree once per batch; your own evidence is `close-gate.sh`, whose probes read only
+own breakage early, never record their verdict as evidence. `ac push` gates the whole
+COMMITTED tree once per batch; your own evidence is `ac close`, whose probes read only
 your declared scope — a probe reading outside it is a spec defect, since the shared tree could
 then break it for you. **This is NOT independent eyes**: you are reviewing your own work, and
 the party optimising against the measure cannot also record the verdict. Independent eyes are
@@ -167,7 +167,7 @@ the party optimising against the measure cannot also record the verdict. Indepen
 ## 5b — ALONGSIDE SIBLINGS (swarm only)
 
 **Reserve your Delivers paths before you edit them**, as a COURTESY SIGNAL, never a lock: the
-server grants a path it also reports as conflicting. `flock` (inside `swarm-commit.sh`) and the
+server grants a path it also reports as conflicting. `flock` (inside `ac commit`) and the
 `br` claim are the only real exclusion. Renew on a long bead; release at close and VERIFY by
 re-listing — an unreleased reservation leaks until its TTL. A conflict on a path you cannot do
 the bead without → ONE targeted message to the holder, go back to §1 — never broadcast, never
@@ -176,7 +176,7 @@ your next unrelated step, then own it.
 
 ## 6 — COMMIT
 
-    printf '%s\n' "<subject>" "" "<body naming the failure this commit prevents>" | tee /tmp/ac-commit-<id>.txt >/dev/null && bash <scripts>/swarm-commit.sh --identity "$ACTOR" --message-file /tmp/ac-commit-<id>.txt --path <file> --path <file>
+    printf '%s\n' "<subject>" "" "<body naming the failure this commit prevents>" | tee /tmp/ac-commit-<id>.txt >/dev/null && python3 <scripts>/../../_tools/ac commit --identity "$ACTOR" --message-file /tmp/ac-commit-<id>.txt --path <file> --path <file>
 
 Every path named, message through a file, identity passed — the lane refuses the alternatives
 and names the rule it broke. Do what its `NEXT:` line says; a foreign-branch refusal (exit 9)
@@ -191,7 +191,7 @@ publishes every other writer's board state under its own bead's message.
 
 ## 7 — CLOSE
 
-    bash <scripts>/close-gate.sh <id> --reason "shipped: <what landed>. Delivered: <paths>" --actor "$ACTOR"
+    python3 <scripts>/../../_tools/ac close <id> --reason "shipped: <what landed>. Delivered: <paths>" --actor "$ACTOR"
 
 The reason's verb LEADS (`shipped` · `fixed` · `wontfix` · `duplicate` · `obsolete`; a bug
 closes `fixed:`) and names an artifact from this bead's own `## Delivers` — the evidence core
@@ -211,7 +211,7 @@ closed, read from the JSONL union of dotted-id children (`<epic>.*`) and parent-
 children (memory `epic-close-childset-union-dotted-and-edges`): any child still open → the
 premise fails. Comment the epic, unclaim, go to §1 — no `PREMISE-FAILED:` prefix (that is
 flight-check's alone), so a bounced epic re-enters §1 cleanly. Then run every `Probe:` in the
-epic's own ACs at HEAD. All green → CLOSE through close-gate.sh with the probe receipt as the
+epic's own ACs at HEAD. All green → CLOSE through `ac close` with the probe receipt as the
 close evidence. Any red → comment `spec-contradiction`, unclaim, go to §1 — a red probe bounces
 the close, never the loop. Zero `Probe:` lines bounces the same way; an epic never closes on an
 empty probe set.

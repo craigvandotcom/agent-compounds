@@ -25,7 +25,7 @@ ceiling, then a stall report), and only then run Phase 2 and § 4 onward.
 ## 1 — Orient
 
 Run Phase 0 of `ac-implement/SKILL.md` (register with Agent Mail, roster and claim snapshot,
-agent-staleness check, `refly.sh`, `pick.sh --count`). Anything UNKNOWN or stale, or any gate
+agent-staleness check, `refly.sh`, `ac pick --count`). Anything UNKNOWN or stale, or any gate
 reporting `NEXT: handback`, is not a prompt: write the report (§ 5) with `degraded` set,
 print `AUTOPILOT DEGRADED: <reason>` in the thread, and exit 0.
 
@@ -39,7 +39,7 @@ twice) gets an `ACTION:` card with the reader's open findings; it stays unrefine
 Then turn every skipped protected bead into a gate card, never a silent skip — after polish, so a
 bead whose files polish just corrected is not held on its old scope:
 
-    bash <scripts>/pick.sh --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
+    python3 <scripts>/../../_tools/ac pick --count 2>&1 >/dev/null | sed -n 's/^PROTECTED //p'
 
 For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopilot-protected" --actor <conductor>`.
 
@@ -47,7 +47,7 @@ For each id: `bash <scripts>/return-hold.sh <id> --reason "authorization autopil
 
 Skipped while `autopilot.sh get implement` prints `false`. Otherwise run `ac-implement/SKILL.md`
 Phases 1 and 2 with `--width` and `--cap` from `autopilot.sh get width` / `get cap` (an absent key
-means the skill default). The swarm's own `push.sh` outcome is the push of record. A worker
+means the skill default). The swarm's own `ac push` outcome is the push of record. A worker
 `autopilot-protected` refusal is a hold: `return-hold.sh` as in § 2 (the protected sweep), then continue.
 
 ## 4 — Ledger and push
@@ -56,8 +56,8 @@ When Implement ran, its Phase 2 already committed the ledger and pushed: report 
 When it was skipped, polish stamps are only on disk, and any job that rebuilds the board
 from origin loses an uncommitted ledger. Commit it through the coordinator's lane
 (`bash <scripts>/coordinator.sh --run "$AC2_RUN_ID" --actor <conductor>`, whose commit subject carries
-`[no-bead]`), then `bash <scripts>/../../ac-pipeline/scripts/push.sh`. A dirty tracked file never
-holds the push (push.sh checks a clean export of what it pushes). Exit 1 is a failure — report it.
+`[no-bead]`), then `python3 <scripts>/../../_tools/ac push`. A dirty tracked file never
+holds the push (`ac push` checks a clean export of what it pushes). Exit 1 is a failure — report it.
 
 ## 5 — Report
 

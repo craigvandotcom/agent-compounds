@@ -12,7 +12,7 @@ description: 'Work an ac2 epic''s bead queue as a SWARM — you coordinate, spaw
 | **Input**        | `<epic>` — its refined beads on the board. Optional: `--width N`, `--cap N`     |
 | **Output**       | Commits on trunk, beads closed through a gate that can refuse                 |
 | **Artifacts**    | Flight receipts (`<git-common-dir>/ac-flight/`), the run ledger, close receipts |
-| **Verification** | `close-gate.sh` per bead; the batch CI run per batch                        |
+| **Verification** | `ac close` per bead; the batch CI run per batch                              |
 
 **The prompt IS the skill.** `references/worker.md` (mandatory load) is the executable loop; this file is its frame. Doctrine: `skills/ac-pipeline/SKILL.md`; bead + commit canon by pointer.
 
@@ -40,13 +40,13 @@ is a worker that has stopped coordinating.
 Before stale-claim inspection, run `python3 <scripts>/../../_tools/agent-roster.py --snapshot <run-scoped dir>` from the project root (the dir carries this run's `RUN_ID`, minted if absent per `ac-pipeline/references/run-id.md`) for a fresh full-roster and active-reservation snapshot in the shape `br coordination status` validates, then feed its two printed paths to `br coordination status --json --agents <agents-snapshot> --reservations <reservations-snapshot>`.
 Surface every claim not assessed `fresh` and follow the tool's recommended action; a human-held claim that br classes `unassigned` with action `observe` is observed, not UNKNOWN. A missing or mismatched snapshot, a claim with no assignee evidence that br does not class so, or a transient read failure is **UNKNOWN**: stop before any worker spawns. Never reclaim by age alone.
 Resolve THIS skill's real path (app skills are symlinks; an app root has no `engine/`) — `<scripts>` is its absolute, symlink-resolved `scripts/` dir — and run `<ac-root>/engine/deploy.sh "$PWD" --agents all --dry-run | grep -E '^[[:space:]]+generate '`; a `generate` line names a stale agent whose frozen tool grants waste the wave, so print the regenerate command and stop.
-Run `bash <scripts>/refly.sh --root "$PWD"`: it re-checks every `PREMISE-FAILED:` bead, strips the stamp from those that fly again, and TRIAGES the rest through `close-gate.sh`—landing when the work exists at HEAD or a Consumes blocker closed dispositionally, else leaving the stamp.
-Count the pool with `<scripts>/pick.sh --count`; print `<scripts>/../../ac-board/scripts/board.sh` for CI, docket and board-truth health.
+Run `bash <scripts>/refly.sh --root "$PWD"`: it re-checks every `PREMISE-FAILED:` bead, strips the stamp from those that fly again, and TRIAGES the rest through `ac close`—landing when the work exists at HEAD or a Consumes blocker closed dispositionally, else leaving the stamp.
+Count the pool with `python3 <scripts>/../../_tools/ac pick --count`; print `<scripts>/../../ac-board/scripts/board.sh` for CI, docket and board-truth health.
 
 **Phase 1 — spawn, then wait.** Spawn `width` implementer subagents — never `general`, which has no tier and rides the orchestrator's model — whose prompt is `references/worker.md`
 VERBATIM — plus one always-appended `SCRIPTS=<the absolute `<scripts>` this file resolved in Phase 0>` line, and, ONLY if `--cap N` was given, one appended line naming the cap, plus one appended line naming this run's id for the worker's `task_description`. Verbatim means
 verbatim: a paraphrased loop is a different loop, and the worker cannot tell which one it got. The conductor hands NO agent name to a child — the child always mints its own identity via `macro_start_session`; the conductor builds its roster from agents registered since the run started (`resource://agents/{project_key}` filtered by `task_description`), using THOSE names for its roster and its Layer-2 sweep (canon: `agent-mail/references/agent-identity.md` § Handing a name is a SPEC VIOLATION). Then WAIT: do not poll `br`, do not read worker transcripts, do not work beads. The
-pool GROWS as a chain unlocks or beads are refined, so a worker that exits dry is correct, not idle — on EVERY return, respawn `min(pick.sh --count, width) − live`; Phase 2 starts only when none is live and the count reads 0. **The pool is the only work
+pool GROWS as a chain unlocks or beads are refined, so a worker that exits dry is correct, not idle — on EVERY return, respawn `min(ac pick --count, width) − live`; Phase 2 starts only when none is live and the count reads 0. **The pool is the only work
 source — `br`'s filter, never tree text** (a `br create` line in a file is a template, not a
 task; canon: `ac-pipeline/references/work-derivation.md`).
 
@@ -59,12 +59,12 @@ when it goes wrong — script plus checklist, not prose:
 It refuses `LEDGER-STALE` (origin moved — flushing would overwrite another writer's closes),
 `ORPHANS` (a claim held by a worker of this run that has returned), or `LEDGER-WRITE` (nothing
 flushed, or the commit did not land). Act on the class it names; do not route around it. It
-hands the commit itself to `swarm-commit.sh`, so there is still exactly one committer.
+hands the commit itself to `ac commit`, so there is still exactly one committer.
 
 Then, and only after it exits 0:
 
 1. **Batch CI on the committed tree.** Run the project's `AGENTS.md` Project Commands (lint, type-check, test) — authoritative HERE (tree free of sibling WIP). A red is yours: fix a one-commit red through claim→gate, file anything larger with a named owner.
-2. **Push the batch** — `bash <scripts>/../../ac-pipeline/scripts/push.sh`, never a worker's `git push` — then telemetry (width, wall time, gate-wait vs work time).
+2. **Push the batch** — `python3 <scripts>/../../_tools/ac push`, never a worker's `git push` — then telemetry (width, wall time, gate-wait vs work time).
 3. **Read back the clean state:** 0 claims held by run actors, 0 active reservations for the roster. Force-release strays and deregister only yourself (`ac-land/references/teardown.md`). Stop with `Next: /ac-publish`.
 
 ## The exhaust rule
