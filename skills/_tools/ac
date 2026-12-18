@@ -17,6 +17,11 @@ Usage:
   ac autopilot <active|get <key>|protected <path>...>
   ac hold <id> --reason <reason> --actor <name>
   ac minted --actor <name>
+  ac recover [--actor <name>] [--dry-run] [--json]
+  ac doctor [--json]
+  ac rule <id> --human <name> --decision "<choice>" --reason "<reason>" [--no-land]
+  ac propose --title <t> --origin <skill> --body-file <f> [--type task|bug] [--priority 2] [--parent <id>] [--label <l>...]
+  ac land --run <run-id> --actor <name> [--message <subj>] [--path <p>...] [--no-push]
   ac push [--branch <name>] [--remote <name>] [--check-only]
 
 ASSURANCE
@@ -39,6 +44,7 @@ from ac_cli.core import cmd_trunk
 from ac_cli.flight import cmd_flight
 from ac_cli.implement import cmd_hold, cmd_minted
 from ac_cli.ledger import cmd_ledger
+from ac_cli.ops import cmd_doctor, cmd_land, cmd_propose, cmd_recover, cmd_rule
 from ac_cli.pick import cmd_pick
 from ac_cli.plan import cmd_plan
 from ac_cli.push import cmd_push
@@ -57,6 +63,11 @@ COMMANDS = {
     "autopilot": cmd_autopilot,
     "hold": cmd_hold,
     "minted": cmd_minted,
+    "recover": cmd_recover,
+    "doctor": cmd_doctor,
+    "rule": cmd_rule,
+    "propose": cmd_propose,
+    "land": cmd_land,
     "push": cmd_push,
 }
 
