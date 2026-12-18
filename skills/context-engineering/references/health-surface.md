@@ -55,8 +55,8 @@ Work in this order; each step separates a different failure.
    the atom is missing or unindexed; this is a capture problem, not retrieval.
 2. **Does the CLI find it with the full question?** `qmd query "<the actual prompt>"`.
    Found here but the agent lacked it → it did not search, or searched other terms.
-3. **Does the eval's ranker find it?** Import `retrieve()` from `hooks/memory-retrieval.py`
-   and call it with the same text. It is side-effect-free and safe to call directly.
+3. **Does the digest include it?** Run `python3 hooks/build_memory_digest.py` and inspect the
+   ranked rules/facts emitted for the target scope.
 4. **Compare the candidate pool against the top-5.** If the target is in the pool but
    ranked out, it is a ranking problem. If it is absent from the pool, it is a
    candidate-selection problem — the search window, the term budget, or the filter.
