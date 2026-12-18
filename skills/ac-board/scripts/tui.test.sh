@@ -143,7 +143,7 @@ check card "the old flat heading is gone"    '^PIPELINE$' absent
 
 # ── the grid: narrow stacks, wide pairs ON YOU · EPICS and PLANS · BEADS ────────────────
 CASES=$((CASES + 1))
-if grep -E '^╔═╡ ON YOU ╞' <<<"$got" | grep -q 'EPICS' || grep -E '^┌─┤ PLANS ├' <<<"$got" | grep -q 'BEADS'
+if grep -qE '^╔═╡ ON YOU ╞.*EPICS' <<<"$got" || grep -qE '^┌─┤ PLANS ├.*BEADS' <<<"$got"
 then echo "FAIL stack: a card at width 48 shares its row with another"; FAILURES=$((FAILURES + 1))
 else echo "ok   stack: no 2-column grid at width 48"; fi
 CASES=$((CASES + 1))
@@ -325,15 +325,17 @@ got=$(once "$W/full.json" --no-color --footer "ac bca usa")
 check footer "a literal --footer line is printed" '^ac bca usa$'
 
 # ── colour: escapes only when asked; and the reverse-video pill/banner ────────────────
+color_out=$(once "$W/full.json")
+nocolor_out=$(once "$W/full.json" --no-color)
 CASES=$((CASES + 1))
-if once "$W/full.json" | grep -q $'\033' && ! once "$W/full.json" --no-color | grep -q $'\033'
+if grep -q $'\033' <<<"$color_out" && ! grep -q $'\033' <<<"$nocolor_out"
 then echo "ok   colour: escapes only without --no-color"
 else echo "FAIL colour: expected escapes with colour, none without"; FAILURES=$((FAILURES + 1)); fi
 CASES=$((CASES + 1))
-if once "$W/full.json" | grep -q $'\033\[1;7;38;5;'; then echo "ok   colour: the bottleneck stage is a reverse-video pill"
+if grep -q $'\033\[1;7;38;5;' <<<"$color_out"; then echo "ok   colour: the bottleneck stage is a reverse-video pill"
 else echo "FAIL colour: no reverse-video pill in the ribbon"; FAILURES=$((FAILURES + 1)); fi
 CASES=$((CASES + 1))
-if once "$W/full.json" | grep -q $'\033\[38;5;240m'; then echo "ok   colour: the card borders are slate 240"
+if grep -q $'\033\[38;5;240m' <<<"$color_out"; then echo "ok   colour: the card borders are slate 240"
 else echo "FAIL colour: card borders are not coloured"; FAILURES=$((FAILURES + 1)); fi
 
 # ── a moved count shows +1, in-process memory chained across two --once calls ───────────
