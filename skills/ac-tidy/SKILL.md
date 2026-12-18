@@ -15,7 +15,7 @@ Apply what is provable. File a bead for what is not. Never guess.
 
 ## 1. Preflight (NIGHTLY, trunk-direct — no worktree)
 
-Run trunk-direct in the live checkout: `APP_ROOT=$(git rev-parse --show-toplevel)`, resolve trunk via `TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"` (fallback `"$APP_ROOT/skills/_tools/trunk.sh"`), `TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2`. Verify `git branch --show-current` equals `$TRUNK` (if not, print `DEGRADED: branch-guard` and exit 0 with zero writes), then `git fetch origin "$TRUNK"`. Never create a worktree; `ac ledger`, pathspec-scoped commits, and `push.sh` serialize with concurrent sessions.
+Run trunk-direct in the live checkout: `APP_ROOT=$(git rev-parse --show-toplevel)`, resolve `AC_CLI="$APP_ROOT/.claude/skills/_tools/ac"` (fallback `"$APP_ROOT/skills/_tools/ac"`), `TRUNK="$(cd "$APP_ROOT" && python3 "$AC_CLI" trunk)" || exit 2`. Verify `git branch --show-current` equals `$TRUNK` (if not, print `DEGRADED: branch-guard` and exit 0 with zero writes), then `git fetch origin "$TRUNK"`. Never create a worktree; `ac ledger`, pathspec-scoped `ac commit`, and `ac push` serialize with concurrent sessions.
 
 ## 2. Scan
 
@@ -32,10 +32,10 @@ For each open `human-gate` bead: `br show` and confirm it is still blocked on a 
 ## 3. Reconcile — provable, apply
 
 Drive Step 3 directly from `tidy-scan.sh`'s TAB-separated rows (`rule`, `target`, `action`, `evidence`) — never maintain a second diverging rule set in prose:
-- `backlog-archive` → move to `_backlog/_done/`; `plan-deliver` → run `plan-deliver.sh` (`delivered:` + `_plans/_done/`); `plan-move` → move already-stamped plan to `_plans/_done/`.
+- `backlog-archive` → move to `_backlog/_done/`; `plan-deliver` → run `ac plan deliver` (`delivered:` + `_plans/_done/`); `plan-move` → move already-stamped plan to `_plans/_done/`.
 - `strip-unrefined` / `add-unrefined` → `br label remove/add <id> unrefined` (never `refined`); `reopen-blocked` → `br update <id> --status open` + comment.
 - `draft-stale` · `label-review` · `type-review` → report in Step 5 only (never mutate mechanically); `finding-*` → route `file` rows to Step 4 (`skip-open` / `suppressed` honoured).
-- Supplemental provable checks: (1) retired assignee (`retired_at` in `agent-roster.py --snapshot`) → unassign + comment (absent = human, never touch); (2) open `pipeline-proposal` whose target epic is closed → `DECISION (ac-tidy): moot` + `close-gate.sh`.
+- Supplemental provable checks: (1) retired assignee (`retired_at` in `agent-roster.py --snapshot`) → unassign + comment (absent = human, never touch); (2) open `pipeline-proposal` whose target epic is closed → `DECISION (ac-tidy): moot` + `ac close`.
 
 Open `human-gate` and `qa-blocker` beads are untouchable except by `reopen-blocked`. A condition needing a judgment call ("looks done", "probably a duplicate") is not provable: step 4. A `task`-typed proposal skips the ruling path (routed by `issue_type`) and LEG-2 NOT-CHECKs; report that exit as the skip, not a failure.
 
@@ -49,6 +49,6 @@ fails its row above · duplicate or mergeable items · a `post-merge` tail bead 
 
 ## 5. Land
 
-Land exact touched paths through `python3 "$APP_ROOT/.claude/skills/_tools/ac" chore land --actor "${AC_CHORE_IDENTITY:-ac-tidy}" --message "chore(tidy): <what>" --branch "$TRUNK" --path <p>...` (fallback `skills/_tools/ac`) — it handles branch guard, `ac ledger`, `swarm-commit.sh` (`ac-commit.lock`), `push.sh` (`ac-push.lock`), and `origin/$TRUNK` verification in one call (non-zero = degraded, do not retry).
+Land exact touched paths through `python3 "$AC_CLI" chore land --actor "${AC_CHORE_IDENTITY:-ac-tidy}" --message "chore(tidy): <what>" --branch "$TRUNK" --path <p>...` — it handles branch guard, `ac ledger`, `ac commit`, `ac push`, and `origin/$TRUNK` verification in one call (non-zero = degraded, do not retry).
 Print the health rollup in thread (and call `slack-send --card --status <healthy|degraded>` only if `command -v slack-send` succeeds): one line of counts (`drift-skipped:` — § 2b gates skipped on ledger-copy disagreement — plus `post-merge-tail:` (§ 2) and the since-last-run app-board counts `foreign status:` / `off-canon receipts:` / `unrecorded closes:` against D4/D1's canon grammar).
 Before committing, append one line to `.compounds/state/tidy-runs.jsonl` at the repo root (history — never rewrite a line): `{date, mode, machine, counts, scan, applied, match}` — `scan` the tidy-scan mechanical rows, `applied` the step-3 actions taken, `match` whether they are equal (it rides the commit unless the project ignores `.compounds/state/`).

@@ -19,9 +19,7 @@ runs them in order and owns none of the mechanics. Rules each command holds:
 ## Run start — check the block
 
 ```bash
-jq -e '.ship | (.preflight | type == "array") and (.prove | type == "string")
-  and (.targets | type == "array" and all(.[]; .name | type == "string"))
-  and (.version == null or (.version | has("bump") and has("read")))' .claude/factory.json >/dev/null
+python3 skills/_tools/ac ship check
 ```
 
 Non-zero, or no `ship` block: `NOT-GATED` — refuse, ship nothing. A `null` `version`, `promote` or
@@ -30,23 +28,14 @@ gate that cannot verify never reads as a pass.
 
 ## Route
 
-Ask `release` or `beta`; offer `beta` only when `jq -e '[.ship.targets[] | select(.beta == true)] | length > 0'`
-holds. `beta` runs only the targets declared `"beta": true`, bumps no version and tags nothing.
+Ask `release` or `beta`; offer `beta` only when `ac ship check` lists `beta`. `beta` runs only
+the targets declared `"beta": true`, bumps no version and tags nothing.
 
 ## Ship, in this order
 
-1. **Preflight.** Export `AC_PUBLISH_ROUTE=<route>`; run each `ship.preflight[]` entry from the app checkout. Any non-zero stops the ship; name it.
-2. **Version** (release only). `version.read` above the latest tag: reuse it, never bump twice.
-   Otherwise run `version.bump` once — it commits. Compare as semver: a prerelease such as
-   `2.0.0-ws2` is BELOW `2.0.0`, and `sort -V` orders it above. `null`: no bump, no tag.
-3. **Prove.** Run `ship.prove --ref "$R"` at the bumped commit. Its LAST stdout line is the proven
-   SHA; non-zero is FAIL. Use that SHA for every later step, never `R` or `HEAD`. No fix-forward
-   inside a run: a failed proof stops it.
-4. **Authorize.** One `AskUserQuestion` listing the route's targets (none: confirm the tag); the human picks which run.
-   Unattended: stop and leave the ship on the docket (`ac-human`).
-5. **Promote, then verify.** For each picked target, `promote <SHA>`, then `verify <SHA>`. Any
-   non-zero stops the ship before the tag.
-6. **Tag** (release only). Tag the verified SHA as `v<version.read>`, then `git push` the tag.
+1. **Preflight + Version + Prove:** run `python3 skills/_tools/ac ship prove --route <release|beta>` — executes `ship.preflight[]` with `AC_PUBLISH_ROUTE=<route>`, checks semver (`2.0.0-ws2 < 2.0.0`) and bumps once if needed, pushes the bumped commit via `ac push` before proving, and runs `ship.prove --ref <HEAD>`, printing `PROVEN_SHA: <sha>` and `ELIGIBLE_TARGETS`. Any non-zero stops the ship.
+2. **Authorize:** one `AskUserQuestion` listing `ELIGIBLE_TARGETS` (none: confirm the tag); the human picks which run. Unattended: stop and leave the ship on the docket (`ac-human`).
+3. **Promote + Verify + Tag:** run `python3 skills/_tools/ac ship promote --route <route> --sha <PROVEN_SHA> --targets <t1,t2|all|none>` — runs each picked target's `promote` then `verify`, and on `release` tags `v<version.read>` at `<PROVEN_SHA>` and pushes the tag. Any non-zero stops before tagging.
 
 Out of scope: the commands behind each step (the project's), QA selection (the verification-gate
 class table in `skills/ac-pipeline/references/`), inbound triage.

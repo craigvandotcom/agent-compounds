@@ -22,6 +22,7 @@ Usage:
   ac rule <id> --human <name> --decision "<choice>" --reason "<reason>" [--no-land]
   ac propose --title <t> --origin <skill> --body-file <f> [--type task|bug] [--priority 2] [--parent <id>] [--label <l>...]
   ac land --run <run-id> --actor <name> [--message <subj>] [--path <p>...] [--no-push]
+  ac ship <check|prove|promote> [args...]
   ac push [--branch <name>] [--remote <name>] [--check-only]
 
 ASSURANCE
@@ -48,6 +49,7 @@ from ac_cli.ops import cmd_doctor, cmd_land, cmd_propose, cmd_recover, cmd_rule
 from ac_cli.pick import cmd_pick
 from ac_cli.plan import cmd_plan
 from ac_cli.push import cmd_push
+from ac_cli.ship import cmd_ship
 
 COMMANDS = {
     "trunk": cmd_trunk,
@@ -68,6 +70,7 @@ COMMANDS = {
     "rule": cmd_rule,
     "propose": cmd_propose,
     "land": cmd_land,
+    "ship": cmd_ship,
     "push": cmd_push,
 }
 

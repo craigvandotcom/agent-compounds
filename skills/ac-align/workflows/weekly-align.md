@@ -23,9 +23,9 @@ ingest → scan → alignment audit → sequencing), then follow REVIEW-mode beh
 - **Resolve trunk and verify the branch guard** (never commit a weekly alignment onto a feature branch):
   ```bash
   APP_ROOT=$(git rev-parse --show-toplevel)
-  TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"
-  [ -x "$TRUNK_TOOL" ] || TRUNK_TOOL="$APP_ROOT/skills/_tools/trunk.sh"
-  TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2
+  AC_CLI="$APP_ROOT/.claude/skills/_tools/ac"
+  [ -x "$AC_CLI" ] || AC_CLI="$APP_ROOT/skills/_tools/ac"
+  TRUNK="$(cd "$APP_ROOT" && python3 "$AC_CLI" trunk)" || exit 2
   [ "$(git branch --show-current)" = "$TRUNK" ] || { echo "DEGRADED: branch-guard — not on $TRUNK" >&2; exit 0; }
   git fetch origin "$TRUNK"
   ```
@@ -50,7 +50,7 @@ Skip Phase 6 entirely. Apply nothing — active/ and pool/ counts are unchanged 
 
 ### 5. Land (locked ledger sync, commit & push in one call)
 
-Land the proposal file (and tracked `.beads/issues.jsonl`) through the shared trunk-direct lane — it enforces the branch guard, flushes via `ac ledger`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$TRUNK == HEAD`:
+Land the proposal file (and tracked `.beads/issues.jsonl`) through the shared trunk-direct lane — it enforces the branch guard, flushes via `ac ledger`, commits through `ac commit`, pushes via `ac push`, and verifies `origin/$TRUNK == HEAD`:
 
 ```bash
 AC_CLI="$APP_ROOT/.claude/skills/_tools/ac"
