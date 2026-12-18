@@ -25,7 +25,7 @@ pass() { echo "  PASS $1"; }
 fail() { echo "  FAIL $1 (rc=$RC want=$2)"; echo "$OUT"; FAILURES=$((FAILURES + 1)); }
 # <label> <want-rc> [grep-pattern] — asserts the last `run`'s $RC/$OUT
 case_() {
-  if [ "$RC" = "$2" ] && { [ -z "${3:-}" ] || echo "$OUT" | grep -q "$3"; }; then
+  if [ "$RC" = "$2" ] && { [ -z "${3:-}" ] || grep -q "$3" <<<"$OUT"; }; then
     pass "$1"
   else
     fail "$1" "$2"
