@@ -15,7 +15,7 @@ Apply what is provable. File a bead for what is not. Never guess.
 
 ## 1. Preflight (NIGHTLY, trunk-direct — no worktree)
 
-Run trunk-direct in the live checkout: `APP_ROOT=$(git rev-parse --show-toplevel)`, resolve trunk via `TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"` (fallback `"$APP_ROOT/skills/_tools/trunk.sh"`), `TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2`. Verify `git branch --show-current` equals `$TRUNK` (if not, print `DEGRADED: branch-guard` and exit 0 with zero writes), then `git fetch origin "$TRUNK"`. Never create a worktree; `ledger-sync.sh`, pathspec-scoped commits, and `push.sh` serialize with concurrent sessions.
+Run trunk-direct in the live checkout: `APP_ROOT=$(git rev-parse --show-toplevel)`, resolve trunk via `TRUNK_TOOL="$APP_ROOT/.claude/skills/_tools/trunk.sh"` (fallback `"$APP_ROOT/skills/_tools/trunk.sh"`), `TRUNK="$(cd "$APP_ROOT" && bash "$TRUNK_TOOL")" || exit 2`. Verify `git branch --show-current` equals `$TRUNK` (if not, print `DEGRADED: branch-guard` and exit 0 with zero writes), then `git fetch origin "$TRUNK"`. Never create a worktree; `ac ledger`, pathspec-scoped commits, and `push.sh` serialize with concurrent sessions.
 
 ## 2. Scan
 
@@ -49,6 +49,6 @@ fails its row above · duplicate or mergeable items · a `post-merge` tail bead 
 
 ## 5. Land
 
-Land exact touched paths through `bash "$APP_ROOT/.claude/skills/_tools/chore-land.sh" --actor "${AC_CHORE_IDENTITY:-ac-tidy}" --message "chore(tidy): <what>" --branch "$TRUNK" --path <p>...` (fallback `skills/_tools/chore-land.sh`) — it handles branch guard, `ledger-sync.sh`, `swarm-commit.sh` (`ac-commit.lock`), `push.sh` (`ac-push.lock`), and `origin/$TRUNK` verification in one call (non-zero = degraded, do not retry).
+Land exact touched paths through `python3 "$APP_ROOT/.claude/skills/_tools/ac" chore land --actor "${AC_CHORE_IDENTITY:-ac-tidy}" --message "chore(tidy): <what>" --branch "$TRUNK" --path <p>...` (fallback `skills/_tools/ac`) — it handles branch guard, `ac ledger`, `swarm-commit.sh` (`ac-commit.lock`), `push.sh` (`ac-push.lock`), and `origin/$TRUNK` verification in one call (non-zero = degraded, do not retry).
 Print the health rollup in thread (and call `slack-send --card --status <healthy|degraded>` only if `command -v slack-send` succeeds): one line of counts (`drift-skipped:` — § 2b gates skipped on ledger-copy disagreement — plus `post-merge-tail:` (§ 2) and the since-last-run app-board counts `foreign status:` / `off-canon receipts:` / `unrecorded closes:` against D4/D1's canon grammar).
 Before committing, append one line to `.compounds/state/tidy-runs.jsonl` at the repo root (history — never rewrite a line): `{date, mode, machine, counts, scan, applied, match}` — `scan` the tidy-scan mechanical rows, `applied` the step-3 actions taken, `match` whether they are equal (it rides the commit unless the project ignores `.compounds/state/`).

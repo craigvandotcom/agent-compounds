@@ -410,14 +410,14 @@ br sync --flush-only      # export DB -> JSONL
 2. **Claim** — `br update <id> --status=in_progress`
 3. **Work** — implement
 4. **Complete** — `br close <id> -r "..."`
-5. **Sync** — `bash skills/_tools/ledger-sync.sh sync` at session end, always
+5. **Sync** — `python3 skills/_tools/ac ledger sync` at session end, always
 
 ### Session protocol
 
 ```bash
 git status                               # what changed
 git add <files>                          # stage EXPLICIT paths, never -A (H7d — ac-pipeline/references/commit-discipline.md)
-bash skills/_tools/ledger-sync.sh sync   # locked flush + semantic upstream merge (never --force)
+python3 skills/_tools/ac ledger sync   # locked flush + semantic upstream merge (never --force)
 git commit -m "..."
 bash skills/ac-pipeline/scripts/push.sh
 ```

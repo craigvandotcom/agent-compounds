@@ -8,10 +8,12 @@ Usage:
   ac ledger sync [--remote <remote>] [--branch <branch>]
   ac chore land --actor <name> --message <subject> [--body <text>] [--branch <name>]
                 [--no-ledger] [--no-push] --path <file> [...]
+  ac pick [--actor NAME] [--burned "id ..."] [--count] [--claim]
+  ac push [--branch <name>] [--remote <name>] [--check-only]
 
 ASSURANCE
   PROBE:      python3 skills/_tools/ac.test.py
-  SCHEDULE:   run-all-proofs.sh · all shimmed _tools scripts
+  SCHEDULE:   run-all-proofs.sh · all shimmed pipeline scripts
   MODE:       blocking
   ON-FAILURE: closed
 """
@@ -23,12 +25,16 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from ac_cli.chore import cmd_build, cmd_chore
 from ac_cli.core import cmd_trunk
 from ac_cli.ledger import cmd_ledger
+from ac_cli.pick import cmd_pick
+from ac_cli.push import cmd_push
 
 COMMANDS = {
     "trunk": cmd_trunk,
     "build": cmd_build,
     "ledger": cmd_ledger,
     "chore": cmd_chore,
+    "pick": cmd_pick,
+    "push": cmd_push,
 }
 
 

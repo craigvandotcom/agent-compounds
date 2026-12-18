@@ -522,7 +522,7 @@ if [ "$LEDGER_IN_PATHS" -eq 1 ]; then
     if command -v br >/dev/null 2>&1 && [ -f .beads/issues.jsonl ]; then
       WITNESS=$(br_call sync --witness --json | jq -r '.witness.root_hash // ""' 2>/dev/null) || WITNESS=""
     fi
-    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — run 'bash skills/_tools/ledger-sync.sh sync', commit .beads/issues.jsonl alone, then git merge the upstream (taking the merged superset) and re-run"
+    remedy="upstream is $AHEAD ledger commit(s) ahead of HEAD — run 'python3 skills/_tools/ac ledger sync', commit .beads/issues.jsonl alone, then git merge the upstream (taking the merged superset) and re-run"
     [ -n "$WITNESS" ] && remedy="$remedy. Sync witness root_hash: $WITNESS"
     refuse ledger-behind-upstream "$remedy"
   fi

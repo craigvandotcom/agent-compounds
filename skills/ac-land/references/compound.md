@@ -166,10 +166,10 @@ do NOT blanket-relabel every land-session commit, or you pollute the exact signa
 that grep reads.
 
 ```bash
-CHORE_LAND=".claude/skills/_tools/chore-land.sh"
-[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
+AC_CLI=".claude/skills/_tools/ac"
+[ -x "$AC_CLI" ] || AC_CLI="skills/_tools/ac"
 # Approved-upgrade case (≥1 hatch apply this session — any target class):
-bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-land}" --no-ledger \
+python3 "$AC_CLI" chore land --actor "${AGENT_NAME:-ac-land}" --no-ledger \
   --message "skill-hotfix: compound learnings + applied N system upgrades from retrospective" \
   --path <file> ...
 # Routine / no-upgrade case (compound + reflect saves only, no hatch apply):

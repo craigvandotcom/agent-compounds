@@ -70,9 +70,9 @@ small, revert-friendly, pathspec-limited commits), then push — commit often, p
 through the push layer, never a bare `git push`:
 
 ```bash
-CHORE_LAND=".claude/skills/_tools/chore-land.sh"
-[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
-bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-hygiene}" --no-ledger \
+AC_CLI=".claude/skills/_tools/ac"
+[ -x "$AC_CLI" ] || AC_CLI="skills/_tools/ac"
+python3 "$AC_CLI" chore land --actor "${AGENT_NAME:-ac-hygiene}" --no-ledger \
   --message "chore(hygiene): round {CURRENT_ROUND} — {short summary}" --path <file> ...
 ```
 

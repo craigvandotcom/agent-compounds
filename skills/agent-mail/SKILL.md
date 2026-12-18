@@ -37,7 +37,7 @@ reservations, teardown, build slots. The MCP server provides the tools
 
 - Pre-commit reservation guard install: `install_precommit_guard` — invoked in
   `ac-implement` Phase 0; blocks commits touching another agent's reserved paths.
-- Build slots: use `skills/_tools/build-slot.sh -- <cmd>` for real local OS-level mutual
+- Build slots: use `skills/_tools/ac build -- <cmd>` for real local OS-level mutual
   exclusion (`$COMMON_DIR/ac-build.lock`); Agent Mail's `acquire_build_slot` is advisory only.
 - Child-spawn contract (children usually hold NO Agent Mail tools — conductor reserves
   on their behalf): `ac-pipeline/references/delegation-contract.md`.

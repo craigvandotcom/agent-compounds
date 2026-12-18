@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# ledger-sync.test.sh — proof harness for skills/_tools/ledger-sync.sh.
+# ledger-sync.test.sh — proof harness for `skills/_tools/ac ledger`.
 # Covers: semantic JSONL merge (ours-only, theirs-only, newer-wins, comment union without
 # duplicates, non-empty description preservation, malformed JSONL / duplicate ID -> exit 2),
 # locked sync with upstream merge + re-import, and busy ac-ledger.lock timeout.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-SCRIPT="$HERE/ledger-sync.sh"
+run_ac() { python3 "$HERE/ac" ledger "$@"; }
 PASS=0; FAIL=0
 
 ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
@@ -16,8 +16,8 @@ W=$(mktemp -d /tmp/ledger-sync-test-XXXXXX)
 trap 'rm -rf "$W"' EXIT
 
 # 1. --help exits 0
-out=$(bash "$SCRIPT" --help 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "ledger-sync.sh"; then
+out=$(run_ac --help 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "ac ledger"; then
   ok "--help exits 0"
 else
   fail "--help" "rc=$rc out=$out"
@@ -36,7 +36,7 @@ cat > "$W/theirs.jsonl" <<'EOF'
 {"id":"bd-theirs","title":"Only theirs","description":"only theirs","status":"open","updated_at":"2026-12-06T12:00:00Z"}
 EOF
 
-out=$(bash "$SCRIPT" merge "$W/ours.jsonl" "$W/theirs.jsonl" "$W/merged.jsonl" 2>&1); rc=$?
+out=$(run_ac merge "$W/ours.jsonl" "$W/theirs.jsonl" "$W/merged.jsonl" 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "merged 4 ids"; then
   ok "merge combines 4 unique ids cleanly"
 else
@@ -72,7 +72,7 @@ cat > "$W/dup.jsonl" <<'EOF'
 {"id":"bd-dup","title":"one"}
 {"id":"bd-dup","title":"two"}
 EOF
-out=$(bash "$SCRIPT" merge "$W/dup.jsonl" "$W/theirs.jsonl" "$W/out-dup.jsonl" 2>&1); rc=$?
+out=$(run_ac merge "$W/dup.jsonl" "$W/theirs.jsonl" "$W/out-dup.jsonl" 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q "duplicate bead id"; then
   ok "duplicate id in input -> exit 2 NOT-GATED"
 else
@@ -81,7 +81,7 @@ fi
 
 # 4. Malformed JSON in input -> exit 2 NOT-GATED
 printf '{not-json\n' > "$W/bad.jsonl"
-out=$(bash "$SCRIPT" merge "$W/bad.jsonl" "$W/theirs.jsonl" "$W/out-bad.jsonl" 2>&1); rc=$?
+out=$(run_ac merge "$W/bad.jsonl" "$W/theirs.jsonl" "$W/out-bad.jsonl" 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q "invalid JSON"; then
   ok "malformed JSONL -> exit 2 NOT-GATED"
 else
@@ -119,7 +119,7 @@ exit 1
 EOF
 chmod +x "$STUB_BR"
 
-out=$(cd "$REPO" && AC2_BR_CMD="$STUB_BR" bash "$SCRIPT" sync --branch main 2>&1); rc=$?
+out=$(cd "$REPO" && AC2_BR_CMD="$STUB_BR" run_ac sync --branch main 2>&1); rc=$?
 if [ "$rc" -eq 0 ] \
    && grep -q '"id":"bd-up"' "$REPO/.beads/issues.jsonl" \
    && grep -q '"id":"bd-local"' "$REPO/.beads/issues.jsonl" \
@@ -136,7 +136,7 @@ if command -v flock >/dev/null 2>&1; then
   ( flock -x 9; sleep 4 ) 9>"$cdir/ac-ledger.lock" &
   lpid=$!
   sleep 0.2
-  out=$(cd "$REPO" && AC2_BR_CMD="$STUB_BR" AC2_LEDGER_TIMEOUT=1 bash "$SCRIPT" sync --branch main 2>&1); rc=$?
+  out=$(cd "$REPO" && AC2_BR_CMD="$STUB_BR" AC2_LEDGER_TIMEOUT=1 run_ac sync --branch main 2>&1); rc=$?
   kill "$lpid" 2>/dev/null || true; wait "$lpid" 2>/dev/null || true
   if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q "ledger lock busy"; then
     ok "busy ac-ledger.lock exits 2 NOT-GATED"

@@ -76,12 +76,12 @@ channel). This heartbeat is the *run skeleton*; the skill is the *behavior*.
 
 ### 4. Land (locked ledger sync, commit & push in one call)
 
-Land only what triage owns (`.compounds/state/`, `_backlog/pool/`, plus tracked `.beads/issues.jsonl` automatically) through `chore-land.sh` — it enforces the branch guard, runs `ledger-sync.sh`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$DEFAULT_BRANCH == HEAD`:
+Land only what triage owns (`.compounds/state/`, `_backlog/pool/`, plus tracked `.beads/issues.jsonl` automatically) through `ac chore land` — it enforces the branch guard, runs `ac ledger`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$DEFAULT_BRANCH == HEAD`:
 
 ```bash
-CHORE_LAND="$APP_ROOT/.claude/skills/_tools/chore-land.sh"
-[ -x "$CHORE_LAND" ] || CHORE_LAND="$APP_ROOT/skills/_tools/chore-land.sh"
-bash "$CHORE_LAND" --actor "${AC_CHORE_IDENTITY:-ac-triage}" \
+AC_CLI="$APP_ROOT/.claude/skills/_tools/ac"
+[ -x "$AC_CLI" ] || AC_CLI="$APP_ROOT/skills/_tools/ac"
+python3 "$AC_CLI" chore land --actor "${AC_CHORE_IDENTITY:-ac-triage}" \
   --message "chore(triage): daily findings + report" --branch "$DEFAULT_BRANCH" \
   --path <exact files touched>
 ```

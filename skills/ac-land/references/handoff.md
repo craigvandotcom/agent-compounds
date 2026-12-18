@@ -50,4 +50,4 @@ The only next steps are starting the next wave or stopping.
 
 ## Preserve the raw friction carrier (before teardown discards /tmp)
 
-Preserve any retrospective artifact under `.compounds/reviews/` through the locked landing lane (`chore-land.sh --no-ledger --actor "${AGENT_NAME:-ac-land}" --message "ac-land: preserve retrospective — RUN ${RUN_ID}" --path <file>`). The legacy `/tmp/loop-retro-*.md` carrier is retired — `ac-land` drives directly from live `git log`, `br list --json`, and `<git-common-dir>/ac-flight/`.
+Preserve any retrospective artifact under `.compounds/reviews/` through the locked landing lane (`ac chore land --no-ledger --actor "${AGENT_NAME:-ac-land}" --message "ac-land: preserve retrospective — RUN ${RUN_ID}" --path <file>`). The legacy `/tmp/loop-retro-*.md` carrier is retired — `ac-land` drives directly from live `git log`, `br list --json`, and `<git-common-dir>/ac-flight/`.

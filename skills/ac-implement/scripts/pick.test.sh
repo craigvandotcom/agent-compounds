@@ -245,6 +245,38 @@ if command -v flock >/dev/null 2>&1; then
   check_err "claim: busy lock names NOT-GATED" "NOT-GATED: pick lock busy"
   kill "$_lpid" 2>/dev/null || true; wait "$_lpid" 2>/dev/null || true
 fi
+
+# 12 — Agent Mail reservation awareness: skip candidates matching another agent's active
+# exclusive reservation (RESERVED <id>); own reservation and expired ones do not block.
+MAIL_DB="$W/mail.sqlite3"
+python3 - "$MAIL_DB" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE projects (id INTEGER PRIMARY KEY, human_key TEXT);
+CREATE TABLE agents (id INTEGER PRIMARY KEY, project_id INTEGER, name TEXT);
+CREATE TABLE file_reservations (
+  id INTEGER PRIMARY KEY, project_id INTEGER, agent_id INTEGER,
+  path_pattern TEXT, exclusive INTEGER, reason TEXT,
+  created_ts TEXT, expires_ts TEXT, released_ts TEXT
+);
+INSERT INTO projects VALUES (1, 'test-proj');
+INSERT INTO agents VALUES (1, 1, 'OtherAgent'), (2, 1, 'MeAgent');
+INSERT INTO file_reservations VALUES
+  (1, 1, 1, 'skills/reserved/*', 1, 'wip', '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z', NULL),
+  (2, 1, 2, 'skills/mine.sh', 1, 'mine', '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z', NULL),
+  (3, 1, 1, 'skills/expired.sh', 1, 'old', '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z', NULL);
+""")
+con.commit()
+con.close()
+PY
+reset
+ready "$(dbead m-res 0 2025-01-01 skills/reserved/a.sh)" \
+      "$(dbead m-mine 0 2025-01-02 skills/mine.sh)" \
+      "$(dbead m-exp 1 2025-01-03 skills/expired.sh)"
+AC2_MAIL_DB="$MAIL_DB" AC2_MAIL_PROJECT_KEY="test-proj" check "mail: skips other agent's active reservation, allows own" m-mine 0 --actor MeAgent
+check_err "mail: skipped bead reported as RESERVED" "^RESERVED m-res$"
+AC2_MAIL_DB="$MAIL_DB" AC2_MAIL_PROJECT_KEY="test-proj" check "mail: expired reservation does not block" m-exp 0 --actor MeAgent --burned m-mine
 cd "$SELF_DIR" || exit 1
 
 echo "PASS=$PASS FAIL=$FAIL"

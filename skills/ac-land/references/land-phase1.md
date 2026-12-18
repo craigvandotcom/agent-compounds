@@ -63,14 +63,14 @@ Mark ledger task 3 `completed`; `TaskUpdate` task 4 `in_progress`.
 ## 1c. Git Operations
 
 ```bash
-CHORE_LAND=".claude/skills/_tools/chore-land.sh"
-[ -x "$CHORE_LAND" ] || CHORE_LAND="skills/_tools/chore-land.sh"
-bash "$CHORE_LAND" --actor "${AGENT_NAME:-ac-land}" --no-ledger \
+AC_CLI=".claude/skills/_tools/ac"
+[ -x "$AC_CLI" ] || AC_CLI="skills/_tools/ac"
+python3 "$AC_CLI" chore land --actor "${AGENT_NAME:-ac-land}" --no-ledger \
   --message "chore: bead-work session cleanup" --path <file> ...
 git status   # Must show "up to date with origin"
 ```
 
-`chore-land.sh` skips committing if nothing changed, commits under `ac-commit.lock`, and pushes through `push.sh` (`ac-push.lock`).
+`ac chore land` skips committing if nothing changed, commits under `ac-commit.lock`, and pushes through `push.sh` (`ac-push.lock`).
 
 **If push.sh refuses:** it names the failure (a whole-tree check, a merge
 conflict, or a rejected push) and NEXT: fix-forward. Resolve what it names and re-run;

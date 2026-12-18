@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# chore-land.test.sh — proof harness for skills/_tools/chore-land.sh.
+# chore-land.test.sh — proof harness for `skills/_tools/ac chore land`.
 # Covers: --help, missing args, branch-guard refusal, nothing-changed no-op,
 # happy-path commit via swarm-commit.sh + push via push.sh + SHA verify, and
 # unrelated dirty files left untouched.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-SCRIPT="$HERE/chore-land.sh"
+run_ac() { python3 "$HERE/ac" chore land "$@"; }
 PASS=0; FAIL=0
 
 ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
@@ -29,17 +29,17 @@ git -C "$REPO" commit -qm "init"
 git -C "$REPO" push -q -u origin main
 
 # 1. --help exits 0
-out=$(bash "$SCRIPT" --help 2>&1); rc=$?
+out=$(run_ac --help 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "--help exits 0" || fail "--help" "rc=$rc"
 
 # 2. Missing required flags -> exit 2
-out=$(cd "$REPO" && bash "$SCRIPT" 2>&1); rc=$?
+out=$(cd "$REPO" && run_ac 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "missing --actor/--message exits 2" || fail "missing flags" "rc=$rc"
 
 # 3. Branch guard refuses when on non-trunk branch
 git -C "$REPO" checkout -q -b feat/other
 printf 'v2\n' > "$REPO/state.json"
-out=$(cd "$REPO" && bash "$SCRIPT" --actor ac-tidy --message "chore(tidy): test" --no-ledger --path state.json 2>&1); rc=$?
+out=$(cd "$REPO" && run_ac --actor ac-tidy --message "chore(tidy): test" --no-ledger --path state.json 2>&1); rc=$?
 if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q 'REFUSED \[branch-guard\]'; then
   ok "branch-guard refuses on non-trunk branch with zero writes"
 else
@@ -49,7 +49,7 @@ git -C "$REPO" checkout -q -- state.json
 git -C "$REPO" checkout -q main
 
 # 4. Nothing changed -> exit 0 no-op
-out=$(cd "$REPO" && bash "$SCRIPT" --actor ac-tidy --message "chore(tidy): noop" --no-ledger --path state.json 2>&1); rc=$?
+out=$(cd "$REPO" && run_ac --actor ac-tidy --message "chore(tidy): noop" --no-ledger --path state.json 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "nothing changed"; then
   ok "nothing changed -> clean exit 0 no-op"
 else
@@ -59,7 +59,7 @@ fi
 # 5. Happy path: commits ONLY declared path via swarm-commit.sh, leaves unrelated dirty file untouched, pushes via push.sh
 printf 'updated\n' > "$REPO/state.json"
 printf 'unrelated dirty edit\n' >> "$REPO/tracked.txt"
-out=$(cd "$REPO" && bash "$SCRIPT" --actor ac-tidy --message "chore(tidy): nightly state" --no-ledger --path state.json 2>&1); rc=$?
+out=$(cd "$REPO" && run_ac --actor ac-tidy --message "chore(tidy): nightly state" --no-ledger --path state.json 2>&1); rc=$?
 HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
 ORIGIN_SHA=$(git --git-dir="$BARE" rev-parse main)
 COMMIT_FILES=$(git -C "$REPO" diff-tree --no-commit-id --name-only -r HEAD)

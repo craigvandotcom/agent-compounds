@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# build-slot.test.sh — proof harness for skills/_tools/build-slot.sh.
+# build-slot.test.sh — proof harness for `skills/_tools/ac build`.
 # Covers: command execution + exit-code propagation, busy slot timeout -> exit 1 REFUSED,
 # independent named slots run in parallel without blocking, nested re-entry on same lock
 # does not deadlock, invalid slot/args -> exit 2.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-SCRIPT="$HERE/build-slot.sh"
+run_ac() { python3 "$HERE/ac" build "$@"; }
 PASS=0; FAIL=0
 
 ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
@@ -19,15 +19,15 @@ mkdir -p "$REPO"
 git -C "$REPO" init -q
 
 # 1. --help exits 0
-out=$(bash "$SCRIPT" --help 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "build-slot.sh"; then
+out=$(run_ac --help 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "ac build"; then
   ok "--help exits 0"
 else
   fail "--help" "rc=$rc out=$out"
 fi
 
 # 2. Normal execution + exit code propagation
-out=$(cd "$REPO" && bash "$SCRIPT" -- echo "built-ok" 2>&1); rc=$?
+out=$(cd "$REPO" && run_ac -- echo "built-ok" 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "built-ok" ]; then
   ok "runs command under default build slot and returns 0"
 else
@@ -35,7 +35,7 @@ else
 fi
 
 rc=0
-(cd "$REPO" && bash "$SCRIPT" -- bash -c 'exit 7') >/dev/null 2>&1 || rc=$?
+(cd "$REPO" && run_ac -- bash -c 'exit 7') >/dev/null 2>&1 || rc=$?
 if [ "$rc" -eq 7 ]; then
   ok "propagates command non-zero exit code (7)"
 else
@@ -44,7 +44,7 @@ fi
 
 # 3. Invalid slot / missing command -> exit 2
 rc=0
-(cd "$REPO" && bash "$SCRIPT" --slot "bad/slot" -- echo hi) >/dev/null 2>&1 || rc=$?
+(cd "$REPO" && run_ac --slot "bad/slot" -- echo hi) >/dev/null 2>&1 || rc=$?
 if [ "$rc" -eq 2 ]; then
   ok "invalid slot name exits 2"
 else
@@ -52,7 +52,7 @@ else
 fi
 
 rc=0
-(cd "$REPO" && bash "$SCRIPT") >/dev/null 2>&1 || rc=$?
+(cd "$REPO" && run_ac) >/dev/null 2>&1 || rc=$?
 if [ "$rc" -eq 2 ]; then
   ok "missing command exits 2"
 else
@@ -67,14 +67,14 @@ if command -v flock >/dev/null 2>&1; then
   lpid=$!
   sleep 0.2
 
-  out=$(cd "$REPO" && bash "$SCRIPT" --timeout 1 -- echo nope 2>&1); rc=$?
+  out=$(cd "$REPO" && run_ac --timeout 1 -- echo nope 2>&1); rc=$?
   if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q 'REFUSED \[build-slot-busy\]'; then
     ok "busy default slot refuses (exit 1, REFUSED [build-slot-busy])"
   else
     fail "busy slot" "rc=$rc out=$out"
   fi
 
-  out2=$(cd "$REPO" && bash "$SCRIPT" --slot other --timeout 1 -- echo other-ok 2>&1); rc2=$?
+  out2=$(cd "$REPO" && run_ac --slot other --timeout 1 -- echo other-ok 2>&1); rc2=$?
   if [ "$rc2" -eq 0 ] && [ "$out2" = "other-ok" ]; then
     ok "different named slot (--slot other) does not block on default slot"
   else
@@ -84,7 +84,7 @@ if command -v flock >/dev/null 2>&1; then
   kill "$lpid" 2>/dev/null || true; wait "$lpid" 2>/dev/null || true
 
   # 5. Nested re-entry on same slot does not deadlock
-  out3=$(cd "$REPO" && bash "$SCRIPT" --timeout 1 -- bash "$SCRIPT" --timeout 1 -- echo nested-ok 2>&1); rc3=$?
+  out3=$(cd "$REPO" && run_ac --timeout 1 -- python3 "$HERE/ac" build --timeout 1 -- echo nested-ok 2>&1); rc3=$?
   if [ "$rc3" -eq 0 ] && [ "$out3" = "nested-ok" ]; then
     ok "nested re-entry on same slot does not deadlock"
   else

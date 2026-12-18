@@ -29,7 +29,7 @@ ingest → scan → alignment audit → sequencing), then follow REVIEW-mode beh
   [ "$(git branch --show-current)" = "$TRUNK" ] || { echo "DEGRADED: branch-guard — not on $TRUNK" >&2; exit 0; }
   git fetch origin "$TRUNK"
   ```
-- **No worktrees, no Agent-Mail reservation** — this headless job runs trunk-direct in the live checkout, commits only its own explicit paths with `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}"`, and lets `ledger-sync.sh` + `push.sh` serialize with concurrent sessions.
+- **No worktrees, no Agent-Mail reservation** — this headless job runs trunk-direct in the live checkout, commits only its own explicit paths with `AGENT_NAME="${AC_CHORE_IDENTITY:-ac-align}"`, and lets `ac ledger` + `ac push` serialize with concurrent sessions.
 
 ### 1–4. Run ac-align REVIEW (Phases 1–4 + emit)
 
@@ -50,12 +50,12 @@ Skip Phase 6 entirely. Apply nothing — active/ and pool/ counts are unchanged 
 
 ### 5. Land (locked ledger sync, commit & push in one call)
 
-Land the proposal file (and tracked `.beads/issues.jsonl`) through the shared trunk-direct lane — it enforces the branch guard, flushes via `ledger-sync.sh`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$TRUNK == HEAD`:
+Land the proposal file (and tracked `.beads/issues.jsonl`) through the shared trunk-direct lane — it enforces the branch guard, flushes via `ac ledger`, commits through `swarm-commit.sh` (`ac-commit.lock`), pushes via `push.sh` (`ac-push.lock`), and verifies `origin/$TRUNK == HEAD`:
 
 ```bash
-CHORE_LAND="$APP_ROOT/.claude/skills/_tools/chore-land.sh"
-[ -x "$CHORE_LAND" ] || CHORE_LAND="$APP_ROOT/skills/_tools/chore-land.sh"
-bash "$CHORE_LAND" --actor "${AC_CHORE_IDENTITY:-ac-align}" \
+AC_CLI="$APP_ROOT/.claude/skills/_tools/ac"
+[ -x "$AC_CLI" ] || AC_CLI="$APP_ROOT/skills/_tools/ac"
+python3 "$AC_CLI" chore land --actor "${AC_CHORE_IDENTITY:-ac-align}" \
   --message "chore(align): weekly pool→active proposal" --branch "$TRUNK" \
   --path <proposal-file>
 ```
