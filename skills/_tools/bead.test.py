@@ -1136,6 +1136,43 @@ _example = "\n".join(_lines[_start:_end + 1])  # the range sed -n '/start/,/end/
 check(_e4("task", _example) == (None, None),
       "element4: the example bead shipped in bead-schema.md is accepted", _e4("task", _example))
 
+# --- --help, file-mode sensitive-prod refusal, and OK exit line skip summary ----------
+_help_proc = _sp.run([sys.executable, BEAD_PY, "--help"], capture_output=True, text=True, timeout=30)
+check(_help_proc.returncode == 0 and "type:" in _help_proc.stdout and "labels:" in _help_proc.stdout,
+      "CLI --help exits 0 and documents the file-mode meta-header format", (_help_proc.returncode, _help_proc.stdout))
+
+with _tf.NamedTemporaryFile("w", suffix=".md", delete=False) as _pf:
+    _pf.write(
+        "type: task · priority: P2 · labels: origin:ac-beadify\n\n"
+        "## Intent\nRun prod db migration with DELETE FROM users in production.\n\n"
+        "## Acceptance Criteria\n- done.\n  Probe: `test -f /nonexistent-ac-test && bash /nonexistent-ac-test`\n\n"
+        "## Delivers\n- scripts/migrate.sh\n\n## Consumes\n- none\n"
+    )
+    _prod_file = _pf.name
+try:
+    _prod_proc = _sp.run([sys.executable, BEAD_PY, "check", _prod_file], capture_output=True, text=True, timeout=30)
+    check(_prod_proc.returncode == 1 and "sensitive-prod" in _prod_proc.stderr,
+          "CLI check in file mode runs sensitive-prod guard and refuses unlabelled prod-write draft",
+          (_prod_proc.returncode, _prod_proc.stdout, _prod_proc.stderr))
+finally:
+    os.unlink(_prod_file)
+
+with _tf.NamedTemporaryFile("w", suffix=".md", delete=False) as _sf:
+    _sf.write(
+        "## Intent\nSafe draft without meta-header.\n\n"
+        "## Acceptance Criteria\n- done.\n  Probe: `test -f /nonexistent-ac-test && bash /nonexistent-ac-test`\n\n"
+        "## Delivers\n- docs/note.md\n\n## Consumes\n- none\n"
+    )
+    _skip_file = _sf.name
+try:
+    _skip_proc = _sp.run([sys.executable, BEAD_PY, "check", _skip_file], capture_output=True, text=True, timeout=30)
+    _ok_line = [ln for ln in _skip_proc.stdout.splitlines() if ln.startswith("bead.py check: OK")]
+    check(_skip_proc.returncode == 0 and _ok_line and "skipped:" in _ok_line[-1],
+          "CLI check in file mode reports skipped checks on the OK exit line",
+          (_skip_proc.returncode, _skip_proc.stdout))
+finally:
+    os.unlink(_skip_file)
+
 print("---")
 print(f"PASS={PASS} FAIL={FAIL}")
 sys.exit(0 if FAIL == 0 else 1)

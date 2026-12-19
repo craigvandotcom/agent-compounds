@@ -107,13 +107,17 @@ empty SEAMS or TESTS table and an empty DECLINED table is indistinguishable from
 sweep, so DECLINED is never optional.
 ```
 
-## Confirming an OUT-OF-PLAN claim
+## Conductor step — confirming OUT-OF-PLAN claims (never send inside the reader prompt)
+
+Readers cannot spawn subagents — strip this section before sending the prompt above.
 
 An OUT-OF-PLAN row is a claim that the plan, as drafted, silently breaks something. Before the
-conductor acts on it (folds it into Deliverables or Out-of-scope), send it to a **fresh second
-reader** — stateless, no memory of this round, sent ONLY the object (`<OBJECT>`) and the one
-claim (the OUT-OF-PLAN row's finding text) — and ask it to confirm or reject the claim from the
-code alone, citing the line. A claim the second reader cannot reproduce from the object and the
-code does not survive into the plan; log it in DECLINED with `unconfirmed` as the reason
-instead. This mirrors seams mode's own rule that a claim answerable from the map is never taken
-on the first reader's word alone.
+conductor acts on any OUT-OF-PLAN rows (folds them into Deliverables or Out-of-scope), send
+them to a **fresh second reader** — stateless, no memory of this round — **batched as one
+confirmer per object or one batched confirmer per run** (never one spawn per claim). Send ONLY
+the object(s) (`<OBJECT>`) and the numbered list of OUT-OF-PLAN finding texts (never the first
+reader's reasoning) and ask it to confirm or reject each claim independently from the code
+alone, citing the line. Any claim the confirmer cannot reproduce from the object and the code
+does not survive into the plan; log it in DECLINED with `unconfirmed` as the reason instead.
+This mirrors seams mode's own rule that a claim answerable from the map is never taken on the
+first reader's word alone.

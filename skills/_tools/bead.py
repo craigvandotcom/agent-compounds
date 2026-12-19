@@ -1482,7 +1482,12 @@ def cmd_check(target):
             elif s_rc not in (0, 1):
                 not_gated.append(f"sensitive-prod: {s_msg}")
     else:
-        skipped.append("sensitive-prod (file mode cannot resolve this bead's DECISION-blocks count off the board)")
+        s_rc, s_msg = sensitive_prod_check(desc, labels, 0, bead_id)
+        if s_rc == 1:
+            refused.append(f"sensitive-prod: {s_msg}")
+        elif s_rc not in (0, 1):
+            not_gated.append(f"sensitive-prod: {s_msg}")
+        skipped.append("sensitive-prod DECISION-blocks lookup (file mode assumes 0 board edges)")
 
     if skipped:
         info.append("file mode skipped: " + "; ".join(skipped))
@@ -1498,7 +1503,8 @@ def cmd_check(target):
         return 2
     if refused:
         return 1
-    print(f"bead.py check: OK {bead_id}")
+    skip_note = f" (skipped: {'; '.join(skipped)})" if skipped else ""
+    print(f"bead.py check: OK {bead_id}{skip_note}")
     return 0
 
 
@@ -1510,6 +1516,15 @@ def _read_text_arg(argv):
 
 
 def main(argv):
+    if len(argv) >= 1 and argv[0] in ("-h", "--help"):
+        print(
+            "usage: bead.py check <id|file> | paths [file|-] | delivers [file|-] | epic-children [id|file|-]\n"
+            "\n"
+            "File-mode meta-header (optional, placed in the first 600 chars of a draft file so\n"
+            "origin/type/label gates run pre-create instead of being skipped):\n"
+            "  type: <task|bug|feature|epic|decision|investigation> · priority: <P0..P4> · labels: <csv|none>"
+        )
+        return 0
     if len(argv) >= 2 and argv[0] == "check":
         return cmd_check(argv[1])
     if len(argv) >= 1 and argv[0] == "paths":

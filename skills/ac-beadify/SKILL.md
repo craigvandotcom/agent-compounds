@@ -24,15 +24,11 @@ returned to the plan — a refusal, never a warning, never a label: softening it
 vacuous-AC regression (measured H-impact, recurrence 5). Mechanically, for every candidate bead:
 
 ```sh
-python3 skills/_tools/bead.py check "$BEAD"   # 0 clean · 1 REFUSED (each named) · 2 NOT-GATED
+# Include meta-header (`type: <t> · priority: <P0..P4> · labels: <origin:ac-beadify,...>`) so label/type gates run pre-create:
+python3 skills/_tools/bead.py check "$BEAD"   # 0 clean (names any skips) · 1 REFUSED · 2 NOT-GATED
 ```
 
-Count the extracted probes against the AC bullets; fewer = REFUSED. A prose fragment
-(`wc -l`, "diff the file") is not a probe. **Execution is part of the refusal** — a probe
-already green at compile REFUSES the bead (dogfood #2 measured 19; baseline in
-`ac-pipeline/FRICTIONS.md`). One that cannot run (state-mutating, needs a device/credentials)
-goes on an explicit NOT-EXECUTED list — never a silent skip; one naming an artifact this bead
-has yet to create keeps the guarded form `test -x <path> && bash <path>`, honestly RED at compile.
+Count extracted probes against AC bullets; fewer = REFUSED. Prose fragments (`wc -l`, "diff the file") are not probes. **Execution is part of the refusal** — a probe already green at compile REFUSES the bead (dogfood #2 measured 19; baseline in `ac-pipeline/FRICTIONS.md`). One that cannot run (state-mutating, device/credentials) goes on an explicit NOT-EXECUTED list — never a silent skip; one naming a not-yet-created artifact keeps `test -x <path> && bash <path>`, honestly RED at compile.
 
 ## Procedure
 

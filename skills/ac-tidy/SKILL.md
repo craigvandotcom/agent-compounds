@@ -35,7 +35,7 @@ Drive Step 3 directly from `tidy-scan.sh`'s TAB-separated rows (`rule`, `target`
 - `backlog-archive` → move to `_backlog/_done/`; `plan-deliver` → run `ac plan deliver` (`delivered:` + `_plans/_done/`); `plan-move` → move already-stamped plan to `_plans/_done/`.
 - `strip-unrefined` / `add-unrefined` → `br label remove/add <id> unrefined` (never `refined`); `reopen-blocked` → `br update <id> --status open` + comment.
 - `draft-stale` · `label-review` · `type-review` → report in Step 5 only (never mutate mechanically); `finding-*` → route `file` rows to Step 4 (`skip-open` / `suppressed` honoured).
-- Supplemental provable checks: (1) retired assignee (`retired_at` in `agent-roster.py --snapshot`) → unassign + comment (absent = human, never touch); (2) open `pipeline-proposal` whose target epic is closed → `DECISION (ac-tidy): moot` + `ac close`.
+- Supplemental provable checks: (1) retired assignee (`retired_at` in `<tmp-dir>/agents.json` from `agent-roster.py --snapshot <tmp-dir>`) → unassign + comment (absent = human, never touch); (2) open `pipeline-proposal` whose target epic is closed → `DECISION (ac-tidy): moot` + `ac close`.
 
 Open `human-gate` and `qa-blocker` beads are untouchable except by `reopen-blocked`. A condition needing a judgment call ("looks done", "probably a duplicate") is not provable: step 4. A `task`-typed proposal skips the ruling path (routed by `issue_type`) and LEG-2 NOT-CHECKs; report that exit as the skip, not a failure.
 

@@ -289,6 +289,18 @@ EOF
 }
 worktrees_of() { git -C "$1" worktree list | wc -l | tr -d ' '; }
 
+# 7a-no-checks. dirty repo with neither lint.sh nor scripts/run-all-proofs.sh skips clean export entirely.
+R="$(new_repo dirty-no-checks)"
+printf 'committed work\n' >"$R/work.txt"; git -C "$R" add -- work.txt; git -C "$R" commit -qm "committed work"
+printf 'dirty edit\n' >>"$R/tracked.txt"
+HEAD_SHA="$(git -C "$R" rev-parse HEAD)"
+out="$(cd "$R" && "$PUSH" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git --git-dir="$R.git" rev-parse main)" = "$HEAD_SHA" ] \
+   && printf '%s' "$out" | grep -q 'skipping clean export' \
+   && [ "$(worktrees_of "$R")" = "1" ]; then
+  pass "dirty repo with no whole-tree checks skips clean export and pushes cleanly"
+else fail "dirty-no-checks: rc=$rc worktrees=$(worktrees_of "$R") out=$out"; fi
+
 # 7a. committed work lands although UNRELATED tracked files are modified; the checks saw the
 # committed tree (not the dirty one) and the export is gone afterwards.
 R="$(new_repo dirty-unrelated)"

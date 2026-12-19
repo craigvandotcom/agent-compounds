@@ -123,38 +123,62 @@ def _run_push_inner(root, branch, remote, check_only):
                     )
                     for ov in overlap:
                         print(f"  {ov}")
-            try:
-                export_dir = tempfile.mkdtemp(prefix="push-sh-export.")
-            except OSError:
-                print("NOT-GATED: cannot create a scratch directory for the clean export", file=sys.stderr)
-                return 2
-            wt = run_git(
-                ["-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", export_dir, "HEAD"],
+            # Skip the clean-worktree export when HEAD has neither executable
+            # lint.sh nor executable scripts/run-all-proofs.sh (no checks to run).
+            ls_checks = run_git(
+                ["ls-tree", "HEAD", "--", "lint.sh", "scripts/run-all-proofs.sh"],
                 cwd=root,
             )
-            if wt.returncode != 0:
+            has_head_checks = any(
+                ln.startswith("100755 ") for ln in ls_checks.stdout.splitlines()
+            )
+            if not has_head_checks:
                 print(
-                    "NOT-GATED: cannot export HEAD to a clean worktree — the checks cannot run against the committed tree",
-                    file=sys.stderr,
+                    "push.sh: skipping clean export — HEAD has neither executable ./lint.sh nor "
+                    "scripts/run-all-proofs.sh"
                 )
-                return 2
-            check_root = export_dir
+                check_root = None
+            else:
+                try:
+                    export_dir = tempfile.mkdtemp(prefix="push-sh-export.")
+                except OSError:
+                    print("NOT-GATED: cannot create a scratch directory for the clean export", file=sys.stderr)
+                    return 2
+                wt_env = dict(os.environ, GIT_LFS_SKIP_SMUDGE="1")
+                wt = subprocess.run(
+                    ["git", "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", export_dir, "HEAD"],
+                    cwd=root,
+                    env=wt_env,
+                    capture_output=True,
+                    text=True,
+                )
+                if wt.returncode != 0:
+                    detail = (wt.stderr or wt.stdout or "").strip()
+                    suffix = f": {detail}" if detail else ""
+                    print(
+                        "NOT-GATED: cannot export HEAD to a clean worktree — the checks cannot run against the "
+                        f"committed tree{suffix}",
+                        file=sys.stderr,
+                    )
+                    return 2
+                check_root = export_dir
 
         checks_failed = False
         checks_ran = 0
-        lint_sh = os.path.join(check_root, "lint.sh")
-        if os.path.isfile(lint_sh) and os.access(lint_sh, os.X_OK):
-            checks_ran += 1
-            print("push.sh: running ./lint.sh", flush=True)
-            if subprocess.run(["./lint.sh"], cwd=check_root).returncode != 0:
-                checks_failed = True
+        if check_root:
+            lint_sh = os.path.join(check_root, "lint.sh")
+            if os.path.isfile(lint_sh) and os.access(lint_sh, os.X_OK):
+                checks_ran += 1
+                print("push.sh: running ./lint.sh", flush=True)
+                if subprocess.run(["./lint.sh"], cwd=check_root).returncode != 0:
+                    checks_failed = True
 
-        proofs_sh = os.path.join(check_root, "scripts", "run-all-proofs.sh")
-        if not checks_failed and os.path.isfile(proofs_sh) and os.access(proofs_sh, os.X_OK):
-            checks_ran += 1
-            print("push.sh: running scripts/run-all-proofs.sh", flush=True)
-            if subprocess.run(["scripts/run-all-proofs.sh"], cwd=check_root).returncode != 0:
-                checks_failed = True
+            proofs_sh = os.path.join(check_root, "scripts", "run-all-proofs.sh")
+            if not checks_failed and os.path.isfile(proofs_sh) and os.access(proofs_sh, os.X_OK):
+                checks_ran += 1
+                print("push.sh: running scripts/run-all-proofs.sh", flush=True)
+                if subprocess.run(["scripts/run-all-proofs.sh"], cwd=check_root).returncode != 0:
+                    checks_failed = True
 
         if checks_ran == 0:
             print(

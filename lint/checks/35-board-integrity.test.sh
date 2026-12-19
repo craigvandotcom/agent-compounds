@@ -202,6 +202,17 @@ rc=$(run_check "$WORK/epic-green")
 [ "$rc" -eq 0 ] && ok "a Name — clause epic is GREEN; a pre-cutover epic is never re-judged" \
   || bad "epic-green: rc=$rc out=$(cat "$OUT")"
 
+# --- --rule6-cutover overrides rule 6's forward-only date (consumer grandfathering) ---
+GRANDFATHERED='{"id":"ac-gf","status":"closed","created_at":"2026-10-01T10:00:00Z","closed_at":"2026-12-18T23:59:59Z","labels":["origin:manual"],"title":"legacy consumer close"}'
+POST_GF='{"id":"ac-postgf","status":"closed","created_at":"2026-10-01T10:00:00Z","closed_at":"2026-12-19T00:00:00Z","labels":["origin:manual"],"title":"new consumer close without landing"}'
+board "$WORK/gf-ok" "$OPEN_TAGGED" "$GRANDFATHERED"
+python3 "$CHECK" --rule6-cutover 2026-12-19 "$WORK/gf-ok" >"$OUT" 2>&1; rc=$?
+[ "$rc" -eq 0 ] && ok "--rule6-cutover grandfathers closes before the override date" || bad "gf-ok: rc=$rc out=$(cat "$OUT")"
+board "$WORK/gf-red" "$OPEN_TAGGED" "$GRANDFATHERED" "$POST_GF"
+python3 "$CHECK" --rule6-cutover 2026-12-19 "$WORK/gf-red" >"$OUT" 2>&1; rc=$?
+[ "$rc" -eq 1 ] && grep -q 'ac-postgf' "$OUT" && ! grep -q 'ac-gf' "$OUT" \
+  && ok "--rule6-cutover still refuses closes on/after the override date" || bad "gf-red: rc=$rc out=$(cat "$OUT")"
+
 # --- An EMPTY board stays NOT-GATED; a MISSING board skips ----------------------
 mkdir -p "$WORK/f/.beads"; : > "$WORK/f/.beads/issues.jsonl"
 rc=$(run_check "$WORK/f")

@@ -64,7 +64,9 @@ if [ ! -f "$ROOT/lint.sh" ]; then
     echo "NOT-GATED: cannot locate the registry's 35-board-integrity.py from ${BASH_SOURCE[0]} — this commit is not board-gated" >&2
     exit 1
   fi
-  python3 "$CHECK" "$ROOT"
+  # Consumer repos adopted 60-ac-lint on 2026-12-19: grandfather earlier closures
+  # so pre-existing boards are not relitigated, while enforcing rule 6 forward.
+  python3 "$CHECK" --rule6-cutover 2026-12-19 "$ROOT"
   rc=$?
   [ "$rc" -eq 77 ] && rc=0
   [ "$rc" -eq 0 ] || exit "$rc"

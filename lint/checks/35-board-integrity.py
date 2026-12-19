@@ -132,7 +132,24 @@ def _landing_cited(landing, all_comments):
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("LINT_ROOT", os.getcwd())
+    args = sys.argv[1:]
+    rule6_cutover = RULE56_CUTOVER
+    root = None
+    i = 0
+    while i < len(args):
+        if args[i] == "--rule6-cutover" and i + 1 < len(args):
+            rule6_cutover = args[i + 1]
+            i += 2
+        elif args[i].startswith("--rule6-cutover="):
+            rule6_cutover = args[i].split("=", 1)[1]
+            i += 1
+        elif root is None:
+            root = args[i]
+            i += 1
+        else:
+            i += 1
+    if root is None:
+        root = os.environ.get("LINT_ROOT", os.getcwd())
     board = board_path(root)
     rel = os.path.relpath(board, root)
     if not os.path.isfile(board):
@@ -177,11 +194,11 @@ def main():
 
         status = rec.get("status")
 
-        # rule 6 — a close whose own closed_at is on/after RULE56_CUTOVER carries a
+        # rule 6 — a close whose own closed_at is on/after rule6_cutover carries a
         # landing comment (GATE:/FRESH-VERIFY:/TRIAGE-CLOSE:) that cites its evidence.
         # Forward-only by the bead's own closed_at: a close that happened before the
         # cutover is never re-judged.
-        if status == "closed" and str(rec.get("closed_at") or "")[:10] >= RULE56_CUTOVER:
+        if status == "closed" and str(rec.get("closed_at") or "")[:10] >= rule6_cutover:
             all_comments = rec.get("comments") or []
             landings = [
                 str(c.get("text") or "").strip() for c in all_comments
@@ -233,7 +250,12 @@ def main():
         items = violations[n]
         if not items:
             continue
-        print(f"\n{RULE_LABELS[n]}:")
+        label = (
+            f"rule 6 — closed bead with no cited landing record (closed on/after {rule6_cutover})"
+            if n == 6
+            else RULE_LABELS[n]
+        )
+        print(f"\n{label}:")
         for v in items:
             print(f"  - {v}")
         print(f"  {RULE_HINTS[n]}")
