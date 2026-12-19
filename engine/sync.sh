@@ -1584,6 +1584,11 @@ install_precommit_chain() { # <repo-root>
   dest="$hooks_dir/pre-commit"
   if [ -e "$dest" ] && [ ! -L "$dest" ]; then
     if ! cmp -s "$AC_ROOT/hooks/pre-commit-chain" "$dest"; then
+      # An existing third-party chain runner (e.g. mcp-agent-mail chain-runner)
+      # already dispatches hooks.d/pre-commit/* — keep it silently without warning.
+      if grep -qE "hooks\.d/pre-commit|'hooks\.d' / 'pre-commit'|\"hooks\.d\" / \"pre-commit\"" "$dest" 2>/dev/null; then
+        return 0
+      fi
       echo "  SKIP (real pre-commit present and not the chain runner — refusing to overwrite): $dest"
       return 0
     fi
