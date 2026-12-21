@@ -63,6 +63,9 @@ bead() {  # bead <id> <status> <type> <labels-csv> [description] [title]
   bead ac-blk-live   blocked task "refined"
   bead ac-blk-none   blocked task "refined"
   bead ac-blk-closed blocked task "refined"
+  bead ac-hg-ok     open   decision "human-gate" "Gate-reason: fork — operator choice" "DECISION: with reason"
+  bead ac-hg-bare   open   decision "human-gate" "no reason line here" "DECISION: missing reason"
+  bead ac-hg-shut   closed decision "human-gate" "closed without reason" "DECISION: closed gate"
 } | jq -s '.' >"$BOARD"
 jq -c '.[]' "$BOARD" | jq -c 'if .id == "ac-e1" then .dependencies = [{issue_id:"ac-e1",depends_on_id:"EPA",type:"blocks"}]
   elif .id == "ac-e2" then .dependencies = [{issue_id:"ac-e2",depends_on_id:"EPA",type:"blocks"}]
@@ -155,6 +158,11 @@ cell() { printf '%s\n' "$OUT" | awk -F'\t' -v r="$1" -v t="$2" '$1==r && $2==t {
 [ -n "$(cell reopen-blocked ac-blk-none)" ]   && pass "blocked, no blocks edge at all → reopen-blocked" || fail "blk-none missed"
 [ -n "$(cell reopen-blocked ac-blk-closed)" ] && pass "blocked, its only blocker closed → reopen-blocked" || fail "blk-closed missed"
 [ -z "$(cell reopen-blocked ac-keep)" ]       && pass "open (not blocked) → never reopen-blocked" || fail "ac-keep flagged"
+
+# gate-reason: open human-gate beads missing Gate-reason: are surfaced as review rows.
+[ -z "$(cell gate-reason ac-hg-ok)" ]    && pass "open human-gate with Gate-reason: → none" || fail "ac-hg-ok flagged"
+[ "$(cell gate-reason ac-hg-bare)" = review ] && pass "open human-gate missing Gate-reason: → gate-reason review" || fail "ac-hg-bare: $(cell gate-reason ac-hg-bare)"
+[ -z "$(cell gate-reason ac-hg-shut)" ]  && pass "closed human-gate missing Gate-reason: → none" || fail "ac-hg-shut flagged"
 
 [ -z "$(git -C "$R" status --porcelain)" ] && pass "read-only: fixture tree unchanged" || fail "tree changed: $(git -C "$R" status --porcelain)"
 

@@ -64,12 +64,22 @@ if [ ! -f "$ROOT/lint.sh" ]; then
     echo "NOT-GATED: cannot locate the registry's 35-board-integrity.py from ${BASH_SOURCE[0]} — this commit is not board-gated" >&2
     exit 1
   fi
-  # Consumer repos adopted 60-ac-lint on 2026-12-19: grandfather earlier closures
-  # so pre-existing boards are not relitigated, while enforcing rule 6 forward.
-  python3 "$CHECK" --rule6-cutover 2026-12-19 "$ROOT"
-  rc=$?
-  [ "$rc" -eq 77 ] && rc=0
-  [ "$rc" -eq 0 ] || exit "$rc"
+  # Consumer repos adopted 60-ac-lint on 2026-12-19: only run board integrity
+  # when `.beads/issues.jsonl` is staged (never block unrelated app commits),
+  # and grandfather earlier closures so pre-existing boards are not relitigated.
+  if [ -n "$LINT_CALLER_GIT_INDEX_FILE" ]; then
+    STAGED_BOARD="$(GIT_INDEX_FILE="$LINT_CALLER_GIT_INDEX_FILE" git --no-optional-locks -C "$ROOT" \
+      diff --cached --name-only -- .beads/issues.jsonl 2>/dev/null)"
+  else
+    STAGED_BOARD="$(git --no-optional-locks -C "$ROOT" \
+      diff --cached --name-only -- .beads/issues.jsonl 2>/dev/null)"
+  fi
+  if [ -n "$STAGED_BOARD" ]; then
+    python3 "$CHECK" --rule6-cutover 2026-12-19 "$ROOT"
+    rc=$?
+    [ "$rc" -eq 77 ] && rc=0
+    [ "$rc" -eq 0 ] || exit "$rc"
+  fi
   # The consumer's own friction logs: an entry the weighting pass cannot score never
   # reaches the docket, so it is refused here, where it is written.
   if compgen -G "$ROOT/skills/*/FRICTIONS.md" >/dev/null; then

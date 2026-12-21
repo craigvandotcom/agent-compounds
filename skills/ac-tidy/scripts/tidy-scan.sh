@@ -18,6 +18,8 @@
 #                     matrix (DECISION: needs decision, ACTION: task, HUMAN: task or decision)
 #                     → review (flag only — which side is wrong is a judgment; the docket
 #                     files by issue_type)
+#   gate-reason       open `human-gate` bead whose body carries no `Gate-reason:` line
+#                     → review (flag only — surfaces reasonless held items in Step 5 rollup)
 #   finding-<kind>    a step-4 finding, deduped: skip-open <id> (an open ac-tidy / proposal /
 #                     human-gate bead names the target) · suppressed <id> (a closed ac-tidy
 #                     finding named it) · file
@@ -186,6 +188,15 @@ for b in filter(is_open, beads):
     prefix = m.group(1).upper() if m else None
     if prefix in TITLE_TYPE_MATRIX and t and t not in TITLE_TYPE_MATRIX[prefix]:
         row("type-review", b["id"], "review", f"typed {t}, titled {title.split(':')[0]}:")
+
+# ── gate-reason: open human-gate beads missing a `Gate-reason:` line (flag only) ──
+GATE_REASON_RE = re.compile(r"(?mi)^Gate-reason:\s*\S")
+for b in filter(is_open, beads):
+    if "human-gate" not in labels(b):
+        continue
+    body = b.get("description") or (rec_by_id.get(b["id"]) or {}).get("description") or ""
+    if not GATE_REASON_RE.search(body):
+        row("gate-reason", b["id"], "review", "open human-gate missing Gate-reason: line")
 
 # ── step-4 findings, deduped against every bead that names the target ────
 rec_type = {r["id"]: r.get("issue_type") for r in recs}

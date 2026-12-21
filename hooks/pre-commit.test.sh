@@ -55,19 +55,30 @@ mkdir -p "$LINK_DIR"
 ln -s "$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[2], sys.argv[1]))' "$LINK_DIR" "$HOOK")" "$LINK_DIR/60-ac-lint"
 
 printf 'not json at all\n' > "$CONSUMER/.beads/issues.jsonl"
+# Unrelated staged commit skips board check even when issues.jsonl on disk is broken
+printf 'hello\n' > "$CONSUMER/app.txt"
+git -C "$CONSUMER" add app.txt
+( cd "$CONSUMER" && bash "$LINK_DIR/60-ac-lint" >/dev/null 2>&1 ) && ok "consumer unrelated commit skips board check" || bad "consumer unrelated commit blocked by unstaged board"
+git -C "$CONSUMER" reset -q HEAD app.txt
+
+git -C "$CONSUMER" add .beads/issues.jsonl
 out="$(cd "$CONSUMER" && bash "$LINK_DIR/60-ac-lint" 2>&1)" && bad "consumer invalid board passed" \
   || { echo "$out" | grep -q 'not JSON' && ok "consumer invalid board refused by the shared hook" || bad "consumer board refused, but not for the board: $out"; }
 
 printf '%s\n' '{"id":"ac-ok","status":"open","created_at":"2026-08-25T10:00:00Z","labels":["origin:manual"],"title":"ok"}' > "$CONSUMER/.beads/issues.jsonl"
+git -C "$CONSUMER" add .beads/issues.jsonl
 ( cd "$CONSUMER" && bash "$LINK_DIR/60-ac-lint" >/dev/null 2>&1 ) && ok "consumer valid board passes" || bad "consumer valid board refused"
 
 # consumer repos grandfather pre-2026-12-19 closures but refuse new ones without a landing record
 printf '%s\n' '{"id":"ac-legacy","status":"closed","created_at":"2026-10-01T10:00:00Z","closed_at":"2026-12-18T12:00:00Z","labels":["origin:manual"],"title":"legacy close"}' > "$CONSUMER/.beads/issues.jsonl"
+git -C "$CONSUMER" add .beads/issues.jsonl
 ( cd "$CONSUMER" && bash "$LINK_DIR/60-ac-lint" >/dev/null 2>&1 ) && ok "consumer grandfathers pre-2026-12-19 closure" || bad "consumer refused legacy closure"
 printf '%s\n' '{"id":"ac-new","status":"closed","created_at":"2026-10-01T10:00:00Z","closed_at":"2026-12-19T12:00:00Z","labels":["origin:manual"],"title":"new close"}' > "$CONSUMER/.beads/issues.jsonl"
+git -C "$CONSUMER" add .beads/issues.jsonl
 out="$(cd "$CONSUMER" && bash "$LINK_DIR/60-ac-lint" 2>&1)" && bad "consumer new closure without landing passed" \
   || { echo "$out" | grep -q 'ac-new' && ok "consumer refuses 2026-12-19+ closure without landing record" || bad "consumer refused, wrong reason: $out"; }
 printf '%s\n' '{"id":"ac-ok","status":"open","created_at":"2026-08-25T10:00:00Z","labels":["origin:manual"],"title":"ok"}' > "$CONSUMER/.beads/issues.jsonl"
+git -C "$CONSUMER" add .beads/issues.jsonl
 
 # the consumer's own friction logs: an unscorable entry is refused, a scorable one passes
 mkdir -p "$CONSUMER/skills/s"
