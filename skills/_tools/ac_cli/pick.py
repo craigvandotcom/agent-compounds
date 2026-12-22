@@ -129,6 +129,7 @@ def _agent_mail_reserved_patterns(actor):
     if not db or not key or not os.path.isfile(db):
         return []
 
+    base = os.path.basename(key.rstrip("/")) or key
     now = datetime.datetime.now(datetime.timezone.utc)
     patterns = []
     con = None
@@ -139,9 +140,9 @@ def _agent_mail_reserved_patterns(actor):
             "FROM file_reservations r "
             "JOIN agents a ON a.id = r.agent_id "
             "JOIN projects p ON p.id = r.project_id "
-            "WHERE (p.human_key = ? OR p.human_key LIKE ?) "
+            "WHERE (p.human_key = ? OR p.human_key = ? OR p.human_key LIKE ?) "
             "  AND r.released_ts IS NULL AND r.exclusive = 1",
-            (key, f"%/{key}"),
+            (key, base, f"%/{base}"),
         ).fetchall()
         for holder, pat, exp in rows:
             if actor and holder == actor:

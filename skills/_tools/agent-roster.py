@@ -2,15 +2,15 @@
 """agent-roster — active Agent Mail agents for this repo (read-only).
 
 Prints one TAB-separated line per non-retired agent for the project keyed by
-the `Agent Mail project key:` line in the repo's own AGENTS.md:
+the canonical resolved git root (`realpath "$(git rev-parse --show-toplevel)"`):
 
     name<TAB>program<TAB>model<TAB>last_active_ts
 
 preceded by one `#mail<TAB>up|down` line: whether the Agent Mail SERVER answers.
 The roster reads the DB file, which outlives the server — without this line a dead
 coordination channel renders as a healthy list of agents. When live agents of this
-repo sit under ANY other key (an absolute path, an old `org/` prefix), a
-`#split<TAB>N<TAB>key,key` line follows: a forked mailbox is visible, never silent.
+repo sit under ANY other key (a legacy short repo slug or an `<org>/<repo>` prefix),
+a `#split<TAB>N<TAB>key,key` line follows: a forked mailbox is visible, never silent.
 
 "Active" is the authoritative DB fact `retired_at IS NULL` — not a marker's
 absence, which cannot tell a retired agent from a never-registered one — plus a
@@ -25,15 +25,14 @@ forks, in the shape `br coordination status --agents --reservations` validates.
 Prints both paths, one per line. Each file lands via write-temp-then-rename —
 a read failure never leaves a partial file on disk.
 
-Exit: 0 roster read (may be empty), 2 NOT-GATED (DB, sqlite3, project
-root, or AGENTS.md key line missing/malformed) with the reason on stderr — the board
-renders `?`, never a guessed count. `--snapshot` shares the same NOT-GATED discipline.
+Exit: 0 roster read (may be empty), 2 NOT-GATED (DB, sqlite3, or project root
+missing/unreadable) with the reason on stderr — the board renders `?`, never a
+guessed count. `--snapshot` shares the same NOT-GATED discipline.
 """
 
 import datetime
 import json
 import os
-import re
 import sqlite3
 import subprocess
 import sys
@@ -69,18 +68,9 @@ def db_path():
 
 
 def project_key(root):
-    path = os.path.join(root, "AGENTS.md")
-    try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except (OSError, UnicodeError) as exc:
-        return None, f"cannot read {path}: {exc}"
-    keys = re.findall(r"^Agent Mail project key: `([^`\r\n]*)`\s*$", text, re.MULTILINE)
-    if len(keys) != 1:
-        return None, f"expected one 'Agent Mail project key: `<repo>`' line in {path}, found {len(keys)}"
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", keys[0]):
-        return None, f"malformed project key in {path}: expected the repo name, no slash"
-    return keys[0], None
+    if not root or not os.path.isdir(root):
+        return None, f"project root unreadable at {root}"
+    return os.path.realpath(root), None
 
 
 def live(last_active, window_h, now):
@@ -160,6 +150,7 @@ def snapshot(out_dir):
     if reason:
         print(f"agent-roster: NOT-GATED — {reason}", file=sys.stderr)
         return 2
+    repo_name = os.path.basename(key.rstrip("/")) or key
     con = None
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=10)
@@ -167,8 +158,8 @@ def snapshot(out_dir):
             "SELECT p.human_key, a.name, a.program, a.model, a.task_description, "
             "a.contact_policy, a.last_active_ts, a.inception_ts, a.retired_at "
             "FROM agents a JOIN projects p ON p.id = a.project_id "
-            "WHERE p.human_key = ? OR p.human_key LIKE ?",
-            (key, f"%/{key}"),
+            "WHERE p.human_key = ? OR p.human_key = ? OR p.human_key LIKE ?",
+            (key, repo_name, f"%/{repo_name}"),
         ).fetchall()
         res_rows = con.execute(
             "SELECT r.id, a.name, r.path_pattern, r.exclusive, r.reason, r.created_ts, "
@@ -176,8 +167,8 @@ def snapshot(out_dir):
             "FROM file_reservations r "
             "JOIN agents a ON a.id = r.agent_id "
             "JOIN projects p ON p.id = r.project_id "
-            "WHERE (p.human_key = ? OR p.human_key LIKE ?) AND r.released_ts IS NULL",
-            (key, f"%/{key}"),
+            "WHERE (p.human_key = ? OR p.human_key = ? OR p.human_key LIKE ?) AND r.released_ts IS NULL",
+            (key, repo_name, f"%/{repo_name}"),
         ).fetchall()
     except sqlite3.Error as exc:
         print(f"agent-roster: NOT-GATED — {exc}", file=sys.stderr)
@@ -240,15 +231,16 @@ def main():
     if reason:
         print(f"agent-roster: NOT-GATED — {reason}", file=sys.stderr)
         return 2
+    repo_name = os.path.basename(key.rstrip("/")) or key
     con = None
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=10)
         rows = con.execute(
             "SELECT p.human_key, a.name, a.program, a.model, a.last_active_ts "
             "FROM agents a JOIN projects p ON p.id = a.project_id "
-            "WHERE a.retired_at IS NULL AND (p.human_key = ? OR p.human_key LIKE ?) "
+            "WHERE a.retired_at IS NULL AND (p.human_key = ? OR p.human_key = ? OR p.human_key LIKE ?) "
             "ORDER BY a.last_active_ts DESC",
-            (key, f"%/{key}"),
+            (key, repo_name, f"%/{repo_name}"),
         ).fetchall()
     except sqlite3.Error as exc:
         print(f"agent-roster: NOT-GATED — {exc}", file=sys.stderr)

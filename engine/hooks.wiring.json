@@ -1,5 +1,5 @@
 {
-  "_doc": "Canonical hook WIRING manifest. Hook LOGIC lives beside this file (scripts/md payloads — the canon; per-harness copies are dead). harness-sync.sh renders this into each harness's dialect via build_hooks_obj(<harness>, <scope>): org scope -> <repos>/.claude/settings.json#hooks (Claude), <repos>/.codex/hooks.json (Codex), infrastructure/harness-config/droid/hooks.json -> ~/.factory/hooks.json (Droid); app scope -> <app>/.claude/settings.json#hooks stamped block (Claude only — no other harness has functioning app-scope hooks); machine scope -> ~/.grok/hooks/00-ac.json (Grok only: it discards passive-event stdout, so only PreToolUse guards + fire-and-forget loggers function there; its context stack is the generated ~/.grok/AGENTS.md rules projection instead). Pi has no declarative hooks (TS extensions only) — skipped with a warning. opencode has NO shell-command hook dialect at all: machine scope renders instead to <opencode-home>/plugins/ac-hooks.js, a generated JS plugin that wraps these same scripts (UserPromptSubmit -> chat.message part injection; PreToolUse -> tool.execute.before throw; PostToolUse -> tool.execute.after). The wrapper speaks BOTH block dialects, because our guards disagree: dcg (third-party, machine scope) blocks with stdout hookSpecificOutput JSON + exit 0, while bead-capture-guard/skill-edit-guard block with exit 2 + stderr. Honouring only one fails open. opencode tool ids are lowercase (bash/edit/write), so the wrapper aliases them to the Claude-style names the matchers and scripts expect. Placeholders: {HOOKS} = this dir, {INFRA} = the infrastructure repo (both derived from the engine's own location, never spelled) · {HOME} = $HOME literal. Every {HOOKS} command runs through {HOOKS}/defer-to-project.sh <file>, which steps aside when the session's project carries and wires its own copy of that hook (<project>/hooks/<file>, named in <project>/.claude/settings.json), so a hook wired machine-wide and by the project runs once; with no project it runs the hook. Event names are shared verbatim by Claude/Codex/Droid/Grok. Per-harness `command` objects express capability-gated content variants when needed. `timeout` (seconds) passes through to the rendered hook — REQUIRED on blocking hooks rendered for grok (fail-open, 5s default there). `on_failure: \"block\"` renders as Claude's `onFailure`, so a hook that times out or fails to start blocks the call instead of letting it run (Claude only; no other dialect has the field). NOTE: regenerating Codex's hooks.json invalidates its trusted_hash — re-trust once via /hooks in the Codex TUI. Advisory hooks that write a once-per-session flag file declare `liveness_flag_dir` so drift-check can assert they actually ran (a hook that never fires is indistinguishable from one that fires and finds nothing). New advisory hooks opt in by default. The field is check-only — harness-sync does not render it.",
+  "_doc": "Canonical hook WIRING manifest. Hook LOGIC lives beside this file (scripts/md payloads — the canon; per-harness copies are dead). engine/sync.sh renders this into each active harness's dialect via build_hooks_obj(<harness>, <scope>): org scope -> <org>/.claude/settings.json#hooks (Claude); app scope -> <app>/.claude/settings.json#hooks stamped block (Claude only); machine scope -> <opencode-home>/plugins/ac-hooks.js + ac-hooks.wiring.json (opencode) and ~/.gemini/config/hooks.json (antigravity, PreToolUse wrapped through hooks/agy-pretool-adapter.py). Placeholders: {HOOKS} = this dir, {INFRA} = the infrastructure repo (both derived from the engine's own location, never spelled) · {HOME} = $HOME literal. Every {HOOKS} command runs through {HOOKS}/defer-to-project.sh <file>, which steps aside when the session's project carries and wires its own copy of that hook. `on_failure: \"block\"` renders as Claude's `onFailure`. Advisory hooks that write a once-per-session flag file declare `liveness_flag_dir` (check-only).",
   "wiring": [
     {
       "id": "pre-prompt-reminder",
@@ -13,8 +13,6 @@
       "command": "{HOOKS}/defer-to-project.sh reminder-cascade.sh",
       "harnesses": [
         "claude",
-        "codex",
-        "droid",
         "opencode"
       ],
       "scope": [
@@ -56,9 +54,6 @@
       "command": "{HOOKS}/defer-to-project.sh skill-edit-guard.py",
       "harnesses": [
         "claude",
-        "codex",
-        "droid",
-        "grok",
         "opencode",
         "antigravity"
       ],
@@ -85,9 +80,6 @@
       "command": "{HOOKS}/defer-to-project.sh bead-capture-guard.py",
       "harnesses": [
         "claude",
-        "codex",
-        "droid",
-        "grok",
         "opencode",
         "antigravity"
       ],
@@ -135,9 +127,6 @@
       "command": "{HOOKS}/defer-to-project.sh dcg-fail-closed.sh",
       "harnesses": [
         "claude",
-        "codex",
-        "droid",
-        "grok",
         "opencode",
         "antigravity"
       ],
@@ -153,21 +142,26 @@
     {
       "id": "am-edit-guard",
       "assurance": {
-        "PROBE": "edit an Agent-Mail-governed path with no active file reservation, expect an advisory warning on stderr; silent when reserved or unmanaged",
-        "SCHEDULE": "PreToolUse(Edit|Write|MultiEdit) - every edit call (machine)",
-        "MODE": "advisory",
-        "ON-FAILURE": "open"
+        "PROBE": "edit an Agent-Mail-governed path reserved by another agent or unreserved on a wave/* branch with AGENT_NAME set; expect exit 2 block on stderr; silent when reserved by self or unmanaged",
+        "SCHEDULE": "PreToolUse(Edit|Write|MultiEdit) - every edit call (org/machine)",
+        "MODE": "blocking",
+        "ON-FAILURE": "open",
+        "BACKSTOP": "Agent Mail pre-commit reservation guard (50-agent-mail.py) blocks commits touching another agent's reserved path; fail-open avoids wedging edits when the Agent Mail DB is absent or unreadable"
       },
       "event": "PreToolUse",
       "matcher": "Edit|Write|MultiEdit",
-      "command": "AM_EDIT_GUARD_MODE=enforce /usr/bin/python3 {INFRA}/hooks/am-edit-guard.py",
+      "command": "/usr/bin/env AM_EDIT_GUARD_MODE=enforce /usr/bin/python3 {INFRA}/hooks/am-edit-guard.py",
       "harnesses": [
-        "opencode"
+        "claude",
+        "opencode",
+        "antigravity"
       ],
       "scope": [
+        "org",
         "machine"
       ],
-      "_doc": "Advisory reminder when editing Agent-Mail-governed paths without an active file reservation (infrastructure/hooks/am-edit-guard.py). opencode + machine only for now: Claude already registers it machine-locally in ~/.claude/settings.json (unmanaged by the sync - claude renders at org scope only). AM_EDIT_GUARD_MODE=advisory via env prefix survives the bash -c spawn. MultiEdit has no opencode tool id (no alias in the wrapper), so the matcher clause is inert there but kept for exact parity with the Claude registration."
+      "timeout": 10,
+      "_doc": "Edit-time enforcement of Agent Mail file reservations (infrastructure/hooks/am-edit-guard.py): blocks edits to files reserved by another agent and unreserved edits on wave/* branches when AGENT_NAME is set; fails open when the Agent Mail DB is absent/unreadable or no identity is active. Wired across all three active harnesses (org scope for Claude via ~/.claude/settings.json, machine scope for opencode and antigravity). Uses /usr/bin/env so the env prefix works cleanly under both bash -c and agy-pretool-adapter.py direct exec."
     },
     {
       "id": "activity-logger",
@@ -181,9 +175,6 @@
       "command": "python3 {INFRA}/tools/src/lib/activity_logger.py",
       "harnesses": [
         "claude",
-        "codex",
-        "droid",
-        "grok",
         "opencode",
         "antigravity"
       ],
@@ -203,10 +194,7 @@
       "event": "SubagentStop",
       "command": "python3 {INFRA}/tools/src/lib/activity_logger.py",
       "harnesses": [
-        "claude",
-        "codex",
-        "droid",
-        "grok"
+        "claude"
       ],
       "scope": [
         "org",

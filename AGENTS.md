@@ -7,7 +7,7 @@
 > ledger instead of forking one. Scheduler/infra-ops skills are out of scope here —
 > this registry only ships engineering skills and agents.
 
-Agent Mail project key: `agent-compounds`
+Agent Mail project key: canonical resolved git root (`realpath "$(git rev-parse --show-toplevel)"`)
 
 ## Project Overview
 
@@ -116,8 +116,8 @@ lives in `skills/ac-pipeline/references/stage-table.md`; nothing here restates i
   Agents are the exception: they are GENERATED (tier → model stamped per harness from
   `harnesses.json agent_models`), because a symlinked file cannot carry a per-harness
   model — tier is the canon, models are projections.
-- **Agent Mail project key:** the repo name, read from the line below; never derive it from
-  cwd, never an absolute path or an `<org>/` prefix (rule: `agent-mail` agent-identity.md).
+- **Agent Mail project key:** always the canonical resolved git root (`realpath "$(git rev-parse --show-toplevel)"`),
+  never a short repo slug or an `<org>/` prefix (rule: `agent-mail` agent-identity.md).
 - **Skills carry domain knowledge; agents carry stance + tool permissions only**
   (constitution: `skills/context-engineering/SKILL.md`).
 - **Deploy-together dependency:** `reflect` loads `context-engineering` — always ship both.

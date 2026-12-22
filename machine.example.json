@@ -22,10 +22,10 @@
     ]
   },
   "harnesses": {
-    "pi": {
-      "home_default": "/absolute/path/to/pi/agent"
+    "antigravity": {
+      "enabled": true
     },
-    "droid": {
+    "opencode": {
       "enabled": true
     }
   }

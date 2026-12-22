@@ -27,8 +27,8 @@ literal `SCRIPTS=<path>` line — substitute it exactly as you do `<id>`. **No `
 in this prompt → write the hand-back receipt and stop (§9).** Never fall back to a
 repo-relative guess: these scripts are symlinked into consumer repos, and a repo-relative path
 resolves inside the skills checkout, not the calling repo. **In a swarm**, register with Agent
-Mail first — `macro_start_session` with `human_key` set to the `Agent Mail project key:` line from
-the repo's `AGENTS.md` (never a path), `task_description` naming the run id the conductor
+Mail first — `macro_start_session` with `human_key` set to the canonical resolved git root
+`$(realpath "$(git rev-parse --show-toplevel)")` (NEVER a short repo slug), `task_description` naming the run id the conductor
 appended to this prompt — and make `ACTOR` carry the name it returns. Keep the returned
 `registration_token` beside the name and pass it on every Agent Mail call you make
 (`file_reservation_paths`, its renew and release included): the first reservation is refused

@@ -144,13 +144,8 @@ def git_telemetry(root, activity):
 
 # ── Agent Mail: live file reservations, and what moved in the last day ──────────────────
 def project_key(root):
-    """The Agent Mail key declared in AGENTS.md — the key, never a path derived from it."""
-    try:
-        with open(os.path.join(root, "AGENTS.md"), errors="replace") as f:
-            m = re.search(r"Agent Mail project key:\s*`([^`]+)`", f.read())
-        return m.group(1).strip() if m else None
-    except OSError:
-        return None
+    """Canonical Agent Mail project_key — the resolved git root (never a short slug)."""
+    return os.path.realpath(root)
 
 
 def common_prefix(paths):
@@ -164,11 +159,10 @@ def common_prefix(paths):
 def mail_telemetry(root, now, activity):
     db = os.environ.get("MCP_AGENT_MAIL_DB") or os.path.join(HOME, "mcp_agent_mail/storage.sqlite3")
     if not os.path.isfile(db): return []
-    # the project this repo owns, matched three ways: the AGENTS.md key, or the root itself.
-    # A keyless repo gets a sentinel no human_key or slug can end with, so one constant SQL
-    # serves both cases and no SQL text is ever built at the call site.
-    key = project_key(root) or "no-agent-mail-project-key"
-    args = (root, f"%/{key}", f"%{key}")
+    # Match the canonical resolved git root plus legacy short-slug / org-prefixed forks.
+    key = project_key(root)
+    base = os.path.basename(key.rstrip("/")) or key
+    args = (key, f"%/{base}", f"%{base}")
     since = (now - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     with ctx.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)) as con:

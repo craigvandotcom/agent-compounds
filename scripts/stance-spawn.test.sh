@@ -11,15 +11,18 @@
 #          directory, then reply `done`. The verdict is the file, never the reply.
 #          Scratch used to sit under /tmp. Claude's sandbox refuses that write, so
 #          every claude stance failed the same boundary and the probe never measured
-#          spawn (ac-7ysx). A harness whose CLI is absent is a skipped leg; a run in
-#          which every leg skipped exits 77.
+#          spawn (ac-7ysx). A harness whose CLI is absent or unauthenticated is a
+#          skipped leg; a run in which every leg skipped exits 77.
+#
+#   ISOLATION: probe sessions must never pollute the user's real CASS-indexed
+#              session history (~/.claude/projects/, ~/.local/share/opencode/).
+#              Claude runs with --no-session-persistence; opencode runs with
+#              --standalone and per-stance isolated XDG_DATA_HOME/STATE/CACHE
+#              under /tmp/ac-probe.XXXXXX (symlinking only auth.json) removed on EXIT.
 #
 #   --if-changed   run only when the stance files, this probe, or a harness CLI version
 #                  changed since the last GREEN run; the stamp is written on green only,
 #                  so a red probe re-runs until it is fixed. This is the form sync.sh calls.
-#
-# Not probed: codex — no spawn recipe has been verified against a logged-in codex.
-# The probe says so on every run rather than carrying an untested leg.
 #
 # ASSURANCE
 #   PROBE:    bash scripts/stance-spawn.test.sh
@@ -66,9 +69,25 @@ bad() { echo "  FAIL  $1"; FAILS+=("  FAIL  $1"); fails=$((fails + 1)); }
 
 # Inside the working directory, not /tmp: the claude harness sandbox allows the
 # repo and refuses /tmp. `_scratch/` is the scratch home the stances name; sync.sh
-# keeps it gitignored in every target. The trap removes this run's directory.
+# keeps it gitignored in every target. Ephemeral probe session state (opencode XDG
+# data/state/cache) lives under /tmp/ac-probe.XXXXXX so synthetic probe transcripts
+# never land in real CASS-indexed history. The trap removes both directories.
 mkdir -p "$ROOT/_scratch"
-WORK="$(mktemp -d "$ROOT/_scratch/stance-probe.XXXXXX")"; trap 'rm -rf "$WORK"' EXIT
+WORK="$(mktemp -d "$ROOT/_scratch/stance-probe.XXXXXX")"
+PROBE_ISO="$(mktemp -d /tmp/ac-probe.XXXXXX)"
+trap 'rm -rf "$WORK" "$PROBE_ISO"' EXIT
+REAL_XDG_DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+REAL_XDG_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+claude_authed() {
+  [ -n "${ANTHROPIC_API_KEY:-}" ] && return 0
+  claude auth status 2>/dev/null | grep -Eq '"loggedIn"[[:space:]]*:[[:space:]]*true'
+}
+
+opencode_authed() {
+  [ -f "$REAL_XDG_DATA/opencode/auth.json" ] && return 0
+  [ -n "${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}${OPENAI_API_KEY:-}${OPENCODE_API_KEY:-}" ]
+}
 
 child_prompt() { # <stance> <file>
   if [ "$1" = coordinator ]; then
@@ -91,21 +110,39 @@ scratch_valid() { # <stance> <file>
 spawn_claude() { # <stance> <file> <log>
   printf "Use the Agent tool with subagent_type '%s' and this exact prompt: '%s' Then report the subagent's reply verbatim and nothing else." \
     "$1" "$(child_prompt "$1" "$2")" \
-    | (cd "$ROOT" && timeout "$SPAWN_TIMEOUT" claude -p --model haiku) >"$3" 2>&1
+    | (cd "$ROOT" && timeout "$SPAWN_TIMEOUT" claude -p --model haiku --no-session-persistence) >"$3" 2>&1
 }
 spawn_opencode() { # <stance> <file> <log>
-  (cd "$ROOT" && timeout "$SPAWN_TIMEOUT" opencode run --agent build \
+  local iso="$PROBE_ISO/oc-$1"
+  mkdir -p "$iso/xdg-data/opencode" "$iso/xdg-state" "$iso/xdg-cache"
+  if [ -f "$REAL_XDG_DATA/opencode/auth.json" ]; then
+    ln -sfn "$REAL_XDG_DATA/opencode/auth.json" "$iso/xdg-data/opencode/auth.json"
+  fi
+  (cd "$ROOT" && XDG_DATA_HOME="$iso/xdg-data" XDG_STATE_HOME="$iso/xdg-state" \
+    XDG_CACHE_HOME="$iso/xdg-cache" XDG_CONFIG_HOME="$REAL_XDG_CONFIG" \
+    timeout "$SPAWN_TIMEOUT" opencode run --standalone --agent build \
     "Use the task tool to spawn the '$1' subagent with this exact prompt: '$(child_prompt "$1" "$2")' Then report its reply verbatim and nothing else.") >"$3" 2>&1
 }
 
 run_leg() { # <harness>
-  local h="$1" s
+  local h="$1" s auth_errs=0
   if ! have "$h"; then echo "  skip  $h: CLI not installed"; return; fi
-  legs_run=$((legs_run + 1))
+  if ! "${h}_authed"; then echo "  skip  $h: not authenticated"; return; fi
   for s in "${STANCES[@]}"; do
     "spawn_$h" "$s" "$WORK/$h-$s.txt" "$WORK/$h-$s.log" &
   done
   wait
+  for s in "${STANCES[@]}"; do
+    if ! scratch_valid "$s" "$WORK/$h-$s.txt" \
+       && grep -Eiq 'API key has expired|Invalid API key|authentication_error|Not logged in|Unauthorized|Please run.*login' "$WORK/$h-$s.log" 2>/dev/null; then
+      auth_errs=$((auth_errs + 1))
+    fi
+  done
+  if [ "$auth_errs" -eq "${#STANCES[@]}" ]; then
+    echo "  skip  $h: authentication failed / expired credentials"
+    return
+  fi
+  legs_run=$((legs_run + 1))
   for s in "${STANCES[@]}"; do
     if ! scratch_valid "$s" "$WORK/$h-$s.txt"; then
       bad "$h/$s: no scratch file written — $(tail -n 1 "$WORK/$h-$s.log" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')"
@@ -119,7 +156,6 @@ run_leg() { # <harness>
 
 run_leg claude
 run_leg opencode
-echo "  note  codex: NOT PROBED (no verified spawn recipe)"
 
 if [ "$legs_run" = 0 ]; then
   echo "  SKIP  no harness CLI on this runner — nothing was probed" >&2

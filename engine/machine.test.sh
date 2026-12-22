@@ -244,8 +244,8 @@ mkdir -p "$W/fakehome" "$W/org/infrastructure/harness-config/claude"
 printf 'fixture floor\n' > "$W/org/infrastructure/harness-config/claude/CLAUDE.md"
 git -C "$W/org/software/app-one" init -q
 git -C "$W/org/software/app-public" init -q
-printf '.claude/\n.agents/\n.factory/\n.codex/\n' > "$W/org/software/app-one/.gitignore"
-got="$(env -u PI_CODING_AGENT_DIR HOME="$W/fakehome" AC_MACHINE_FILE="$W/roster.json" "$ROOT/engine/sync.sh" --all -n 2>&1)"; rc=$?
+printf '.claude/\n.agents/\n' > "$W/org/software/app-one/.gitignore"
+got="$(HOME="$W/fakehome" AC_MACHINE_FILE="$W/roster.json" "$ROOT/engine/sync.sh" --all -n 2>&1)"; rc=$?
 if [ "$rc" = 0 ] \
    && printf '%s\n' "$got" | grep -qF "== $W/org/software/app-one" \
    && printf '%s\n' "$got" | grep -qF "== $W/org/software/app-public" \
@@ -265,7 +265,7 @@ else
   bad "harnesses base-alone: expected harnesses.json (0), got rc=$rc"
 fi
 
-printf '{"org_root": "%s/org", "targets": [], "harnesses": {"claude": {"agent_models": {"worker": "custom-worker"}}, "droid": {"enabled": true}}}\n' \
+printf '{"org_root": "%s/org", "targets": [], "harnesses": {"claude": {"agent_models": {"worker": "custom-worker"}}, "antigravity": {"enabled": true}}}\n' \
   "$W" > "$W/overrides.json"
 out="$(AC_MACHINE_FILE="$W/overrides.json" "$MACHINE" --harnesses 2>&1)"; rc=$?
 if [ "$rc" = 0 ]; then
@@ -273,10 +273,10 @@ if [ "$rc" = 0 ]; then
   [ "$got" = "custom-worker" ] \
     && ok "harnesses: an agent_models override survives the merge" \
     || bad "harnesses: agent_models override lost (got '$got')"
-  got="$(printf '%s' "$out" | jq -r '.harnesses.codex.enabled')"
+  got="$(printf '%s' "$out" | jq -r '.harnesses.opencode.enabled')"
   [ "$got" = "true" ] \
     && ok "harnesses: an omitted harness still reads enabled" \
-    || bad "harnesses: omitted codex read '$got', not true"
+    || bad "harnesses: omitted opencode read '$got', not true"
 else
   bad "harnesses merge: expected 0, got $rc"; printf '%s\n' "$out"
 fi
@@ -300,7 +300,7 @@ else
 fi
 
 # Only the `harnesses` (and optional `retired_roots`) values are merged: org_root and targets must not reach a harness.
-printf '{"org_root": "%s/org", "targets": [], "retired_roots": ["%s/old-root/.claude"], "harnesses": {"droid": {"enabled": true}}}\n' \
+printf '{"org_root": "%s/org", "targets": [], "retired_roots": ["%s/old-root/.claude"], "harnesses": {"antigravity": {"enabled": true}}}\n' \
   "$W" "$W" > "$W/harnesses-scoped.json"
 out="$(AC_MACHINE_FILE="$W/harnesses-scoped.json" "$MACHINE" --harnesses 2>&1)"; rc=$?
 leak="$(printf '%s' "$out" | jq -r 'has("org_root") or has("targets")' 2>/dev/null)"

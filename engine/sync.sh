@@ -7,19 +7,16 @@
 # for the .claude/ layer; harness-sync drives it and adds the other harnesses.
 #
 # Model: one canon, N regenerable projections (context-engineering directives #1/#3).
+#   - Active harnesses: claude, opencode, antigravity.
 #   - A target's .claude/skills is the per-target skill SET (registry symlinks +
-#     target-local real skills). Other harnesses MIRROR that set as relative
-#     symlinks: .agents/skills (Codex + Pi), .factory/skills (Droid).
+#     target-local real skills). Antigravity mirrors that set as relative symlinks
+#     in .agents/skills (also read natively by opencode).
 #   - Subagents: registry agents/*.md carry only a semantic `tier:`
 #     (orchestrator|coordinator|worker). deploy.sh RENDERS .claude/agents/*.md as
 #     generated files with the claude model stamped in (harnesses.claude.agent_models);
-#     the generators below read tier: from that layer and stamp each harness's OWN
-#     resolution: Codex gets GENERATED .codex/agents/*.toml (symlinked TOMLs
-#     unsupported upstream), Droid gets GENERATED .factory/droids/*.md (model:
-#     inherit — no droid tier map yet), opencode gets GENERATED stances with the
-#     opencode-go model stamped in. Generated files carry a "generated-by:" stamp
-#     and are only ever overwritten when stamped — hand-written files are never
-#     touched. Pi has no declarative agent surface: skipped with a warning.
+#     opencode gets GENERATED stances with the opencode model stamped in. Generated
+#     files carry a "generated-by:" stamp and are only ever overwritten when stamped —
+#     hand-written files are never touched.
 #
 # Invariants (inherited from deploy.sh):
 #   idempotent · never clobber a real file · never touch a live foreign symlink ·
@@ -31,10 +28,9 @@
 # Config: harnesses.json (committed, portable) with this machine's machine.json
 # deep-merged over it by engine/machine.sh --harnesses — the ONE reader of the
 # gitignored machine settings file (template machine.example.json).
-# Env beats config where documented (PI_CODING_AGENT_DIR).
 #
 # Usage:
-#   ./harness-sync.sh --root              # root repo + machine homes (~/.factory, pi home)
+#   ./harness-sync.sh --root              # root repo + machine homes (claude, opencode, antigravity)
 #   ./harness-sync.sh <app-dir>           # one app target
 #   ./harness-sync.sh --all               # --root + every target in machine.json
 #   ./harness-sync.sh --report            # render _reports/factory-matrix.html
@@ -311,46 +307,6 @@ prune_orphan_projections() { # <src-agents-dir> <dest-dir>
   done
 }
 
-gen_codex_agents() { # <src-agents-dir> <dest-dir>
-  local src="$1" dest="$2" f name relsrc
-  [ -d "$src" ] || return 0
-  for f in "$src"/*.md; do
-    [ -e "$f" ] || continue
-    parse_agent "$f"
-    name="${A_NAME:-$(basename "$f" .md)}"
-    relsrc="${f/#$ORG_ROOT\//}"
-    write_generated "$dest/$name.toml" "$(printf '%s' \
-"# $STAMP — do not hand-edit (source: $relsrc)
-name = \"$name\"
-description = \"$(printf '%s' "$A_DESC" | sed 's/"/\\"/g')\"
-developer_instructions = \"\"\"
-$A_BODY
-\"\"\"")"
-  done
-  prune_orphan_projections "$src" "$dest"
-}
-
-gen_droid_droids() { # <src-agents-dir> <dest-dir>
-  local src="$1" dest="$2" f name relsrc
-  [ -d "$src" ] || return 0
-  for f in "$src"/*.md; do
-    [ -e "$f" ] || continue
-    parse_agent "$f"
-    name="${A_NAME:-$(basename "$f" .md)}"
-    relsrc="${f/#$ORG_ROOT\//}"
-    write_generated "$dest/$name.md" "$(printf '%s' \
-"---
-name: $name
-description: $A_DESC
-model: inherit
----
-<!-- $STAMP — do not hand-edit (source: $relsrc) -->
-
-$A_BODY")"
-  done
-  prune_orphan_projections "$src" "$dest"
-}
-
 # gen_opencode_agents <src-agents-dir> <dest-dir>
 # opencode reads NEITHER .claude/agents nor any Claude-compat agent path — verified
 # 2026-08-28: `opencode agent list` showed only its built-ins, and
@@ -452,24 +408,10 @@ floor_body() {
 harness_on() { # <name> <detail-enabled>
   if [ "$2" != "true" ]; then echo false; else echo true; fi
 }
-EN_CLAUDE="$(harness_on claude "$(cfg '.harnesses.claude.enabled')")"
-EN_CODEX="$(harness_on codex "$(cfg '.harnesses.codex.enabled')")"
-EN_DROID="$(harness_on droid "$(cfg '.harnesses.droid.enabled')")"
-EN_PI="$(harness_on pi "$(cfg '.harnesses.pi.enabled')")"
-EN_GROK="$(harness_on grok "$(cfg '.harnesses.grok.enabled // false')")"
-GROK_HOME="$(expand_tilde "$(cfg '.harnesses.grok.home // "~/.grok"')")"
+EN_CLAUDE="$(harness_on claude "$(cfg '.harnesses.claude.enabled // false')")"
 EN_OPENCODE="$(harness_on opencode "$(cfg '.harnesses.opencode.enabled // false')")"
 OPENCODE_HOME="$(expand_tilde "$(cfg '.harnesses.opencode.home // "~/.config/opencode"')")"
 [ -n "$OPENCODE_HOME_OVERRIDE" ] && OPENCODE_HOME="$OPENCODE_HOME_OVERRIDE"
-CODEX_SKILLS_DIR="$(cfg '.harnesses.codex.skills_mirror_dir')"
-CODEX_AGENTS_DIR="$(cfg '.harnesses.codex.agents_gen_dir')"
-DROID_SKILLS_DIR="$(cfg '.harnesses.droid.skills_mirror_dir')"
-DROID_AGENTS_DIR="$(cfg '.harnesses.droid.agents_gen_dir')"
-DROID_HOME="$(expand_tilde "$(cfg '.harnesses.droid.home')")"
-DROID_FARM_SKILLS="$ORG_ROOT/$(cfg '.harnesses.droid.tracked_farm_skills')"
-DROID_FARM_DROIDS="$ORG_ROOT/$(cfg '.harnesses.droid.tracked_farm_droids')"
-PI_HOME_ENV="$(cfg '.harnesses.pi.home_env')"
-PI_HOME="${!PI_HOME_ENV:-$(expand_tilde "$(cfg '.harnesses.pi.home_default')")}"
 EN_AGY="$(harness_on antigravity "$(cfg '.harnesses.antigravity.enabled // false')")"
 AGY_HOME="$(expand_tilde "$(cfg '.harnesses.antigravity.home // "~/.gemini/antigravity"')")"
 AGY_CONFIG_DIR="$(expand_tilde "$(cfg '.harnesses.antigravity.config_dir // "~/.gemini/config"')")"
@@ -600,29 +542,8 @@ render_hooks_root() {
     content="$(jq --argjson h "$obj" '.hooks = $h' "$settings")"
     write_file_if_changed "$settings" "$content"
   fi
-  if [ "$EN_CODEX" = "true" ]; then
-    echo "  -- codex hooks (.codex/hooks.json)"
-    obj="$(build_hooks_obj codex org)"
-    local before=$CHANGES
-    content="$(jq -n --argjson h "$obj" '{hooks: $h}')"
-    write_file_if_changed "$ORG_ROOT/.codex/hooks.json" "$content"
-    [ "$CHANGES" -gt "$before" ] && [ "$DRY" = 0 ] && \
-      echo "  NOTE: codex hooks.json changed — re-trust once via /hooks in the Codex TUI"
-  fi
-  if [ "$EN_DROID" = "true" ]; then
-    echo "  -- droid hooks (infrastructure/harness-config/droid/hooks.json -> ~/.factory/hooks.json)"
-    obj="$(build_hooks_obj droid org)"
-    content="$(jq -n --argjson h "$obj" '{hooks: $h}')"
-    write_file_if_changed "$ORG_ROOT/infrastructure/harness-config/droid/hooks.json" "$content"
-    ensure_home_link "$DROID_HOME/hooks.json" "$ORG_ROOT/infrastructure/harness-config/droid/hooks.json"
-  fi
-  if [ "$EN_PI" = "true" ]; then
-    echo "  NOTE: pi hooks skipped by design (TS-extension surface only)"
-  fi
   render_hooks_opencode
-  render_hooks_grok
   render_hooks_antigravity
-  render_context_grok
   render_context_opencode
   render_context_claude_global
 }
@@ -680,31 +601,10 @@ render_hooks_app() {
   write_file_if_changed "$settings" "$content"
 }
 
-# render_hooks_grok — machine-scope native hooks file (plan Phase 2). Grok discards
-# passive-event stdout (verified 2026-07-12, v0.2.93), so only the PreToolUse guard
-# and fire-and-forget loggers are rendered; context travels via render_context_grok.
-# Pairs with the REQUIRED machine setup `[compat.claude] hooks = false` in
-# <grok home>/config.toml — without it these hooks double-fire via compat scanning.
-render_hooks_grok() {
-  [ "$EN_GROK" = "true" ] || return 0
-  [ -f "$HOOKS_MANIFEST" ] || return 0
-  [ -d "$GROK_HOME" ] || { echo "  WARN: grok home $GROK_HOME missing — skipping (grok not installed?)"; return 0; }
-  echo "  -- grok hooks ($GROK_HOME/hooks/00-ac.json, machine scope)"
-  local obj content
-  obj="$(build_hooks_obj grok machine)"
-  content="$(jq -n --argjson h "$obj" '{hooks: $h}')"
-  write_file_if_changed "$GROK_HOME/hooks/00-ac.json" "$content"
-}
-
-# render_context_grok — Grok's context stack as a generated machine-global rules
-# file (Grok loads ~/.grok/AGENTS.md in every session). Projection of the same
-# canonical payloads the other harnesses receive via hook stdout injection, plus
-# the memory-digest static floor (minimal pointer index; detail is pulled via the
-# qmd MCP server). Digest failure degrades to a warning line, never breaks sync.
 # build_machine_global_rules <why-static> — the shared static-context payload for any
-# harness with no working context-injection hook (grok discards hook stdout; antigravity
-# has no session-start/pre-prompt event at all). Same canon the hook-fed harnesses get.
-# Sets BMGR_CONTENT. Digest failure degrades to a warning line, never breaks sync.
+# harness that carries rules statically alongside its hooks (antigravity). Same canon
+# the hook-fed harnesses get. Sets BMGR_CONTENT. Digest failure degrades to a warning
+# line, never breaks sync.
 build_machine_global_rules() {
   local why="$1" dr digest rem_file rem_block=""
   dr="$(cat "$AC_ROOT/hooks/delegation-reminder.manual-recall.md")"
@@ -743,16 +643,6 @@ substrate: pull full detail with the qmd MCP tools (or \`qmd search\`/\`qmd quer
 before acting on anything listed here.
 
 $digest"
-}
-
-render_context_grok() {
-  [ "$EN_GROK" = "true" ] || return 0
-  [ -d "$GROK_HOME" ] || return 0
-  echo "  -- grok global rules ($GROK_HOME/AGENTS.md, generated)"
-  build_machine_global_rules "Other harnesses receive this context via per-prompt hook injection; Grok discards
-hook stdout, so this file carries the same canon statically. It applies when
-working anywhere in the workspace repos."
-  write_generated "$GROK_HOME/AGENTS.md" "$BMGR_CONTENT"
 }
 
 # --- antigravity (Google Antigravity) -----------------------------------------------
@@ -1298,62 +1188,6 @@ PY
       echo "  WARN: opencode home $OPENCODE_HOME missing — MCP skipped"
     fi
   fi
-  if [ "$EN_GROK" = "true" ]; then
-    if command -v grok >/dev/null 2>&1; then
-      # grok rewrites its own config.toml, so it writes the entry itself: `grok mcp add`
-      # is add-or-update. Called only for a server whose entry differs from the canon.
-      echo "  -- grok MCP ($GROK_HOME/config.toml [mcp_servers], via grok mcp add)"
-      # captured, not piped: a piped while-loop would lose note_change in a subshell
-      content="$(python3 - "$GROK_HOME/config.toml" "$src" <<'PY'
-import json, sys, tomllib
-try:
-    have = tomllib.load(open(sys.argv[1], "rb")).get("mcp_servers", {})
-except OSError:
-    have = {}
-for name, s in json.load(open(sys.argv[2]))["mcpServers"].items():
-    want = {k: s[k] for k in ("url", "command", "args") if k in s}
-    if {k: have.get(name, {}).get(k) for k in want} != want:
-        cmd = [name, s["url"]] if "url" in s else [name, s["command"], "--", *s.get("args", [])]
-        print("\t".join(cmd))   # tab-separated argv, read into an array below
-PY
-)"
-      local -a argv
-      while IFS=$'\t' read -r -a argv; do
-        [ "${#argv[@]}" -gt 0 ] || continue
-        if [ "$DRY" = 1 ]; then echo "  grok mcp add ${argv[*]}"
-        else grok mcp add -s user "${argv[@]}" >/dev/null && echo "  added grok MCP: ${argv[0]}"; fi
-        note_change
-      done <<<"$content"
-    else
-      echo "  WARN: grok binary missing — MCP skipped"
-    fi
-  fi
-  if [ "$EN_CODEX" = "true" ]; then
-    echo "  -- codex MCP (.codex/config.toml [mcp_servers], generated)"
-    # assignment form (not inline in the call) so a jq failure trips `set -e`
-    # instead of silently generating a truncated/empty config.toml.
-    body="$(jq -r '.mcpServers | to_entries[] |
-  "[mcp_servers.\(.key)]"
-  + (if .value.command then "\ncommand = \(.value.command | tojson)" else "" end)
-  + (if .value.args then "\nargs = \(.value.args | tojson)" else "" end)
-  + (if .value.url then "\nurl = \(.value.url | tojson)" else "" end)
-  + (if .value.env then "\n[mcp_servers.\(.key).env]\n"
-      + (.value.env | to_entries | map("\(.key) = \(.value | tojson)") | join("\n")) else "" end)
-  + "\n"' "$src")"
-    content="$(printf '%s\n%s' \
-"# $STAMP — do not hand-edit (source: .mcp.json). Loaded only when this project is trusted in ~/.codex/config.toml." \
-"$body")"
-    write_generated "$ORG_ROOT/.codex/config.toml" "$content"
-  fi
-  if [ "$EN_DROID" = "true" ]; then
-    echo "  -- droid MCP (infrastructure/harness-config/droid/mcp.json -> ~/.factory/mcp.json)"
-    content="$(jq '{mcpServers: (.mcpServers | with_entries(.value |= (if .command then ({type:"stdio"} + .) else . end)))}' "$src")"
-    write_file_if_changed "$ORG_ROOT/infrastructure/harness-config/droid/mcp.json" "$content"
-    ensure_home_link "$DROID_HOME/mcp.json" "$ORG_ROOT/infrastructure/harness-config/droid/mcp.json"
-  fi
-  if [ "$EN_PI" = "true" ]; then
-    echo "  NOTE: pi MCP skipped by design (no MCP support in harness)"
-  fi
   if [ "$EN_AGY" = "true" ]; then
     # <home>/mcp_config.json is Antigravity's OWN symlink into config_dir — render the
     # canon at the symlink's target and leave the link itself alone.
@@ -1365,6 +1199,7 @@ PY
       echo "  WARN: antigravity config dir $AGY_CONFIG_DIR missing — MCP skipped"
     fi
   fi
+  rm -f "$src"
 }
 
 path_under() { case "$1" in "$2"|"$2"/*) return 0 ;; esac; return 1; } # <path> <dir>
@@ -1408,18 +1243,59 @@ guard_public() { # <target-base-dir> — 0 if every stamped harness path is giti
     || { echo "  ERROR: public target is not a git repo — cannot verify ignore rules" >&2; return 1; }
   local probes=(
     ".claude/skills/__ac_probe__" ".claude/agents/__ac_probe__.md"
-    "$CODEX_SKILLS_DIR/__ac_probe__" "$CODEX_AGENTS_DIR/__ac_probe__.toml"
-    "$DROID_SKILLS_DIR/__ac_probe__" "$DROID_AGENTS_DIR/__ac_probe__.md"
+    "$AGY_SKILLS_DIR/__ac_probe__"
   )
-  if [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ]; then
-    probes+=("$AGY_SKILLS_DIR/__ac_probe__")
-  fi
   for p in "${probes[@]}"; do
     git -C "$base" check-ignore -q "$p" || {
       echo "  ERROR: '$p' would be git-tracked — a public target must gitignore its harness layer" >&2
       return 1
     }
   done
+}
+
+# prune_retired_factory <target-base-dir> — remove untracked managed leftovers under
+# a retired .factory/ harness dir (managed skill symlinks + stamped generated droids).
+# Never touches git-tracked .factory/ files or hand-written files.
+prune_retired_factory() {
+  local base="$1" fdir="$1/.factory" l g tgt
+  [ "$PRUNE" = 1 ] || return 0
+  [ -d "$fdir" ] || return 0
+  if git -C "$base" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+     && [ -n "$(git -C "$base" ls-files .factory 2>/dev/null)" ]; then
+    return 0
+  fi
+  if [ -d "$fdir/skills" ]; then
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      tgt="$(norm_link_target "$l")"
+      is_managed "$tgt" "$base" || is_retired_root "$tgt" || continue
+      if [ "$DRY" = 1 ]; then
+        echo "  prune (retired .factory) ${l/#$HOME/~}"
+      else
+        rm "$l"
+        echo "  pruned (retired .factory) ${l/#$HOME/~}"
+      fi
+      note_change
+    done < <(/usr/bin/find "$fdir/skills" -maxdepth 1 -type l)
+  fi
+  if [ -d "$fdir/droids" ]; then
+    for g in "$fdir/droids"/*; do
+      [ -f "$g" ] || continue
+      grep -q "$STAMP" "$g" 2>/dev/null || continue
+      if [ "$DRY" = 1 ]; then
+        echo "  prune (retired .factory) ${g/#$HOME/~}"
+      else
+        rm "$g"
+        echo "  pruned (retired .factory) ${g/#$HOME/~}"
+      fi
+      note_change
+    done
+  fi
+  if [ "$DRY" = 0 ]; then
+    rmdir "$fdir/skills" 2>/dev/null || true
+    rmdir "$fdir/droids" 2>/dev/null || true
+    rmdir "$fdir" 2>/dev/null || true
+  fi
 }
 
 # --- ac-lint pre-commit chain entry (bead ac-1p7j.10) ------------------------------
@@ -1691,24 +1567,12 @@ sync_target() { # <target-base-dir> ("app" mode: also runs deploy.sh for .claude
     render_hooks_app "$base"
   fi
 
-  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ]; then
-    echo "  -- codex+pi skills ($CODEX_SKILLS_DIR)"
-    mirror_skills "$base/.claude/skills" "$base/$CODEX_SKILLS_DIR" "$base"
-  fi
-  if [ "$EN_AGY" = "true" ] && { [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ] || { [ "$EN_CODEX" != "true" ] && [ "$EN_PI" != "true" ]; }; }; then
+  if [ "$EN_AGY" = "true" ]; then
     echo "  -- antigravity skills ($AGY_SKILLS_DIR)"
     mirror_skills "$base/.claude/skills" "$base/$AGY_SKILLS_DIR" "$base"
+    ensure_agy_workspace_rules "$base"
   fi
-  ensure_agy_workspace_rules "$base"
-  if [ "$EN_CODEX" = "true" ]; then
-    echo "  -- codex agents ($CODEX_AGENTS_DIR, generated)"
-    gen_codex_agents "$base/.claude/agents" "$base/$CODEX_AGENTS_DIR"
-  fi
-  if [ "$EN_DROID" = "true" ]; then
-    echo "  -- droid skills ($DROID_SKILLS_DIR) + droids ($DROID_AGENTS_DIR, generated)"
-    mirror_skills "$base/.claude/skills" "$base/$DROID_SKILLS_DIR" "$base"
-    gen_droid_droids "$base/.claude/agents" "$base/$DROID_AGENTS_DIR"
-  fi
+  prune_retired_factory "$base"
 }
 
 sync_root() {
@@ -1737,90 +1601,22 @@ sync_root() {
         link "$mentry" "$mdest/$(basename "$mentry")" "$base"
       done
     fi
-  fi
-
-  if [ "$EN_CODEX" = "true" ] || [ "$EN_PI" = "true" ]; then
-    echo "  -- codex+pi skills ($CODEX_SKILLS_DIR mirror of .claude/skills)"
-    mirror_skills "$base/.claude/skills" "$base/$CODEX_SKILLS_DIR" "$base"
-  fi
-  if [ "$EN_AGY" = "true" ] && { [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ] || { [ "$EN_CODEX" != "true" ] && [ "$EN_PI" != "true" ]; }; }; then
-    echo "  -- antigravity skills ($AGY_SKILLS_DIR mirror of .claude/skills)"
-    mirror_skills "$base/.claude/skills" "$base/$AGY_SKILLS_DIR" "$base"
-  fi
-  ensure_agy_workspace_rules "$base"
-  if [ "$EN_CODEX" = "true" ]; then
-    echo "  -- codex agents (.codex/agents, generated)"
-    gen_codex_agents "$base/.claude/agents" "$base/$CODEX_AGENTS_DIR"
-  fi
-
-  if [ "$EN_DROID" = "true" ]; then
-    echo "  -- droid tracked farm ($DROID_FARM_SKILLS)"
-    mirror_skills "$base/.claude/skills" "$DROID_FARM_SKILLS" "$base"
-    gen_droid_droids "$base/.claude/agents" "$DROID_FARM_DROIDS"
-    if [ -d "$DROID_HOME" ]; then
-      echo "  -- droid home ($DROID_HOME/skills -> tracked farm)"
-      if [ -e "$DROID_HOME/skills" ] && [ ! -L "$DROID_HOME/skills" ]; then
-        echo "  SKIP (real dir present): $DROID_HOME/skills"
-      elif [ "$(readlink "$DROID_HOME/skills" 2>/dev/null)" != "$DROID_FARM_SKILLS" ]; then
-        if [ "$DRY" = 1 ]; then echo "  link ~/.factory/skills -> $DROID_FARM_SKILLS";
-        else ln -sfn "$DROID_FARM_SKILLS" "$DROID_HOME/skills"; echo "  linked ~/.factory/skills -> $DROID_FARM_SKILLS"; fi
-        note_change
-      fi
-    else
-      echo "  WARN: droid home $DROID_HOME missing — skipping (droid not installed?)"
-    fi
+    prune_dangling "$mdest" "$base"
   fi
 
   if [ "$EN_OPENCODE" = "true" ]; then
     if [ -d "$OPENCODE_HOME" ]; then
-      echo "  -- opencode agents ($OPENCODE_HOME/agents, generated: the 3 stances)"
+      echo "  -- opencode agents ($OPENCODE_HOME/agents, generated: the 5 stances)"
       gen_opencode_agents "$base/.claude/agents" "$OPENCODE_HOME/agents"
     else
       echo "  WARN: opencode home $OPENCODE_HOME missing — agents skipped (opencode not installed?)"
     fi
   fi
 
-  if [ "$EN_PI" = "true" ]; then
-    if [ -d "$PI_HOME" ]; then
-      echo "  -- pi home skills ($PI_HOME/skills)"
-      mirror_skills "$base/.claude/skills" "$PI_HOME/skills" "$base"
-      echo "  -- pi home floor ($PI_HOME/AGENTS.md, generated)"
-      # Pi has no session-start/hook context-injection surface, so — like grok and
-      # opencode — its context has to travel statically. $FLOOR is the doctrine;
-      # infrastructure/harness-config/pi/agent/PI.md (if present) is Pi's OWN
-      # hand-written section, appended after a separator — it may not exist yet.
-      local pi_own="$ORG_ROOT/infrastructure/harness-config/pi/agent/PI.md" pi_rem="$ORG_ROOT/infrastructure/harness-config/reminder.md" pi_srcs pi_content
-      pi_srcs="infrastructure/harness-config/claude/CLAUDE.md"
-      pi_content="$(floor_body)"
-      if [ -f "$pi_rem" ]; then
-        pi_srcs="$pi_srcs, infrastructure/harness-config/reminder.md"
-        pi_content="$pi_content
-
----
-
-## Machine reminder
-
-$(cat "$pi_rem")"
-      fi
-      if [ -f "$pi_own" ]; then
-        pi_srcs="$pi_srcs, infrastructure/harness-config/pi/agent/PI.md"
-        pi_content="$pi_content
-
----
-
-$(cat "$pi_own")"
-      fi
-      pi_content="<!-- $STAMP — do not hand-edit (sources: $pi_srcs) -->
-
-$pi_content"
-      write_generated "$PI_HOME/AGENTS.md" "$pi_content"
-      echo "  NOTE: pi has no declarative agents/hooks/MCP — skipped by design (see harnesses.json)"
-    else
-      echo "  WARN: pi home $PI_HOME missing — skipping (set $PI_HOME_ENV or the machine's harnesses overrides)"
-    fi
-  fi
-
   if [ "$EN_AGY" = "true" ]; then
+    echo "  -- antigravity skills ($AGY_SKILLS_DIR mirror of .claude/skills)"
+    mirror_skills "$base/.claude/skills" "$base/$AGY_SKILLS_DIR" "$base"
+    ensure_agy_workspace_rules "$base"
     if [ -d "$AGY_HOME" ]; then
       echo "  -- antigravity global skills ($AGY_HOME/skills, auto-discovered by the global root)"
       mirror_skills "$base/.claude/skills" "$AGY_HOME/skills" "$base"
@@ -1932,28 +1728,19 @@ report_target_row() { # <target-abs-path> — prints one <tr>
   done
   local total=0; total="$(printf '%s\n' "$exp" | grep -c . || true)"
   [ "$miss" = 0 ] && [ "$dang" = 0 ] || { [ "$status" = "ok" ] && status="drift"; details="missing=$miss dangling=$dang"; }
-  local mirror droid agy
-  mirror="$(report_mirror_cell "$base/$CODEX_SKILLS_DIR" "$base/.claude/skills")"
-  droid="$(report_mirror_cell "$base/$DROID_SKILLS_DIR" "$base/.claude/skills")"
-  case "$mirror/$droid" in
-    ok/ok|ok/"no mirror dir"|"no mirror dir"/ok|"no mirror dir"/"no mirror dir") ;;
+  local mirror
+  mirror="$(report_mirror_cell "$base/$AGY_SKILLS_DIR" "$base/.claude/skills")"
+  case "$mirror" in
+    ok|"no mirror dir") ;;
     *) [ "$status" = "ok" ] && status="drift" ;;
   esac
-  if [ "$AGY_SKILLS_DIR" != "$CODEX_SKILLS_DIR" ]; then
-    agy="$(report_mirror_cell "$base/$AGY_SKILLS_DIR" "$base/.claude/skills")"
-    case "$agy" in
-      ok|"no mirror dir") ;;
-      *) [ "$status" = "ok" ] && status="drift" ;;
-    esac
-    mirror="$mirror; agy:$agy"
-  fi
   local nagents=0
   [ -d "$base/.claude/agents" ] && nagents="$(ls "$base"/.claude/agents/*.md 2>/dev/null | wc -l | tr -d ' ')"
   [ "$status" = "ok" ] && details="converged"
   name="$(printf '%s' "$name" | report_html_esc)"
   details="$(printf '%s' "$details" | report_html_esc)"
-  printf '<tr><td>%s</td><td>%s</td><td>%s/%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s (%s)</td></tr>\n' \
-    "$name" "$pkgs" "$present" "$total" "$mirror" "$droid" "$nagents" "$status" "$details"
+  printf '<tr><td>%s</td><td>%s</td><td>%s/%s</td><td>%s</td><td>%s</td><td>%s (%s)</td></tr>\n' \
+    "$name" "$pkgs" "$present" "$total" "$mirror" "$nagents" "$status" "$details"
 }
 
 render_report() {
@@ -1972,13 +1759,13 @@ render_report() {
       | "<tr><td>\(.key | @html)</td><td>\(.value.blurb // "" | @html)</td><td>\(.value.skills | length)</td><td>\(((.value.requires // []) | join(", ")) | @html)</td></tr>"' \
       "$AC_ROOT/skills/packages.json"
     printf '</table>\n<h2>targets x harnesses (machine.json)</h2>\n<table border="1">\n'
-    printf '<tr><th>target</th><th>packages</th><th>claude skills present/expected</th><th>.agents/skills mirror</th><th>.factory/skills mirror</th><th>claude agents</th><th>status</th></tr>\n'
+    printf '<tr><th>target</th><th>packages</th><th>claude skills present/expected</th><th>.agents/skills mirror</th><th>claude agents</th><th>status</th></tr>\n'
     if [ "${#TARGETS_ROSTER_PATHS[@]}" -gt 0 ]; then
       for tpath in "${TARGETS_ROSTER_PATHS[@]}"; do
         report_target_row "$tpath"
       done
     else
-      printf '<tr><td colspan="7">no targets in this machine'"'"'s settings file — packages above still render</td></tr>\n'
+      printf '<tr><td colspan="6">no targets in this machine'"'"'s settings file — packages above still render</td></tr>\n'
     fi
     printf '</table>\n</body></html>\n'
   } > "$out"

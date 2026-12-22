@@ -8,9 +8,13 @@ teardown ordering, skill-specific reservation params).
 
 ## Mint (every session that reserves files or commits under its own name)
 
+```bash
+CANONICAL_PROJECT_KEY="$(realpath "$(git rev-parse --show-toplevel)")"
+```
+
 ```
 mcp__mcp-agent-mail__macro_start_session(
-  human_key: CANONICAL_PROJECT_KEY,   // this tool takes human_key (other tools take project_key) — the repo name from AGENTS.md's `Agent Mail project key:` line; key-format + never-absolute rule: agent-mail/references/agent-identity.md § Project key format
+  human_key: CANONICAL_PROJECT_KEY,   // this tool takes human_key (other tools take project_key) — canonical resolved git root, NEVER a short repo slug; rule: agent-mail/references/agent-identity.md § Project key format
   program: "claude-code",
   model: "<the model THIS session is running, e.g. claude-opus-5>"  // never a fixed string — a stale pin misattributes every commit and review
 )

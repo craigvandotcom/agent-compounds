@@ -5,7 +5,7 @@
 #
 # Usage: cp templates/project-AGENTS.md ../my-project/AGENTS.md
 
-Agent Mail project key: `<repo-name>`
+Agent Mail project key: canonical resolved git root (`realpath "$(git rev-parse --show-toplevel)"`)
 
 ## Project Overview
 

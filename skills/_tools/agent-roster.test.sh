@@ -25,11 +25,11 @@ contains() {
   esac
 }
 
-mkdir -p "$W/example-app" "$W/missing" "$W/slashed"
-printf '# x\n\nAgent Mail project key: `example-app`\n' >"$W/example-app/AGENTS.md"
-printf 'Agent Mail project key: `acme/example-app`\n' >"$W/slashed/AGENTS.md"
+mkdir -p "$W/example-app"
+ln -s "$W/example-app" "$W/link-app"
+REAL_ROOT="$(realpath "$W/example-app")"
 
-python3 - "$W/mail.sqlite3" "$W/example-app" <<'PY'
+python3 - "$W/mail.sqlite3" "$REAL_ROOT" <<'PY'
 import datetime
 import sqlite3
 import sys
@@ -63,8 +63,8 @@ CREATE TABLE file_reservations (
 );
 """)
 projects = [
-    (1, "example-app", "example-app"),
-    (2, project_root, "tmp-example-app"),
+    (1, project_root, "tmp-example-app"),
+    (2, "example-app", "example-app"),
     (3, "acme/example-app", "acme-example-app"),
     (4, "other-app", "other-app"),
 ]
@@ -73,7 +73,7 @@ past = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=
 future = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=2)).isoformat()
 agents = [
     (1, 1, "CanonicalAgent", "opencode", "space-bunny-free", now, None),
-    (2, 2, "AbsoluteAgent", "opencode", "space-bunny-free", now, None),
+    (2, 2, "SlugAgent", "opencode", "space-bunny-free", now, None),
     (3, 3, "PrefixedAgent", "claude-code", "opus", now, None),
     (4, 4, "OtherAgent", "claude-code", "opus", now, None),
     (5, 1, "RetiredAgent", "opencode", "space-bunny-free", past, now),
@@ -100,30 +100,30 @@ con.commit()
 con.close()
 PY
 
-output=$(PROJECT_ROOT="$W/example-app" \
+output=$(PROJECT_ROOT="$W/link-app" \
   MCP_AGENT_MAIL_DB="$W/mail.sqlite3" \
   MCP_AGENT_MAIL_URL="http://127.0.0.1:1" \
   python3 "$ROSTER" 2>"$W/example.err")
 rc=$?
-if [ "$rc" -eq 0 ]; then expect pass "keyed roster exits 0"; else expect fail "keyed roster exits 0 (got $rc)"; fi
+if [ "$rc" -eq 0 ]; then expect pass "canonical realpath roster exits 0"; else expect fail "canonical realpath roster exits 0 (got $rc)"; fi
 if contains "$output" $'CanonicalAgent\t'; then expect pass "canonical agent appears"; else expect fail "canonical agent appears: $output"; fi
-if contains "$output" $'AbsoluteAgent\t' || contains "$output" $'PrefixedAgent\t'; then expect fail "forked-key agents stay off the roster"; else expect pass "forked-key agents stay off the roster"; fi
-if contains "$output" $'#split\t2\t'; then expect pass "split line counts both forks"; else expect fail "split line counts both forks: $output"; fi
+if contains "$output" $'SlugAgent\t' || contains "$output" $'PrefixedAgent\t'; then expect fail "forked-key agents stay off the roster"; else expect pass "forked-key agents stay off the roster"; fi
+if contains "$output" $'#split\t2\t'; then expect pass "split line counts both slug and prefixed forks"; else expect fail "split line counts both slug and prefixed forks: $output"; fi
 if contains "$output" "OtherAgent"; then expect fail "unrelated repo is ignored"; else expect pass "unrelated repo is ignored"; fi
 if contains "$output" $'#mail\t'; then expect pass "health line is preserved"; else expect fail "health line is preserved: $output"; fi
 
-missing_output=$(PROJECT_ROOT="$W/missing" \
+missing_rc=0
+PROJECT_ROOT="$W/does-not-exist" \
   MCP_AGENT_MAIL_DB="$W/mail.sqlite3" \
   MCP_AGENT_MAIL_URL="http://127.0.0.1:1" \
-  python3 "$ROSTER" 2>"$W/missing.err")
-missing_rc=$?
-if [ "$missing_rc" -eq 2 ]; then expect pass "missing pin exits 2"; else expect fail "missing pin exits 2 (got $missing_rc)"; fi
-if contains "$(<"$W/missing.err")" "NOT-GATED"; then expect pass "missing pin reports NOT-GATED"; else expect fail "missing pin reports NOT-GATED: $(<"$W/missing.err")"; fi
+  python3 "$ROSTER" >/dev/null 2>"$W/missing.err" || missing_rc=$?
+if [ "$missing_rc" -eq 2 ]; then expect pass "missing root exits 2"; else expect fail "missing root exits 2 (got $missing_rc)"; fi
+if contains "$(<"$W/missing.err")" "NOT-GATED"; then expect pass "missing root reports NOT-GATED"; else expect fail "missing root reports NOT-GATED: $(<"$W/missing.err")"; fi
 
-slashed_rc=0
-PROJECT_ROOT="$W/slashed" MCP_AGENT_MAIL_DB="$W/mail.sqlite3" MCP_AGENT_MAIL_URL="http://127.0.0.1:1" \
-  python3 "$ROSTER" >/dev/null 2>"$W/slashed.err" || slashed_rc=$?
-if [ "$slashed_rc" -eq 2 ]; then expect pass "org-prefixed key exits 2"; else expect fail "org-prefixed key exits 2 (got $slashed_rc)"; fi
+nodb_rc=0
+PROJECT_ROOT="$W/example-app" MCP_AGENT_MAIL_DB="$W/no-such.sqlite3" MCP_AGENT_MAIL_URL="http://127.0.0.1:1" \
+  python3 "$ROSTER" >/dev/null 2>"$W/nodb.err" || nodb_rc=$?
+if [ "$nodb_rc" -eq 2 ]; then expect pass "missing DB exits 2"; else expect fail "missing DB exits 2 (got $nodb_rc)"; fi
 
 # ── --snapshot DIR ───────────────────────────────────────────────────────────
 snap_dir="$W/snap"

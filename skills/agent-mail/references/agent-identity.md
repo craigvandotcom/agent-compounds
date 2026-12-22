@@ -224,38 +224,35 @@ mcp_agent_mail`); it needs an upstream issue, and this sweep method is the whole
 
 ## Enforcement (two layers over advisory reservations)
 
-- **Edit-time (built, not yet wired):** a global `PreToolUse(Edit|Write)` hook resolves the
-  editor's identity via the `CLAUDE_CODE_SESSION_ID → name` marker, reads the local
+- **Edit-time (wired via `engine/hooks.wiring.json`):** a global `PreToolUse(Edit|Write|MultiEdit)`
+  hook (`{INFRA}/hooks/am-edit-guard.py`, `AM_EDIT_GUARD_MODE=enforce`) resolves the
+  editor's identity via `CLAUDE_CODE_SESSION_ID` / `AGENT_NAME`, reads the local SQLite
   reservation store (~0-2 ms, no MCP round-trip), and blocks (exit 2) if the path is held by
-  a *different* identity. Fail-open on any error. `~/.local/bin/am-edit-guard.py`
-  (`AM_EDIT_GUARD_MODE=advisory|enforce`). The guard filters reservations by the absolute
-  `project` field, never the project dir name.
+  a *different* identity or unreserved on a `wave/*` branch. Fail-open on any DB/read error.
 - **Commit-time (live backstop):** the Agent Mail pre-commit guard blocks a commit touching
   another identity's reserved path. Keyed on `AGENT_NAME` in the commit shell.
 
 ## Project key format (canonical — the one home for the key-format rule)
 
-**Rule: the key is the repo's directory name, with no prefix and no slash (e.g.
-`example-app`, `agent-compounds`) — READ it from the one `Agent Mail project key: `<repo>``
-line in the repo's own AGENTS.md, which every harness loads. NEVER derive it from cwd, the repo
-root, or `git rev-parse --show-toplevel`, and never an absolute path or an `<org>/` prefix.**
-One key = one shared mailbox; a divergent key forks a *separate* project (a separate mailbox)
-and the coordinating sessions can no longer see each other — split-brain. The server's
-normalizer treats any key containing `/` as a path, so a slash-free key is the only form it
-passes through untouched. The ac-board roster reads the same line and prints a `#split` health
-line whenever live agents of this repo sit under any other key — a fork is shown, never silent.
-Every `ac-*` call site that names `CANONICAL_PROJECT_KEY` resolves it that way.
+**Rule: the key is ALWAYS the canonical resolved git root —
+`realpath "$(git rev-parse --show-toplevel)"` — NEVER a short repo slug (like `example-app`)
+or an `<org>/<repo>` prefix.**
+One canonical path = one shared `project_id` in `storage.sqlite3`. Passing a bare repo slug
+alongside any caller using the resolved repo path (such as `ensure_project`, which requires an
+absolute path, or tools deriving from git root) forks a *separate* `project_id` and mailbox —
+slug-vs-path split-brain where concurrent agents' file reservations become invisible to each
+other. Resolving via `realpath "$(git rev-parse --show-toplevel)"` ensures every agent working
+in the repo (even from a subdirectory or symlinked checkout) lands on the exact same
+`project_id`. The ac-board roster checks the canonical resolved git root and prints a `#split`
+health line whenever live agents of this repo sit under any legacy short-slug or `<org>/<repo>`
+fork — a fork is shown, never silent. Every `ac-*` call site that names `CANONICAL_PROJECT_KEY`
+resolves it with `realpath "$(git rev-parse --show-toplevel)"`.
 
-**Which arg takes it:** `macro_start_session` takes it as **`human_key`**; every other
-Agent Mail tool (`file_reservation_paths`, `release_file_reservations`, `install_precommit_guard`,
-`send_message`, …) takes it as **`project_key`**. Same value, different parameter name — the
-one call-signature fact worth keeping inline at each call site.
-
-**Server acceptance (probed 2026-09-25).** `macro_start_session` and `install_precommit_guard`
-accept the plain repo name; the guard then reads `projects/<repo>/file_reservations`, the same
-mailbox the agents reserve in. Every distinct key maps to a distinct project, so the rule holds
-because a divergent key silently forks a mailbox, not because the server enforces a format.
-(`ensure_project` alone insists on an absolute path; no `ac-*` call site uses it.)
+**Which arg takes it:** `macro_start_session` and `ensure_project` take it as **`human_key`**;
+every other Agent Mail tool (`file_reservation_paths`, `release_file_reservations`,
+`install_precommit_guard`, `send_message`, …) takes it as **`project_key`**. Same canonical
+resolved git root value, different parameter name — the one call-signature fact worth keeping
+inline at each call site.
 
 ## Conformance status
 
