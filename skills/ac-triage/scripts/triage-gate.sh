@@ -37,8 +37,8 @@
 #                          sources), nothing when the repo declares no gate; reads only, exits 0
 # Env:    TRIAGE_GATE_CONFIG (default .claude/skills/CORE/triage.md)
 #         TRIAGE_GATE_STATE  (default ${XDG_STATE_HOME:-~/.local/state}/ac-triage/<repo>)
-#         TRIAGE_GATE_MODEL  command run as `$TRIAGE_GATE_MODEL <items-file>` (default: claude -p
-#                            on workflows/scheduled-daily.md at TRIAGE_GATE_MODEL_NAME, sonnet)
+#         TRIAGE_GATE_MODEL  command run as `$TRIAGE_GATE_MODEL <items-file>` (default: agy -p
+#                            on workflows/scheduled-daily.md at TRIAGE_GATE_MODEL_NAME, gemini-4-neon)
 #         TRIAGE_GATE_COMMENT_EVERY_H (default 24) · AC2_BR_CMD (default br)
 #         TRIAGE_GATE_STALE_H (default 2) — --status calls a heartbeat older than this silent
 # Exit:   0  every source handled (clean · escalated and landed · down with its ops bead current)
@@ -97,7 +97,7 @@ SOURCES=$(awk '/^```triage-gate$/{f=1;next} f&&/^```$/{exit} f&&NF&&$1!~/^#/' "$
 
 now() { date -u +%s; }
 default_model() {
-  claude -p --dangerously-skip-permissions --model "${TRIAGE_GATE_MODEL_NAME:-sonnet}" \
+  agy -p --dangerously-skip-permissions --model "${TRIAGE_GATE_MODEL_NAME:-gemini-4-neon}" \
     "Execute $WORKFLOW now in gate mode. Gate items file: $1 — triage ONLY these items; the fetch already ran."
 }
 open_down_bead() {  # open_down_bead <name> — id of the open ops bead for this source, if any
