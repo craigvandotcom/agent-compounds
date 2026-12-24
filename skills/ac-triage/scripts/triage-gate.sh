@@ -97,8 +97,8 @@ SOURCES=$(awk '/^```triage-gate$/{f=1;next} f&&/^```$/{exit} f&&NF&&$1!~/^#/' "$
 
 now() { date -u +%s; }
 default_model() {
-  agy -p --dangerously-skip-permissions --model "${TRIAGE_GATE_MODEL_NAME:-gemini-4-neon}" \
-    "Execute $WORKFLOW now in gate mode. Gate items file: $1 — triage ONLY these items; the fetch already ran."
+  agy --dangerously-skip-permissions --model "${TRIAGE_GATE_MODEL_NAME:-gemini-4-neon}" \
+    -p "Execute $WORKFLOW now in gate mode. Gate items file: $1 — triage ONLY these items; the fetch already ran."
 }
 open_down_bead() {  # open_down_bead <name> — id of the open ops bead for this source, if any
   local out

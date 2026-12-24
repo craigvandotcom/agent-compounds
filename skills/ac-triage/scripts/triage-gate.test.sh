@@ -217,5 +217,38 @@ case "$(st)" in "triage: ⚠ silent "*) ok ;; *) bad "--status stale → silent 
 echo 2 >"$W/beta.rc"; gate >/dev/null; rm -f "$W/beta.rc"
 case "$(st)" in *"down: beta") ok ;; *) bad "--status names a down source (got '$(st)')" ;; esac
 
+# 12. default_model passes prompt directly to agy -p (not a flag as -p's value)
+setup
+printf 'k1\tx\n' >"$W/alpha.out"
+mkdir -p "$W/bin"
+cat >"$W/bin/agy" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$W/agy.args"
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-p" ]; then
+    case "$a" in
+      -*) echo "Error: -p took \"$a\" as its prompt" >&2; exit 2 ;;
+      *Execute*gate\ mode*) exit 0 ;;
+      *) echo "Error: unexpected -p prompt: $a" >&2; exit 3 ;;
+    esac
+  fi
+  prev=$a
+done
+echo "Error: missing -p flag" >&2
+exit 4
+SH
+chmod +x "$W/bin/agy"
+(cd "$W/repo" && W="$W" PATH="$W/bin:$PATH" TRIAGE_GATE_CONFIG="$W/triage.md" \
+  TRIAGE_GATE_STATE="$W/state" AC2_BR_CMD="$W/br" \
+  bash "$GATE" >"$W/gate.out" 2>&1) || true
+if [ -s "$W/agy.args" ] && grep -qx -- "--dangerously-skip-permissions" "$W/agy.args" \
+   && grep -q "now in gate mode" "$W/agy.args" \
+   && ! grep -q "Error: -p took" "$W/gate.out"; then
+  ok
+else
+  bad "default_model must pass prompt directly to agy -p (args: $(cat "$W/agy.args" 2>/dev/null); out: $(cat "$W/gate.out"))"
+fi
+
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = 0 ]
