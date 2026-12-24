@@ -3,16 +3,18 @@
 # CALLER: engine/sync.sh
 """Antigravity PreToolUse adapter for Claude-dialect guards (dcg, bead-capture-guard, skill-edit-guard).
 
-Translates Antigravity's camelCase PreToolUse JSON (snake_case tool names:
-run_command, edit_file, write_file) into Claude's `{tool_name, tool_input,
-session_id}` shape, executes the underlying guard, and normalizes BOTH block
-dialects (exit 2 + stderr OR stdout JSON deny/block) into exit 2 + stderr.
+Translates Antigravity's PreToolUse JSON (`{"toolCall": {"name", "args"}, ...}`,
+with snake_case tool names: run_command, edit_file, write_file) into Claude's
+`{tool_name, tool_input, session_id}` shape, executes the underlying guard, and
+normalizes BOTH Claude block dialects (exit 2 + stderr OR stdout JSON deny/block)
+into Antigravity's PreToolUse stdout contract: exit 0 + `{"decision": "deny",
+"reason": "..."}` (Antigravity fails open on non-zero exit codes).
 
 ASSURANCE
   PROBE:      python3 hooks/agy-pretool-adapter.test.py
   SCHEDULE:   scripts/run-all-proofs.sh · Antigravity PreToolUse hooks
   MODE:       blocking
-  ON-FAILURE: closed (blocks on adapter/target crash for blocking guards)
+  ON-FAILURE: closed (emits decision=deny on adapter/target crash)
 """
 from __future__ import annotations
 
@@ -41,9 +43,21 @@ def translate_payload(raw_stdin: str) -> tuple[dict, str]:
     if "tool_name" in data and "tool_input" in data:
         return data, str(data.get("cwd") or "")
 
-    raw_tool = str(data.get("toolName") or data.get("tool_name") or "")
+    # Antigravity PreToolUse sends {"toolCall": {"id", "name", "args"}, ...};
+    # keep legacy top-level toolName/toolInput fallback for older callers.
+    tool_call = data.get("toolCall") if isinstance(data.get("toolCall"), dict) else {}
+    raw_tool = str(
+        tool_call.get("name")
+        or data.get("toolName")
+        or data.get("tool_name")
+        or ""
+    )
     tool_name = TOOL_MAP.get(raw_tool, raw_tool)
-    raw_input = data.get("toolInput") or data.get("tool_input") or {}
+    raw_input = (
+        tool_call.get("args")
+        if isinstance(tool_call.get("args"), dict)
+        else (data.get("toolInput") or data.get("tool_input") or {})
+    )
     if not isinstance(raw_input, dict):
         raw_input = {}
 
@@ -100,13 +114,22 @@ def extract_json_block(stdout_text: str) -> str | None:
     return None
 
 
+def emit_deny(reason: str) -> int:
+    print(json.dumps({"decision": "deny", "reason": reason.strip() or "blocked by guard"}))
+    return 0
+
+
+def emit_allow() -> int:
+    print(json.dumps({"decision": "allow"}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else list(argv)
     if args and args[0] == "--":
         args = args[1:]
     if not args:
-        print("agy-pretool-adapter: missing target command", file=sys.stderr)
-        return 2
+        return emit_deny("agy-pretool-adapter: missing target command")
 
     raw_stdin = sys.stdin.read()
     claude_payload, proj = translate_payload(raw_stdin)
@@ -128,22 +151,16 @@ def main(argv: list[str] | None = None) -> int:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        print(f"agy-pretool-adapter: target failed ({exc})", file=sys.stderr)
-        return 2
+        return emit_deny(f"agy-pretool-adapter: target failed ({exc})")
 
     if res.returncode == 2:
-        if res.stderr:
-            sys.stderr.write(res.stderr)
-        return 2
+        return emit_deny(res.stderr or "blocked by guard")
 
     reason = extract_json_block(res.stdout)
     if reason is not None:
-        print(reason, file=sys.stderr)
-        return 2
+        return emit_deny(reason)
 
-    if res.stderr:
-        sys.stderr.write(res.stderr)
-    return 0
+    return emit_allow()
 
 
 if __name__ == "__main__":
