@@ -100,20 +100,20 @@ jq -e '.outcome == "ran" and .exit == 0 and .closed == 3 and .polished == 2 and 
        and .pushed == ["abc123"] and (.start | length > 0) and (.end | length > 0) and (.base | length == 40)' \
   <<<"$(last)" >/dev/null && ok || bad "the ledger line carries last-run.json plus start/end/exit/base: $(last)"
 
-# 3b. the DEFAULT session (no test seam) is headless with permissions bypassed, opus, on scheduled.md
+# 3b. the DEFAULT session (no test seam) is headless agy with permissions bypassed, gemini-4-neon, -p "<prompt>" on scheduled.md
 setup
-cat >"$W/bin/claude" <<SH
+cat >"$W/bin/agy" <<SH
 #!/usr/bin/env bash
-echo "\$*" >"$W/claude.args"
+echo "\$*" >"$W/agy.args"
 cp "$W/model.report" "\$AC2_AUTOPILOT_STATE/last-run.json"
 SH
-chmod +x "$W/bin/claude"
+chmod +x "$W/bin/agy"
 echo "[$(issue a 1 '["refined"]')]" >"$W/ready.json"; printf '{"closed":0}' >"$W/model.report"
-rc=$(cd "$W/repo" && env -u AUTOPILOT_GATE_MODEL bash "$GATE" >"$W/gate.out" 2>&1; echo $?)
+rc=$(cd "$W/repo" && env -u AUTOPILOT_GATE_MODEL env -u AUTOPILOT_GATE_MODEL_NAME bash "$GATE" >"$W/gate.out" 2>&1; echo $?)
 [ "$rc" = 0 ] && ok || bad "the default session runs and is handled (rc=$rc): $(cat "$W/gate.out")"
-grep -q -- '^-p --dangerously-skip-permissions --model opus Execute .*workflows/scheduled.md now$' "$W/claude.args" \
-  && ok || bad "the default session is claude -p --dangerously-skip-permissions --model opus: $(cat "$W/claude.args" 2>/dev/null)"
-rm -f "$W/bin/claude"
+grep -q -- '^--dangerously-skip-permissions --model gemini-4-neon -p Execute .*workflows/scheduled.md now$' "$W/agy.args" \
+  && ok || bad "the default session is agy --dangerously-skip-permissions --model gemini-4-neon -p: $(cat "$W/agy.args" 2>/dev/null)"
+rm -f "$W/bin/agy"
 
 # 4. work from an unrefined bead at or above the cap; above the cap or human-gated is no work
 setup

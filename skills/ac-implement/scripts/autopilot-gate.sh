@@ -12,7 +12,7 @@
 # human-gated ones and ones held by an open DECISION / human-gate blocker), plus `pick.sh --count`
 # only when autopilot.implement is true (else READY is 0) · else one ledger line and exit 0.
 # Work → unless the open P0–max_priority pool is byte-for-byte what the last EMPTY run left
-# (`$STATE/pool.fp`, one `pool-unchanged` line) → `claude -p --model opus` on
+# (`$STATE/pool.fp`, one `pool-unchanged` line) → `agy --model gemini-4-neon -p` on
 # workflows/scheduled.md, then the session's last-run.json is appended to the ledger.
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/ac-autopilot/<repo>/, exported to the session as
@@ -40,9 +40,10 @@
 #                                           or no green run covers it (a push whose changed files all
 #                                           match ci.yml `paths-ignore`, base..head, is not counted). Last line: `PASS closes=<N> red=0` /
 #                                           `FAIL closes=<N> red=<R>`.
-# Env:    AUTOPILOT_GATE_STATE  state dir (default as above)
-#         AUTOPILOT_GATE_MODEL  command run instead of the default claude session (the test seam)
-#         AC2_BR_CMD            the br binary (br-call.sh)
+# Env:    AUTOPILOT_GATE_STATE       state dir (default as above)
+#         AUTOPILOT_GATE_MODEL       command run instead of the default agy session (the test seam)
+#         AUTOPILOT_GATE_MODEL_NAME  agy model override (default: gemini-4-neon)
+#         AC2_BR_CMD                 the br binary (br-call.sh)
 # Exit:   0  no work · disabled · wrong branch · lock held · session handled (incl. push pending);
 #            --verdict PASS
 #         1  a real failure (the session failed or wrote no report; trunk or a br/pick read failed);
@@ -231,10 +232,12 @@ if [ -f "$STATE/pool.fp" ]; then
   fi
 fi
 
-# Wait for the run's background workers however long they take: by default `claude -p` stops
-# them 10 minutes after the last turn, killing a worker mid-bead (2026-10-17). The scheduler's
-# job timeout still bounds the whole run.
-default_model() { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --dangerously-skip-permissions --model opus "Execute $WORKFLOW now"; }
+# Default runner: Antigravity (`agy`) on gemini-4-neon (matching triage-gate.sh).
+# Flags precede `-p "<prompt>"` because `agy -p` consumes the immediately following arg as its prompt.
+default_model() {
+  agy --dangerously-skip-permissions --model "${AUTOPILOT_GATE_MODEL_NAME:-gemini-4-neon}" \
+    -p "Execute $WORKFLOW now"
+}
 rm -f "$STATE/last-run.json"
 BASE=$(git rev-parse HEAD)
 START=$(now_iso)
