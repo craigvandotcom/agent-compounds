@@ -1139,16 +1139,20 @@ $digest"
 }
 
 render_mcp_root() {
-  local src body content
+  local src body content overlay has_headers=0
+  overlay="${AC_MCP_LOCAL:-$HOME/.config/agent-compounds/mcp.local.json}"
   # CANON is mcp/*.json — one file per server, filename = server name (ac-jjwx). Merged
   # here into the single {mcpServers:{...}} object every harness dialect below renders
   # from, so adding a server is adding a file and never editing this function.
+  # Optional machine-local overlay ($HOME/.config/agent-compounds/mcp.local.json, outside
+  # every git repo) deep-merges per-server overrides (e.g. remote tailnet URL + Bearer
+  # headers on a standby host) so secrets never enter git and sync.sh never clobbers them.
   # $ORG_ROOT/.mcp.json is an OUTPUT (the claude projection below), never a source.
   src="$(mktemp)"
   if compgen -G "$AC_ROOT/mcp/*.json" >/dev/null; then
-    python3 - "$AC_ROOT/mcp" "$src" <<'PY'
+    python3 - "$AC_ROOT/mcp" "$src" "$overlay" <<'PY'
 import json, os, sys
-d, out = sys.argv[1], sys.argv[2]
+d, out, overlay = sys.argv[1], sys.argv[2], sys.argv[3]
 servers = {}
 for name in sorted(os.listdir(d)):
     if not name.endswith(".json"):
@@ -1157,9 +1161,28 @@ for name in sorted(os.listdir(d)):
         body = json.load(fh)
     body.pop("_doc", None)          # documentation is canon for humans, not for the harness
     servers[name[:-5]] = body
+if overlay and os.path.isfile(overlay):
+    with open(overlay) as fh:
+        local = json.load(fh)
+    if isinstance(local, dict) and isinstance(local.get("mcpServers"), dict):
+        local = local["mcpServers"]
+    if isinstance(local, dict):
+        for k, v in local.items():
+            if k.startswith("_") or not isinstance(v, dict):
+                continue
+            merged = dict(servers.get(k, {}))
+            for fk, fv in v.items():
+                if fk == "_doc":
+                    continue
+                if isinstance(fv, dict) and isinstance(merged.get(fk), dict):
+                    merged[fk] = {**merged[fk], **fv}
+                else:
+                    merged[fk] = fv
+            servers[k] = merged
 with open(out, "w") as fh:
     json.dump({"mcpServers": servers}, fh, indent=2)
 PY
+    jq -e '.mcpServers | to_entries | any(.value.headers != null)' "$src" >/dev/null 2>&1 && has_headers=1
   else
     rm -f "$src"
     echo "  WARN: no mcp/*.json canon — MCP projection skipped"
@@ -1173,6 +1196,7 @@ PY
     echo "  -- claude MCP ($ORG_ROOT/.mcp.json, from mcp/*.json)"
     content="$(jq '{mcpServers: (.mcpServers | with_entries(.value |= (if .url then ({type:"http"} + .) else . end)))}' "$src")"
     write_file_if_changed "$ORG_ROOT/.mcp.json" "$content"
+    [ "$has_headers" = 1 ] && [ "$DRY" != 1 ] && [ -f "$ORG_ROOT/.mcp.json" ] && chmod 600 "$ORG_ROOT/.mcp.json"
   fi
   if [ "$EN_OPENCODE" = "true" ]; then
     if [ -d "$OPENCODE_HOME" ]; then
@@ -1184,6 +1208,7 @@ PY
          else {type:"local", command: ([.command] + (.args // []))} + (if .env then {environment: .env} else {} end) end)
         + {enabled:true})))' <<<"$body")"
       write_file_if_changed "$OPENCODE_HOME/opencode.json" "$content"
+      [ "$has_headers" = 1 ] && [ "$DRY" != 1 ] && [ -f "$OPENCODE_HOME/opencode.json" ] && chmod 600 "$OPENCODE_HOME/opencode.json"
     else
       echo "  WARN: opencode home $OPENCODE_HOME missing — MCP skipped"
     fi
@@ -1195,6 +1220,7 @@ PY
       echo "  -- antigravity MCP ($AGY_CONFIG_DIR/mcp_config.json, from .mcp.json)"
       content="$(jq '{mcpServers: .mcpServers}' "$src")"
       write_file_if_changed "$AGY_CONFIG_DIR/mcp_config.json" "$content"
+      [ "$has_headers" = 1 ] && [ "$DRY" != 1 ] && [ -f "$AGY_CONFIG_DIR/mcp_config.json" ] && chmod 600 "$AGY_CONFIG_DIR/mcp_config.json"
     else
       echo "  WARN: antigravity config dir $AGY_CONFIG_DIR missing — MCP skipped"
     fi
