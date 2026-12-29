@@ -807,6 +807,33 @@ if [ "$GATE_RC" -eq 0 ] && printf '%s' "$out" | grep -q 'COVERAGE ok'; then
   pass "AC3k: a 'git diff --quiet' probe naming a test-shaped file is never the assertion probe — the output-carrying harness probe is"
 else fail "AC3k: rc=$GATE_RC out=$out"; fi
 
+# --- 3m (bd-hsriz): a non-silent formatter/linter probe naming a test-shaped file (e.g.
+# `npx prettier --check path/to/foo.test.ts` emitting "Checking formatting...") must not shadow
+# an actual test-runner probe in a later AC — COVERAGE collects assertions across all non-silent
+# test-shaped probes rather than breaking on the first `*.test.*` filename match.
+R="$(mkcase coverage-formatter-before-test)"
+write_harness "$R"; board "$R" in_progress worker
+cat >"$R/body.md" <<'BODY'
+## Acceptance Criteria
+- the test file passes formatting check.
+  Probe: `printf 'Checking formatting...\n%s\nAll matched files use Prettier code style!\n' harness.test.sh` — tier: none
+- the harness passes.
+  Probe: `bash harness.test.sh` — tier: none
+
+## Delivers
+- artifact: subject.txt
+- harness: harness.test.sh
+
+## Consumes
+- none
+BODY
+fly "$R"; fix_subject "$R"
+out="$(gate "$R" --reason "$REASON")"
+GATE_RC=$(cat "$RCFILE")
+if [ "$GATE_RC" -eq 0 ] && printf '%s' "$out" | grep -q 'COVERAGE ok'; then
+  pass "AC3m: a non-silent formatter/linter probe naming a test-shaped file does not shadow a later test-runner probe"
+else fail "AC3m: rc=$GATE_RC out=$out"; fi
+
 # ============================================================================================
 # AC 3g/3h/3i/3j — the fresh-verification carve-out (ac-close-gate-already-green-carveout-8r3o,
 # extended by run 20260907-exhaust): a bead with no usable claim-time receipt banks no

@@ -504,23 +504,21 @@ def _run_close(bead_id, reason, actor, body_file, root, dry, vitest_json):
             )
 
     # --- LEG 4: GREEN & LEG 5: COVERAGE ---
-    assert_probe = ""
+    assert_probes = []
     for pr in probes:
         if _is_output_silent(pr):
             continue
         for tok in _TOKEN_FILE_RE.findall(pr):
             if _is_test_shaped(tok) and os.path.isfile(tok):
-                assert_probe = pr
+                assert_probes.append(pr)
                 break
-        if assert_probe:
-            break
 
     probe_run = 0
     probe_green = 0
     probe_results = []
     failed_probes = []
     red_probe_failed = False
-    assert_out = ""
+    assert_outputs = []
 
     for pr in probes:
         lead = pr.split()[0] if pr.split() else ""
@@ -541,8 +539,8 @@ def _run_close(bead_id, reason, actor, body_file, root, dry, vitest_json):
         )
         rc = r.returncode
         out_text = r.stdout or ""
-        if assert_probe and pr == assert_probe:
-            assert_out = out_text
+        if pr in assert_probes:
+            assert_outputs.append(out_text)
         if rc in (124, 127):
             _not_checked(
                 "GREEN",
@@ -639,12 +637,14 @@ def _run_close(bead_id, reason, actor, body_file, root, dry, vitest_json):
         except (OSError, ValueError):
             assertions = 0
         assert_source = f"assertionResults in {vitest_json}"
-    elif assert_probe:
-        assertions = len(_ASSERT_LINE_RE.findall(assert_out))
-        if assertions == 0:
-            m = _ASSERT_SUMMARY_RE.search(assert_out)
-            if m:
-                assertions = int(m.group(1))
+    elif assert_probes:
+        for out_chunk in assert_outputs:
+            chunk_n = len(_ASSERT_LINE_RE.findall(out_chunk))
+            if chunk_n == 0:
+                m = _ASSERT_SUMMARY_RE.search(out_chunk)
+                if m:
+                    chunk_n = int(m.group(1))
+            assertions += chunk_n
         assert_source = "assertion lines from the harness probe"
     else:
         red_exit = rfields.get("red-exit", "")
